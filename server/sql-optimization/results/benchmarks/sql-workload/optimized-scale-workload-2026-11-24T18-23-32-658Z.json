@@ -1,0 +1,880 @@
+{
+  "generatedAt": "2026-11-24T18:23:32.662Z",
+  "mode": "OPTIMIZED_EXTRACTED_QUERIES_TEMP_TABLE_SCALE_BENCHMARK",
+  "sqlSource": "server/sql-optimization/optimized-sql/extracted-workload",
+  "database": {
+    "name": "postgres",
+    "postgresVersion": "17.11"
+  },
+  "manifestHashSha256": "bdaff1deca3c50dc0d899b2f59de903412584ecd1bd94b7a728e01a137d8da44",
+  "optimizedSqlHashSha256": "db8d834549e2149a47dd64824eeab3ab9dc6811511484cf93a6d8b8753c599af",
+  "totalManifests": 37,
+  "totalQueries": 266,
+  "totalBenchmarkVariants": 1,
+  "queryFilter": [
+    "auditController_001"
+  ],
+  "scalePoints": [
+    1000,
+    10000
+  ],
+  "warmupRunsPerCase": 1,
+  "measuredRunsPerCase": 5,
+  "explainRunsPerCase": 1,
+  "safety": {
+    "sourceTablesReadOnly": true,
+    "sourceSequencesReadOnly": true,
+    "workloadStatementsTargetTemporaryTablesOnly": true,
+    "tempTablesAndDmlRolledBack": true,
+    "sequenceBackedDefaultsUseTemporarySequences": true,
+    "sourceIndexesCloned": true,
+    "tableConstraintsAndTriggersCloned": false,
+    "seedRowsRepeatedWhenNeeded": true
+  },
+  "dataGeneration": {
+    "sourceSnapshotIsolation": "REPEATABLE READ",
+    "requestedRowsPerReferencedRelationAreExact": true,
+    "emptyRelationsUseSyntheticRows": true,
+    "scaleFixtureIntegrity": [
+      {
+        "requestedRowsPerRelation": 1000,
+        "uniqueKeysAssigned": 1,
+        "foreignKeyColumnsRemapped": 0,
+        "skippedKeyColumns": [],
+        "skippedForeignKeys": [
+          "audit_logs_actor_user_id_fkey"
+        ],
+        "primaryKeyConstraintsCreated": 1,
+        "uniqueIndexesCreated": 0,
+        "uniqueIndexKeysNormalized": 0,
+        "skippedUniqueIndexNormalizations": []
+      },
+      {
+        "requestedRowsPerRelation": 10000,
+        "uniqueKeysAssigned": 1,
+        "foreignKeyColumnsRemapped": 0,
+        "skippedKeyColumns": [],
+        "skippedForeignKeys": [
+          "audit_logs_actor_user_id_fkey"
+        ],
+        "primaryKeyConstraintsCreated": 1,
+        "uniqueIndexesCreated": 0,
+        "uniqueIndexKeysNormalized": 0,
+        "skippedUniqueIndexNormalizations": []
+      }
+    ]
+  },
+  "indexCloneFailures": [],
+  "limitations": [
+    "Queries requiring special setup, unsupported relation types, or unsupported temporary-table semantics are explicitly blocked and are not counted as measured.",
+    "Synthetic scale parameters are typed defaults and may not match application-level data or return rows.",
+    "At multi-row scale points, synthetic primary and simple unique keys are made distinct where their types support deterministic values. Additional one-column direct, lower, or lower(trim) unique keys are normalized only for supported full, IS NOT NULL, equality, or scalar-array predicates; composite or predicate-dependent indexes remain unmodified, are reported, and block queries that reference the relation. Declared foreign keys are remapped only when both relations are in the fixture; skipped relationships are listed in dataGeneration.scaleFixtureIntegrity.",
+    "For multi-point runs, temporary tables load and normalize rows before primary-key constraints and unique indexes are cloned for that scale; these indexes are dropped before loading the next scale. Indexes that cannot be recreated are listed in indexCloneFailures. Foreign keys, triggers, and row-level security policies are not cloned.",
+    "Identity columns and sequence-backed defaults use temporary sequences; source sequences are not advanced. Unique synthetic seed values are chosen to avoid colliding with benchmark parameter defaults.",
+    "Only transaction-scoped advisory-lock SELECTs run; their locks are released with each rolled-back savepoint. Session-scoped advisory locks remain blocked.",
+    "Client timings include network/driver overhead; one separate EXPLAIN ANALYZE run per case records PostgreSQL execution time for non-locking statements.",
+    "Paired baseline/candidate timings are sequential, use a small synthetic fixture, and are descriptive only; observed differences do not establish a reliable speedup.",
+    "A candidate result equivalence status applies only to the recorded synthetic parameter and fixture set, not to all application data.",
+    "Empirical complexity labels are finite-sample best fits, not formal Big-O or worst-case guarantees."
+  ],
+  "summary": {
+    "cases": 2,
+    "statuses": {
+      "SUCCESS": 2
+    },
+    "candidateSqlChanges": 2,
+    "equivalenceStatuses": {
+      "PASS_FOR_SYNTHETIC_PARAMETER_SET": 2
+    },
+    "validatedCandidateComparisons": [
+      {
+        "queryId": "auditController_001",
+        "baselineMedianMs": 85.4747,
+        "candidateMedianMs": 85.1186,
+        "medianChangePercent": -0.41661450698276553,
+        "rowsReturnedPerRun": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "queryId": "auditController_001",
+        "baselineMedianMs": 103.9431,
+        "candidateMedianMs": 96.766,
+        "medianChangePercent": -6.9048354340018685,
+        "rowsReturnedPerRun": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ]
+      }
+    ],
+    "candidateMeasuredRuns": 10,
+    "baselineComparisonMeasuredRuns": 10,
+    "successfulMeasuredRuns": 20,
+    "failedMeasuredRuns": 0,
+    "empiricalComplexityByQuery": [
+      {
+        "queryId": "auditController_001",
+        "status": "INSUFFICIENT_DATA",
+        "model": null,
+        "rSquared": null,
+        "timingGrowthRatio": null,
+        "logLogExponent": null
+      }
+    ]
+  },
+  "results": [
+    {
+      "queryId": "auditController_001",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1000,
+      "sqlType": "SELECT",
+      "sqlChangedFromBaseline": true,
+      "baselineComparison": {
+        "status": "SUCCESS",
+        "medianMs": 85.4747,
+        "meanMs": 85.5119,
+        "plan": {
+          "status": "SUCCESS",
+          "executionMode": "EXPLAIN_ANALYZE",
+          "planningMs": 0.15,
+          "executionMs": 2.354,
+          "planTree": {
+            "nodeType": "Limit",
+            "planRows": 1,
+            "actualRows": 1,
+            "actualLoops": 1,
+            "sharedHitBlocks": 0,
+            "sharedReadBlocks": 0,
+            "children": [
+              {
+                "nodeType": "Sort",
+                "planRows": 1000,
+                "actualRows": 2,
+                "actualLoops": 1,
+                "sortKey": [
+                  "created_at DESC",
+                  "id DESC"
+                ],
+                "sortMethod": "top-N heapsort",
+                "sharedHitBlocks": 0,
+                "sharedReadBlocks": 0,
+                "children": [
+                  {
+                    "nodeType": "WindowAgg",
+                    "planRows": 1000,
+                    "actualRows": 1000,
+                    "actualLoops": 1,
+                    "sharedHitBlocks": 0,
+                    "sharedReadBlocks": 0,
+                    "children": [
+                      {
+                        "nodeType": "Seq Scan",
+                        "relationName": "bench_scale_all_000",
+                        "alias": "audit_logs",
+                        "planRows": 1000,
+                        "actualRows": 1000,
+                        "actualLoops": 1,
+                        "rowsRemovedByFilter": 0,
+                        "filter": "((action = 'benchmark'::text) AND (entity_type = 'benchmark'::text) AND ((actor_name ~~* '%%%'::text) OR (actor_email ~~* '%%%'::text) OR (entity_id ~~* '%%%'::text)))",
+                        "sharedHitBlocks": 0,
+                        "sharedReadBlocks": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "measuredRuns": [
+          {
+            "run": 1,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 85.9417,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+            "error": null
+          },
+          {
+            "run": 2,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 85.1461,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+            "error": null
+          },
+          {
+            "run": 3,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 85.4747,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+            "error": null
+          },
+          {
+            "run": 4,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 85.1769,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+            "error": null
+          },
+          {
+            "run": 5,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 85.8201,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+            "error": null
+          }
+        ],
+        "rowsReturnedPerRun": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "resultFingerprintsPerRun": [
+          "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+          "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+          "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+          "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+          "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10"
+        ],
+        "medianDeltaMs": -0.35609999999999786,
+        "medianChangePercent": -0.41661450698276553
+      },
+      "equivalenceStatus": "PASS_FOR_SYNTHETIC_PARAMETER_SET",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.audit_logs": 1000
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 85.3314,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 84.8869,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 85.268,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 85.7809,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+          "error": null
+        },
+        {
+          "run": 4,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 85.0127,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+          "error": null
+        },
+        {
+          "run": 5,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 85.1186,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.389,
+        "executionMs": 1.481,
+        "planTree": {
+          "nodeType": "Nested Loop",
+          "joinType": "Inner",
+          "planRows": 1,
+          "actualRows": 1,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Aggregate",
+              "strategy": "Plain",
+              "planRows": 1,
+              "actualRows": 1,
+              "actualLoops": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": [
+                {
+                  "nodeType": "Seq Scan",
+                  "relationName": "bench_scale_all_000",
+                  "alias": "audit_logs",
+                  "planRows": 1000,
+                  "actualRows": 1000,
+                  "actualLoops": 1,
+                  "rowsRemovedByFilter": 0,
+                  "filter": "((action = 'benchmark'::text) AND (entity_type = 'benchmark'::text) AND ((actor_name ~~* '%%%'::text) OR (actor_email ~~* '%%%'::text) OR (entity_id ~~* '%%%'::text)))",
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "nodeType": "Limit",
+              "planRows": 1,
+              "actualRows": 1,
+              "actualLoops": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": [
+                {
+                  "nodeType": "Index Scan",
+                  "relationName": "bench_scale_all_000",
+                  "alias": "audit_logs_1",
+                  "indexName": "bench_scale_all_idx_1",
+                  "planRows": 1000,
+                  "actualRows": 2,
+                  "actualLoops": 1,
+                  "rowsRemovedByFilter": 0,
+                  "filter": "((action = 'benchmark'::text) AND (entity_type = 'benchmark'::text) AND ((actor_name ~~* '%%%'::text) OR (actor_email ~~* '%%%'::text) OR (entity_id ~~* '%%%'::text)))",
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "nodeType": "Nested Loop",
+              "joinType": "Inner",
+              "planRows": 1,
+              "actualRows": 1,
+              "actualLoops": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": [
+                {
+                  "nodeType": "CTE Scan",
+                  "alias": "page",
+                  "planRows": 1,
+                  "actualRows": 1,
+                  "actualLoops": 1,
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                },
+                {
+                  "nodeType": "Index Scan",
+                  "relationName": "bench_scale_all_000",
+                  "alias": "logs",
+                  "indexName": "bench_scale_all_pk_000",
+                  "planRows": 1,
+                  "actualRows": 1,
+                  "actualLoops": 1,
+                  "indexCondition": "(id = page.id)",
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "nodeType": "CTE Scan",
+              "alias": "total",
+              "planRows": 1,
+              "actualRows": 1,
+              "actualLoops": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "WITH total AS MATERIALIZED (\n  SELECT count(*)::integer AS total_count\n    FROM pg_temp.\"bench_scale_all_000\" AS \"audit_logs\"\n   WHERE ($1 = '' OR action = $1)\n     AND ($2 = '' OR entity_type = $2)\n     AND ($3 = '' OR actor_name ILIKE '%' || $3 || '%'\n          OR actor_email ILIKE '%' || $3 || '%'\n          OR entity_id ILIKE '%' || $3 || '%')\n), page AS MATERIALIZED (\n  SELECT id, created_at\n    FROM pg_temp.\"bench_scale_all_000\" AS \"audit_logs\"\n   WHERE ($1 = '' OR action = $1)\n     AND ($2 = '' OR entity_type = $2)\n     AND ($3 = '' OR actor_name ILIKE '%' || $3 || '%'\n          OR actor_email ILIKE '%' || $3 || '%'\n          OR entity_id ILIKE '%' || $3 || '%')\n   ORDER BY created_at DESC, id DESC\n   LIMIT $4 OFFSET $5\n)\nSELECT logs.id, logs.actor_user_id, logs.actor_email, logs.actor_name, logs.actor_role,\n       logs.action, logs.entity_type, logs.entity_id, logs.old_values, logs.new_values,\n       logs.metadata, logs.created_at, total.total_count\n  FROM page\n  JOIN pg_temp.\"bench_scale_all_000\" logs ON logs.id=page.id\n CROSS JOIN total\n ORDER BY page.created_at DESC, page.id DESC",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.audit_logs.OR",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.audit_logs.OR",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.audit_logs.OR",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 4,
+          "column": null,
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 5,
+          "column": null,
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        "benchmark",
+        "benchmark",
+        "%",
+        1,
+        1
+      ],
+      "medianMs": 85.1186,
+      "meanMs": 85.21342,
+      "p95Ms": 85.7809,
+      "minMs": 84.8869,
+      "maxMs": 85.7809,
+      "rowsReturnedPerRun": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "resultFingerprintsPerRun": [
+        "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+        "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+        "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+        "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10",
+        "9715e8112b36b491f88c7f84c6bf9bf4f151836657ad9dc401b9da89562efc10"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "auditController_001",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10000,
+      "sqlType": "SELECT",
+      "sqlChangedFromBaseline": true,
+      "baselineComparison": {
+        "status": "SUCCESS",
+        "medianMs": 103.9431,
+        "meanMs": 103.94712,
+        "plan": {
+          "status": "SUCCESS",
+          "executionMode": "EXPLAIN_ANALYZE",
+          "planningMs": 0.149,
+          "executionMs": 22.724,
+          "planTree": {
+            "nodeType": "Limit",
+            "planRows": 1,
+            "actualRows": 1,
+            "actualLoops": 1,
+            "sharedHitBlocks": 0,
+            "sharedReadBlocks": 0,
+            "children": [
+              {
+                "nodeType": "Sort",
+                "planRows": 10000,
+                "actualRows": 2,
+                "actualLoops": 1,
+                "sortKey": [
+                  "created_at DESC",
+                  "id DESC"
+                ],
+                "sortMethod": "top-N heapsort",
+                "sharedHitBlocks": 0,
+                "sharedReadBlocks": 0,
+                "children": [
+                  {
+                    "nodeType": "WindowAgg",
+                    "planRows": 10000,
+                    "actualRows": 10000,
+                    "actualLoops": 1,
+                    "sharedHitBlocks": 0,
+                    "sharedReadBlocks": 0,
+                    "children": [
+                      {
+                        "nodeType": "Seq Scan",
+                        "relationName": "bench_scale_all_000",
+                        "alias": "audit_logs",
+                        "planRows": 10000,
+                        "actualRows": 10000,
+                        "actualLoops": 1,
+                        "rowsRemovedByFilter": 0,
+                        "filter": "((action = 'benchmark'::text) AND (entity_type = 'benchmark'::text) AND ((actor_name ~~* '%%%'::text) OR (actor_email ~~* '%%%'::text) OR (entity_id ~~* '%%%'::text)))",
+                        "sharedHitBlocks": 0,
+                        "sharedReadBlocks": 0,
+                        "children": []
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "measuredRuns": [
+          {
+            "run": 1,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 104.3175,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+            "error": null
+          },
+          {
+            "run": 2,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 103.9431,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+            "error": null
+          },
+          {
+            "run": 3,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 103.7135,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+            "error": null
+          },
+          {
+            "run": 4,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 103.7772,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+            "error": null
+          },
+          {
+            "run": 5,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 103.9843,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+            "error": null
+          }
+        ],
+        "rowsReturnedPerRun": [
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "resultFingerprintsPerRun": [
+          "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+          "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+          "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+          "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+          "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe"
+        ],
+        "medianDeltaMs": -7.177099999999996,
+        "medianChangePercent": -6.9048354340018685
+      },
+      "equivalenceStatus": "PASS_FOR_SYNTHETIC_PARAMETER_SET",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.audit_logs": 10000
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 97.2413,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 96.4755,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 96.7688,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 96.6737,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+          "error": null
+        },
+        {
+          "run": 4,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 96.766,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+          "error": null
+        },
+        {
+          "run": 5,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 97.0469,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.356,
+        "executionMs": 14.034,
+        "planTree": {
+          "nodeType": "Nested Loop",
+          "joinType": "Inner",
+          "planRows": 1,
+          "actualRows": 1,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Aggregate",
+              "strategy": "Plain",
+              "planRows": 1,
+              "actualRows": 1,
+              "actualLoops": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": [
+                {
+                  "nodeType": "Seq Scan",
+                  "relationName": "bench_scale_all_000",
+                  "alias": "audit_logs",
+                  "planRows": 10000,
+                  "actualRows": 10000,
+                  "actualLoops": 1,
+                  "rowsRemovedByFilter": 0,
+                  "filter": "((action = 'benchmark'::text) AND (entity_type = 'benchmark'::text) AND ((actor_name ~~* '%%%'::text) OR (actor_email ~~* '%%%'::text) OR (entity_id ~~* '%%%'::text)))",
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "nodeType": "Limit",
+              "planRows": 1,
+              "actualRows": 1,
+              "actualLoops": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": [
+                {
+                  "nodeType": "Index Scan",
+                  "relationName": "bench_scale_all_000",
+                  "alias": "audit_logs_1",
+                  "indexName": "bench_scale_all_idx_1",
+                  "planRows": 10000,
+                  "actualRows": 2,
+                  "actualLoops": 1,
+                  "rowsRemovedByFilter": 0,
+                  "filter": "((action = 'benchmark'::text) AND (entity_type = 'benchmark'::text) AND ((actor_name ~~* '%%%'::text) OR (actor_email ~~* '%%%'::text) OR (entity_id ~~* '%%%'::text)))",
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "nodeType": "Nested Loop",
+              "joinType": "Inner",
+              "planRows": 1,
+              "actualRows": 1,
+              "actualLoops": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": [
+                {
+                  "nodeType": "CTE Scan",
+                  "alias": "page",
+                  "planRows": 1,
+                  "actualRows": 1,
+                  "actualLoops": 1,
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                },
+                {
+                  "nodeType": "Index Scan",
+                  "relationName": "bench_scale_all_000",
+                  "alias": "logs",
+                  "indexName": "bench_scale_all_pk_000",
+                  "planRows": 1,
+                  "actualRows": 1,
+                  "actualLoops": 1,
+                  "indexCondition": "(id = page.id)",
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "nodeType": "CTE Scan",
+              "alias": "total",
+              "planRows": 1,
+              "actualRows": 1,
+              "actualLoops": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "WITH total AS MATERIALIZED (\n  SELECT count(*)::integer AS total_count\n    FROM pg_temp.\"bench_scale_all_000\" AS \"audit_logs\"\n   WHERE ($1 = '' OR action = $1)\n     AND ($2 = '' OR entity_type = $2)\n     AND ($3 = '' OR actor_name ILIKE '%' || $3 || '%'\n          OR actor_email ILIKE '%' || $3 || '%'\n          OR entity_id ILIKE '%' || $3 || '%')\n), page AS MATERIALIZED (\n  SELECT id, created_at\n    FROM pg_temp.\"bench_scale_all_000\" AS \"audit_logs\"\n   WHERE ($1 = '' OR action = $1)\n     AND ($2 = '' OR entity_type = $2)\n     AND ($3 = '' OR actor_name ILIKE '%' || $3 || '%'\n          OR actor_email ILIKE '%' || $3 || '%'\n          OR entity_id ILIKE '%' || $3 || '%')\n   ORDER BY created_at DESC, id DESC\n   LIMIT $4 OFFSET $5\n)\nSELECT logs.id, logs.actor_user_id, logs.actor_email, logs.actor_name, logs.actor_role,\n       logs.action, logs.entity_type, logs.entity_id, logs.old_values, logs.new_values,\n       logs.metadata, logs.created_at, total.total_count\n  FROM page\n  JOIN pg_temp.\"bench_scale_all_000\" logs ON logs.id=page.id\n CROSS JOIN total\n ORDER BY page.created_at DESC, page.id DESC",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.audit_logs.OR",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.audit_logs.OR",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.audit_logs.OR",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 4,
+          "column": null,
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 5,
+          "column": null,
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        "benchmark",
+        "benchmark",
+        "%",
+        1,
+        1
+      ],
+      "medianMs": 96.766,
+      "meanMs": 96.74618000000001,
+      "p95Ms": 97.0469,
+      "minMs": 96.4755,
+      "maxMs": 97.0469,
+      "rowsReturnedPerRun": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "resultFingerprintsPerRun": [
+        "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+        "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+        "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+        "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe",
+        "1e87f18a0776f25abb915d656a603caf8c287b86a7d49742fe931a3034d0f1fe"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    }
+  ]
+}

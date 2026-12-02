@@ -1,0 +1,389 @@
+[
+  {
+    "functionName": "getMyQr",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT qr_public_id, qr_version, qr_revoked_at, qr_status FROM public.profiles WHERE user_id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 99,
+    "queryId": "qrController_001",
+    "extractedFile": "001_getMyQr.sql"
+  },
+  {
+    "functionName": "loadManagedQrProfile",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT user_id, full_name, student_id, role, is_active, qr_public_id, qr_version,\n            qr_status, qr_issued_at, qr_last_printed_at, qr_revoked_at, qr_revocation_reason\n       FROM public.profiles WHERE user_id=$1 /* DYNAMIC: lock ? \" FOR UPDATE\" : \"\" */",
+    "dynamicSQL": true,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "userId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[userId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "DYNAMIC_REVIEW",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "NEEDS_CONFIGURATION",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 116,
+    "queryId": "qrController_002",
+    "extractedFile": "002_loadManagedQrProfile.sql"
+  },
+  {
+    "functionName": "mutateManagedQr",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.profiles SET qr_status='active', qr_issued_at=now(), qr_issued_by=$2, qr_revoked_at=null, qr_revocation_reason=null, updated_at=now() WHERE user_id=$1 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "current.user_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[current.user_id, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 159,
+    "queryId": "qrController_003",
+    "extractedFile": "003_mutateManagedQr.sql"
+  },
+  {
+    "functionName": "mutateManagedQr",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.profiles SET qr_status='revoked', qr_version=qr_version+1, qr_revoked_at=now(), qr_revocation_reason=$2, updated_at=now() WHERE user_id=$1 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "current.user_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "reason",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[current.user_id, reason]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 161,
+    "queryId": "qrController_004",
+    "extractedFile": "004_mutateManagedQr.sql"
+  },
+  {
+    "functionName": "mutateManagedQr",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.profiles SET qr_status='replacement_required', qr_public_id=gen_random_uuid(), qr_version=qr_version+1, qr_issued_at=null, qr_issued_by=null, qr_revoked_at=null, qr_revocation_reason=$2, updated_at=now() WHERE user_id=$1 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "current.user_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "reason",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[current.user_id, reason]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 163,
+    "queryId": "qrController_005",
+    "extractedFile": "005_mutateManagedQr.sql"
+  },
+  {
+    "functionName": "mutateManagedQr",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.profiles SET qr_last_printed_at=now(), qr_last_printed_by=$2, updated_at=now() WHERE user_id=$1 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "current.user_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[current.user_id, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 166,
+    "queryId": "qrController_006",
+    "extractedFile": "006_mutateManagedQr.sql"
+  },
+  {
+    "functionName": "createScannerPairing",
+    "databaseClient": "pool",
+    "queryType": "DELETE",
+    "sql": "DELETE FROM public.qr_scanner_sessions WHERE expires_at < now() - interval '1 day'",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 218,
+    "queryId": "qrController_007",
+    "extractedFile": "007_createScannerPairing.sql"
+  },
+  {
+    "functionName": "createScannerPairing",
+    "databaseClient": "pool",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.qr_scanner_sessions (staff_user_id, secret_hash, scan_mode, expires_at)\n       VALUES ($1,$2,$3,now()+interval '5 minutes') RETURNING id, scan_mode, expires_at",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "hashPairSecret(secret)",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "mode",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id, hashPairSecret(secret), mode]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 219,
+    "queryId": "qrController_008",
+    "extractedFile": "008_createScannerPairing.sql"
+  },
+  {
+    "functionName": "submitPairedScan",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.qr_scanner_sessions WHERE id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "pair.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[pair.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 235,
+    "queryId": "qrController_009",
+    "extractedFile": "009_submitPairedScan.sql"
+  },
+  {
+    "functionName": "submitPairedScan",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.qr_scanner_sessions SET status='scanned', scanned_user_id=$2,\n              scan_sequence=scan_sequence+1, updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "pair.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "profile.user_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[pair.id, profile.user_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 252,
+    "queryId": "qrController_010",
+    "extractedFile": "010_submitPairedScan.sql"
+  },
+  {
+    "functionName": "joinScannerPairing",
+    "databaseClient": "pool",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.qr_scanner_sessions SET status='connected', updated_at=now()\n        WHERE id=$1 AND staff_user_id=$2 AND secret_hash=$3 AND status IN ('waiting','connected') AND expires_at>now()\n        RETURNING id, expires_at",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "pair.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "hashPairSecret(pair.secret)",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[pair.id, req.user.id, hashPairSecret(pair.secret)]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 272,
+    "queryId": "qrController_011",
+    "extractedFile": "011_joinScannerPairing.sql"
+  },
+  {
+    "functionName": "getPairingResult",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT session.*, profile.full_name, profile.student_id, profile.role, profile.is_active,\n              profile.qr_version, profile.qr_status, profile.qr_revoked_at\n         FROM public.qr_scanner_sessions session\n         LEFT JOIN public.profiles profile ON profile.user_id=session.scanned_user_id\n        WHERE session.id=$1 AND session.staff_user_id=$2",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 285,
+    "queryId": "qrController_012",
+    "extractedFile": "012_getPairingResult.sql"
+  },
+  {
+    "functionName": "closeScannerPairing",
+    "databaseClient": "pool",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.qr_scanner_sessions SET status='closed', updated_at=now()\n        WHERE id=$1 AND staff_user_id=$2 RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\qrController.js",
+    "sourceLine": 314,
+    "queryId": "qrController_013",
+    "extractedFile": "013_closeScannerPairing.sql"
+  }
+]

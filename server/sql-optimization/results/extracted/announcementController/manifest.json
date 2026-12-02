@@ -1,0 +1,22 @@
+[
+  {
+    "functionName": "listAnnouncements",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT id, title, description, published_at FROM announcements\n        WHERE is_active = true AND published_at <= now()\n        ORDER BY published_at DESC, id DESC LIMIT 10",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\announcementController.js",
+    "sourceLine": 6,
+    "queryId": "announcementController_001",
+    "extractedFile": "001_listAnnouncements.sql"
+  }
+]

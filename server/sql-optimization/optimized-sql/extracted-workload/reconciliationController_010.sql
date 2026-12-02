@@ -1,0 +1,1 @@
+SELECT entry.*, asset.status, asset.condition FROM public.inventory_reconciliation_assets entry JOIN public.inventory_assets asset ON asset.id=entry.asset_id WHERE entry.reconciliation_id=$1 ORDER BY entry.inventory_id, entry.asset_id FOR UPDATE OF entry, asset

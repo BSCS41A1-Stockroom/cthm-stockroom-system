@@ -1,0 +1,208 @@
+[
+  {
+    "functionName": "reportSummary",
+    "databaseClient": "pool",
+    "queryType": "WITH",
+    "sql": "WITH ranged_requests AS (\n           SELECT *\n             FROM borrow_requests\n            WHERE borrow_date BETWEEN $1::date AND $2::date\n              AND ($3::bigint IS NULL OR department_id = $3)\n         ),\n         ranged_items AS (\n           SELECT items.*, requests.status, requests.student_id\n             FROM borrow_request_items items\n             JOIN ranged_requests requests\n               ON requests.id = items.request_id\n         ),\n         ranged_return_items AS (\n           SELECT return_items.*\n             FROM borrowing_return_items return_items\n             JOIN ranged_requests requests\n               ON requests.id = return_items.request_id\n         ),\n         inventory_totals AS (\n           SELECT COALESCE(\n             SUM(\n               GREATEST(\n                 0,\n                 COALESCE(quantity, 0)\n                 + COALESCE(additional_qty, 0)\n                 - COALESCE(replaces, 0)\n                 - COALESCE(missing, 0)\n                 - COALESCE(breakage, 0)\n                 - COALESCE(defective, 0)\n                 - COALESCE(total_loss, 0)\n                 - COALESCE(reserved_quantity, 0)\n                 - COALESCE(borrowed_quantity, 0)\n               )\n             ),\n             0\n           ) AS available_units\n           FROM inventory\n           LEFT JOIN laboratory_rooms room\n             ON room.id = inventory.room_id\n           WHERE ($3::bigint IS NULL OR room.department_id = $3)\n         )\n         SELECT\n           COUNT(*) AS total_borrowings,\n\n           (\n             SELECT COUNT(*)\n               FROM public.borrow_requests\n              WHERE status IN ('Pending', 'Validated')\n                AND ($3::bigint IS NULL OR department_id = $3)\n           ) AS pending_requests,\n\n           COUNT(*) FILTER (\n             WHERE status = 'Approved'\n           ) AS approved_requests,\n\n           COUNT(*) FILTER (\n             WHERE status = 'Borrowed'\n           ) AS borrowed_requests,\n\n           COUNT(*) FILTER (\n             WHERE status = 'Returned'\n           ) AS returned_requests,\n\n           COUNT(*) FILTER (\n             WHERE status = 'Rejected'\n           ) AS rejected_requests,\n\n           COUNT(DISTINCT lower(trim(student_id))) FILTER (\n             WHERE status IN (\n               'Pending',\n               'Validated',\n               'Approved',\n               'Borrowed'\n             )\n           ) AS active_borrowers,\n\n           COALESCE(\n             (\n               SELECT SUM(quantity)\n                 FROM ranged_items\n                WHERE status = 'Borrowed'\n             ),\n             0\n           ) AS borrowed_units,\n\n           COALESCE(\n             (\n               SELECT SUM(good_quantity + damaged_quantity)\n                 FROM ranged_return_items\n             ),\n             0\n           ) AS returned_units,\n\n           (\n             SELECT available_units\n               FROM inventory_totals\n           ) AS available_inventory_units,\n\n           (\n             SELECT COUNT(*)\n               FROM asset_maintenance_records maintenance\n               JOIN inventory maintained\n                 ON maintained.id = maintenance.inventory_id\n               JOIN laboratory_rooms room\n                 ON room.id = maintained.room_id\n              WHERE maintenance.status IN (\n                'under_inspection',\n                'under_repair'\n              )\n                AND ($3::bigint IS NULL OR room.department_id = $3)\n           ) AS open_maintenance_cases,\n\n           (\n             SELECT COUNT(*)\n               FROM asset_maintenance_records maintenance\n               JOIN inventory maintained\n                 ON maintained.id = maintenance.inventory_id\n               JOIN laboratory_rooms room\n                 ON room.id = maintained.room_id\n              WHERE maintenance.status IN (\n                'under_inspection',\n                'under_repair'\n              )\n                AND maintenance.due_date <\n                    (now() AT TIME ZONE 'Asia/Manila')::date\n                AND ($3::bigint IS NULL OR room.department_id = $3)\n           ) AS overdue_maintenance_cases,\n\n           COALESCE(\n             (\n               SELECT SUM(maintenance.cost)\n                 FROM asset_maintenance_records maintenance\n                 JOIN inventory maintained\n                   ON maintained.id = maintenance.inventory_id\n                 JOIN laboratory_rooms room\n                   ON room.id = maintained.room_id\n                WHERE (\n                  maintenance.opened_at AT TIME ZONE 'Asia/Manila'\n                )::date BETWEEN $1::date AND $2::date\n                  AND ($3::bigint IS NULL OR room.department_id = $3)\n             ),\n             0\n           ) AS maintenance_cost,\n\n           (\n             SELECT COUNT(*)\n               FROM inventory_assets asset\n               JOIN inventory stocked\n                 ON stocked.id = asset.inventory_id\n               JOIN laboratory_rooms room\n                 ON room.id = stocked.room_id\n              WHERE asset.inspection_interval_days IS NOT NULL\n                AND asset.status <> 'retired'\n                AND ($3::bigint IS NULL OR room.department_id = $3)\n           ) AS scheduled_inspection_assets,\n\n           (\n             SELECT COUNT(*)\n               FROM inventory_assets asset\n               JOIN inventory stocked\n                 ON stocked.id = asset.inventory_id\n               JOIN laboratory_rooms room\n                 ON room.id = stocked.room_id\n              WHERE asset.status = 'available'\n                AND asset.next_inspection_date IS NOT NULL\n                AND asset.next_inspection_date <=\n                    (now() AT TIME ZONE 'Asia/Manila')::date\n                AND ($3::bigint IS NULL OR room.department_id = $3)\n           ) AS overdue_inspection_assets,\n\n           (\n             SELECT COUNT(*)\n               FROM transaction_receipts receipt\n               JOIN borrow_requests request\n                 ON request.id = receipt.request_id\n              WHERE (\n                receipt.created_at AT TIME ZONE 'Asia/Manila'\n              )::date BETWEEN $1::date AND $2::date\n                AND ($3::bigint IS NULL OR request.department_id = $3)\n           ) AS receipts_generated,\n\n           (\n             SELECT COUNT(*)\n               FROM transaction_receipts receipt\n               JOIN borrow_requests request\n                 ON request.id = receipt.request_id\n              WHERE receipt.receipt_type = 'claim'\n                AND (\n                  receipt.created_at AT TIME ZONE 'Asia/Manila'\n                )::date BETWEEN $1::date AND $2::date\n                AND ($3::bigint IS NULL OR request.department_id = $3)\n           ) AS claim_receipts,\n\n           (\n             SELECT COUNT(*)\n               FROM transaction_receipts receipt\n               JOIN borrow_requests request\n                 ON request.id = receipt.request_id\n              WHERE receipt.receipt_type = 'return'\n                AND (\n                  receipt.created_at AT TIME ZONE 'Asia/Manila'\n                )::date BETWEEN $1::date AND $2::date\n                AND ($3::bigint IS NULL OR request.department_id = $3)\n           ) AS return_receipts,\n\n           COALESCE(\n             (\n               SELECT SUM(\n                 good_quantity\n                 + damaged_quantity\n                 + missing_quantity\n               )\n                 FROM borrowing_return_items returned_items\n                 JOIN borrow_requests returned_request\n                   ON returned_request.id = returned_items.request_id\n                WHERE (\n                  returned_items.created_at AT TIME ZONE 'Asia/Manila'\n                )::date = (now() AT TIME ZONE 'Asia/Manila')::date\n                  AND (\n                    $3::bigint IS NULL\n                    OR returned_request.department_id = $3\n                  )\n             ),\n             0\n           ) AS returned_today\n\n         FROM ranged_requests",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "range.from",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "range.to",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "departmentId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "parameters",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reportController.js",
+    "sourceLine": 165,
+    "queryId": "reportController_001",
+    "extractedFile": "001_reportSummary.sql"
+  },
+  {
+    "functionName": "reportSummary",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT status, COUNT(*) AS value\n           FROM borrow_requests\n          WHERE borrow_date BETWEEN $1::date AND $2::date\n            AND ($3::bigint IS NULL OR department_id = $3)\n          GROUP BY status\n          ORDER BY status",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "range.from",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "range.to",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "departmentId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "parameters",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reportController.js",
+    "sourceLine": 396,
+    "queryId": "reportController_002",
+    "extractedFile": "002_reportSummary.sql"
+  },
+  {
+    "functionName": "reportSummary",
+    "databaseClient": "pool",
+    "queryType": "WITH",
+    "sql": "WITH months AS (\n           SELECT generate_series(\n             date_trunc('month', $1::date),\n             date_trunc('month', $2::date),\n             interval '1 month'\n           )::date AS month\n         )\n         SELECT\n           to_char(months.month, 'YYYY-MM') AS month,\n           COUNT(requests.id) AS borrowings,\n           COUNT(requests.id) FILTER (\n             WHERE requests.status = 'Approved'\n           ) AS approved,\n           COUNT(requests.id) FILTER (\n             WHERE requests.status = 'Returned'\n           ) AS returned\n         FROM months\n         LEFT JOIN borrow_requests requests\n           ON date_trunc('month', requests.borrow_date) = months.month\n          AND requests.borrow_date BETWEEN $1::date AND $2::date\n          AND ($3::bigint IS NULL OR requests.department_id = $3)\n         GROUP BY months.month\n         ORDER BY months.month",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "range.from",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "range.to",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "departmentId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "parameters",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reportController.js",
+    "sourceLine": 406,
+    "queryId": "reportController_003",
+    "extractedFile": "003_reportSummary.sql"
+  },
+  {
+    "functionName": "reportSummary",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT\n           inventory.id,\n           inventory.item_name,\n           COALESCE(SUM(items.quantity), 0) AS borrowed\n         FROM borrow_request_items items\n         JOIN borrow_requests requests\n           ON requests.id = items.request_id\n         JOIN inventory\n           ON inventory.id = items.inventory_id\n         WHERE requests.borrow_date BETWEEN $1::date AND $2::date\n           AND ($3::bigint IS NULL OR requests.department_id = $3)\n           AND requests.status IN ('Borrowed', 'Returned')\n         GROUP BY inventory.id, inventory.item_name\n         ORDER BY borrowed DESC, inventory.item_name\n         LIMIT 10",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "range.from",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "range.to",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "departmentId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "parameters",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reportController.js",
+    "sourceLine": 433,
+    "queryId": "reportController_004",
+    "extractedFile": "004_reportSummary.sql"
+  },
+  {
+    "functionName": "reportSummary",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT\n           requests.id,\n           requests.student_name,\n           requests.borrow_date,\n           requests.status,\n           COALESCE(\n             string_agg(\n               inventory.item_name,\n               ', '\n               ORDER BY inventory.item_name\n             ),\n             'No items'\n           ) AS items\n         FROM borrow_requests requests\n         LEFT JOIN borrow_request_items request_items\n           ON request_items.request_id = requests.id\n         LEFT JOIN inventory\n           ON inventory.id = request_items.inventory_id\n         WHERE requests.borrow_date BETWEEN $1::date AND $2::date\n           AND ($3::bigint IS NULL OR requests.department_id = $3)\n         GROUP BY requests.id\n         ORDER BY requests.created_at DESC, requests.id DESC\n         LIMIT 5",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "range.from",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "range.to",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "departmentId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "parameters",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reportController.js",
+    "sourceLine": 452,
+    "queryId": "reportController_005",
+    "extractedFile": "005_reportSummary.sql"
+  },
+  {
+    "functionName": "reportSummary",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT\n           requests.id,\n           requests.borrow_date,\n           requests.purpose,\n           COALESCE(SUM(items.quantity), 0) AS units\n         FROM borrow_requests requests\n         LEFT JOIN borrow_request_items items\n           ON items.request_id = requests.id\n         WHERE requests.borrow_date >=\n               (now() AT TIME ZONE 'Asia/Manila')::date\n           AND ($1::bigint IS NULL OR requests.department_id = $1)\n           AND requests.status IN ('Approved', 'Borrowed')\n         GROUP BY requests.id\n         ORDER BY requests.borrow_date, requests.id\n         LIMIT 5",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "departmentId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[departmentId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reportController.js",
+    "sourceLine": 479,
+    "queryId": "reportController_006",
+    "extractedFile": "006_reportSummary.sql"
+  }
+]

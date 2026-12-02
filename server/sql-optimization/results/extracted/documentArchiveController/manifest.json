@@ -1,0 +1,136 @@
+[
+  {
+    "functionName": "accessRequest",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT request.id FROM public.borrow_requests request WHERE request.id=$1 AND\n    ($2='admin' OR ($2='student' AND request.user_id=$3) OR ($2='professor' AND request.assigned_professor_user_id=$3)\n      OR ($2='staff' AND request.department_id=$4))",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "user.role",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "user.id",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "user.department_id ?? null",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[id,user.role,user.id,user.department_id ?? null]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\documentArchiveController.js",
+    "sourceLine": 6,
+    "queryId": "documentArchiveController_001",
+    "extractedFile": "001_accessRequest.sql"
+  },
+  {
+    "functionName": "listDocuments",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT archive.id,archive.request_id,archive.version,archive.document_state,archive.filename,archive.sha256,archive.created_at,\n      profile.full_name AS created_by_name FROM public.borrowing_document_archives archive LEFT JOIN public.profiles profile ON profile.user_id=archive.created_by\n      WHERE archive.request_id=$1 ORDER BY archive.version DESC",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\documentArchiveController.js",
+    "sourceLine": 14,
+    "queryId": "documentArchiveController_002",
+    "extractedFile": "002_listDocuments.sql"
+  },
+  {
+    "functionName": "downloadDocument",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT archive.* FROM public.borrowing_document_archives archive JOIN public.borrow_requests request ON request.id=archive.request_id\n      WHERE archive.id=$1 AND ($2='admin' OR ($2='student' AND request.user_id=$3) OR ($2='professor' AND request.assigned_professor_user_id=$3)\n        OR ($2='staff' AND request.department_id=$4))",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.documentId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.role",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "req.user.department_id ?? null",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.documentId,req.user.role,req.user.id,req.user.department_id ?? null]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\documentArchiveController.js",
+    "sourceLine": 23,
+    "queryId": "documentArchiveController_003",
+    "extractedFile": "003_downloadDocument.sql"
+  },
+  {
+    "functionName": "verifyDocument",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT id,request_id,version,document_state,filename,sha256,created_at FROM public.borrowing_document_archives WHERE sha256=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "sha256",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[sha256]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\documentArchiveController.js",
+    "sourceLine": 34,
+    "queryId": "documentArchiveController_004",
+    "extractedFile": "004_verifyDocument.sql"
+  }
+]

@@ -1,0 +1,90 @@
+[
+  {
+    "functionName": "listRequestReceipts",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT id FROM public.borrow_requests WHERE id=$1 AND ($2::text IN ('admin','professor') OR user_id=$3::uuid)",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.role",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id, req.user.role, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\receiptController.js",
+    "sourceLine": 10,
+    "queryId": "receiptController_001",
+    "extractedFile": "001_listRequestReceipts.sql"
+  },
+  {
+    "functionName": "listRequestReceipts",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT id,receipt_number,verification_code,receipt_type,request_id,return_id,snapshot,created_at FROM public.transaction_receipts WHERE request_id=$1 ORDER BY created_at,id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\receiptController.js",
+    "sourceLine": 12,
+    "queryId": "receiptController_002",
+    "extractedFile": "002_listRequestReceipts.sql"
+  },
+  {
+    "functionName": "verifyReceipt",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT receipt_number,receipt_type,request_id,created_at FROM public.transaction_receipts WHERE verification_code=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "code",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[code]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\receiptController.js",
+    "sourceLine": 21,
+    "queryId": "receiptController_003",
+    "extractedFile": "003_verifyReceipt.sql"
+  }
+]

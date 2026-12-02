@@ -1,0 +1,177 @@
+[
+  {
+    "functionName": "departmentExists",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT 1\n        FROM public.academic_departments\n        WHERE id = $1\n          AND is_active = true",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "departmentId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[departmentId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\sectionController.js",
+    "sourceLine": 64,
+    "queryId": "sectionController_001",
+    "extractedFile": "001_departmentExists.sql"
+  },
+  {
+    "functionName": "listSections",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT\n                section.id,\n                section.department_id,\n                department.code AS department_code,\n                department.name AS department_name,\n                section.name,\n                section.is_active,\n                section.created_at,\n                section.updated_at\n\n            FROM public.academic_sections section\n\n            JOIN public.academic_departments department\n                ON department.id =\n                    section.department_id\n\n            ORDER BY\n                department.name,\n                section.name",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\sectionController.js",
+    "sourceLine": 83,
+    "queryId": "sectionController_002",
+    "extractedFile": "002_listSections.sql"
+  },
+  {
+    "functionName": "createSection",
+    "databaseClient": "pool",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO\n                    public.academic_sections\n                    (\n                        department_id,\n                        name,\n                        is_active\n                    )\n                VALUES\n                    ($1, $2, $3)\n                RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "section.departmentId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "section.name",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "section.isActive",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n                    section.departmentId,\r\n                    section.name,\r\n                    section.isActive,\r\n                ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\sectionController.js",
+    "sourceLine": 148,
+    "queryId": "sectionController_003",
+    "extractedFile": "003_createSection.sql"
+  },
+  {
+    "functionName": "updateSection",
+    "databaseClient": "pool",
+    "queryType": "UPDATE",
+    "sql": "UPDATE\n                    public.academic_sections\n\n                SET\n                    department_id = $2,\n                    name = $3,\n                    is_active = $4,\n                    updated_at = now()\n\n                WHERE id = $1\n\n                RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "section.departmentId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "section.name",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "section.isActive",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n                    req.params.id,\r\n                    section.departmentId,\r\n                    section.name,\r\n                    section.isActive,\r\n                ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\sectionController.js",
+    "sourceLine": 234,
+    "queryId": "sectionController_004",
+    "extractedFile": "004_updateSection.sql"
+  },
+  {
+    "functionName": "deleteSection",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT COUNT(*)::int AS count\n                FROM public.profiles\n                WHERE section_id = $1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\sectionController.js",
+    "sourceLine": 311,
+    "queryId": "sectionController_005",
+    "extractedFile": "005_deleteSection.sql"
+  },
+  {
+    "functionName": "deleteSection",
+    "databaseClient": "pool",
+    "queryType": "DELETE",
+    "sql": "DELETE FROM\n                    public.academic_sections\n\n                WHERE id = $1\n\n                RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\sectionController.js",
+    "sourceLine": 332,
+    "queryId": "sectionController_006",
+    "extractedFile": "006_deleteSection.sql"
+  }
+]
