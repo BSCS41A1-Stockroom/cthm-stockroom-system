@@ -1,0 +1,711 @@
+[
+  {
+    "functionName": "saveInventory",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT id, department_id FROM public.laboratory_rooms WHERE id=$1 AND is_active=true",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "item.room_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[item.room_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 205,
+    "queryId": "inventoryController_001",
+    "extractedFile": "001_saveInventory.sql"
+  },
+  {
+    "functionName": "saveInventory",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT *\n        FROM public.inventory\n        WHERE id = $1\n        FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 221,
+    "queryId": "inventoryController_002",
+    "extractedFile": "002_saveInventory.sql"
+  },
+  {
+    "functionName": "saveInventory",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT count(*)::integer AS count\n          FROM public.inventory_assets\n          WHERE inventory_id = $1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 270,
+    "queryId": "inventoryController_003",
+    "extractedFile": "003_saveInventory.sql"
+  },
+  {
+    "functionName": "saveInventory",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.inventory\n            (\n              item_name,\n              purchase_date,\n              quantity,\n              additional_qty,\n              replaces,\n              missing,\n              breakage,\n              defective,\n              total_loss,\n              low_stock_threshold,\n              remarks,\n              tracking_type,\n              image_url,\n              room_id\n            )\n            VALUES\n            (\n              $1,\n              $2::date,\n              $3,\n              $4,\n              $5,\n              $6,\n              $7,\n              $8,\n              $9,\n              $10,\n              $11,\n              $12,\n              $13,\n              $14\n            )\n            RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "item.item_name",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "item.purchase_date",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "item.quantity",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "item.additional_qty",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "item.replaces",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "item.missing",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "item.breakage",
+        "resolved": true
+      },
+      {
+        "position": 8,
+        "expression": "item.defective",
+        "resolved": true
+      },
+      {
+        "position": 9,
+        "expression": "item.total_loss",
+        "resolved": true
+      },
+      {
+        "position": 10,
+        "expression": "item.low_stock_threshold",
+        "resolved": true
+      },
+      {
+        "position": 11,
+        "expression": "item.remarks",
+        "resolved": true
+      },
+      {
+        "position": 12,
+        "expression": "item.tracking_type",
+        "resolved": true
+      },
+      {
+        "position": 13,
+        "expression": "item.image_url",
+        "resolved": true
+      },
+      {
+        "position": 14,
+        "expression": "item.room_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "values",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 14,
+    "placeholderCount": 14,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 360,
+    "queryId": "inventoryController_004",
+    "extractedFile": "004_saveInventory.sql"
+  },
+  {
+    "functionName": "saveInventory",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory\n            SET\n              item_name = $1,\n              purchase_date = $2::date,\n              quantity = $3,\n              additional_qty = $4,\n              replaces = $5,\n              missing = $6,\n              breakage = $7,\n              defective = $8,\n              total_loss = $9,\n              low_stock_threshold = $10,\n              remarks = $11,\n              tracking_type = $12,\n              image_url = $13,\n              room_id = $14,\n              updated_at = now()\n            WHERE id = $15\n            RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "item.item_name",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "item.purchase_date",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "item.quantity",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "item.additional_qty",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "item.replaces",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "item.missing",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "item.breakage",
+        "resolved": true
+      },
+      {
+        "position": 8,
+        "expression": "item.defective",
+        "resolved": true
+      },
+      {
+        "position": 9,
+        "expression": "item.total_loss",
+        "resolved": true
+      },
+      {
+        "position": 10,
+        "expression": "item.low_stock_threshold",
+        "resolved": true
+      },
+      {
+        "position": 11,
+        "expression": "item.remarks",
+        "resolved": true
+      },
+      {
+        "position": 12,
+        "expression": "item.tracking_type",
+        "resolved": true
+      },
+      {
+        "position": 13,
+        "expression": "item.image_url",
+        "resolved": true
+      },
+      {
+        "position": 14,
+        "expression": "item.room_id",
+        "resolved": true
+      },
+      {
+        "position": 15,
+        "expression": "inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[...values, inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 15,
+    "placeholderCount": 15,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 405,
+    "queryId": "inventoryController_005",
+    "extractedFile": "005_saveInventory.sql"
+  },
+  {
+    "functionName": "deleteInventory",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT *\n      FROM public.inventory\n      WHERE id = $1\n      FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 509,
+    "queryId": "inventoryController_006",
+    "extractedFile": "006_deleteInventory.sql"
+  },
+  {
+    "functionName": "deleteInventory",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT 1\n      FROM public.borrow_request_items\n      WHERE inventory_id = $1\n      LIMIT 1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 534,
+    "queryId": "inventoryController_007",
+    "extractedFile": "007_deleteInventory.sql"
+  },
+  {
+    "functionName": "deleteInventory",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT 1\n      FROM public.inventory_assets\n      WHERE inventory_id = $1\n      LIMIT 1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 560,
+    "queryId": "inventoryController_008",
+    "extractedFile": "008_deleteInventory.sql"
+  },
+  {
+    "functionName": "deleteInventory",
+    "databaseClient": "client",
+    "queryType": "DELETE",
+    "sql": "DELETE FROM public.inventory\n      WHERE id = $1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 586,
+    "queryId": "inventoryController_009",
+    "extractedFile": "009_deleteInventory.sql"
+  },
+  {
+    "functionName": "listUnavailability",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT\n        id,\n        inventory_id,\n        start_date,\n        end_date,\n        reason,\n        created_at,\n        updated_at\n      FROM inventory_unavailability\n      WHERE inventory_id = $1\n      ORDER BY start_date, end_date, id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 695,
+    "queryId": "inventoryController_010",
+    "extractedFile": "010_listUnavailability.sql"
+  },
+  {
+    "functionName": "saveUnavailability",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT id\n        FROM inventory\n        WHERE id = $1\n        FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 771,
+    "queryId": "inventoryController_011",
+    "extractedFile": "011_saveUnavailability.sql"
+  },
+  {
+    "functionName": "saveUnavailability",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT *\n          FROM inventory_unavailability\n          WHERE id = $1\n            AND inventory_id = $2\n          FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "periodId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n            periodId,\r\n            inventoryId,\r\n          ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 804,
+    "queryId": "inventoryController_012",
+    "extractedFile": "012_saveUnavailability.sql"
+  },
+  {
+    "functionName": "saveUnavailability",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT id\n        FROM inventory_unavailability\n        WHERE inventory_id = $1\n          AND start_date <= $2::date\n          AND end_date >= $3::date\n          AND (\n            $4::bigint IS NULL\n            OR id <> $4::bigint\n          )\n        FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "period.endDate",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "period.startDate",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "periodId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n          inventoryId,\r\n          period.endDate,\r\n          period.startDate,\r\n          periodId,\r\n        ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 844,
+    "queryId": "inventoryController_013",
+    "extractedFile": "013_saveUnavailability.sql"
+  },
+  {
+    "functionName": "saveUnavailability",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT requests.id\n        FROM borrow_requests requests\n        JOIN borrow_request_items items\n          ON items.request_id = requests.id\n        WHERE items.inventory_id = $1\n          AND requests.status =\n              ANY($2::text[])\n          AND requests.borrow_date <= $3::date\n          AND requests.return_date >= $4::date\n        LIMIT 1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "ACTIVE_BORROWING_STATUSES",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "period.endDate",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "period.startDate",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n          inventoryId,\r\n          ACTIVE_BORROWING_STATUSES,\r\n          period.endDate,\r\n          period.startDate,\r\n        ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 884,
+    "queryId": "inventoryController_014",
+    "extractedFile": "014_saveUnavailability.sql"
+  },
+  {
+    "functionName": "saveUnavailability",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE inventory_unavailability\n          SET\n            start_date = $2::date,\n            end_date = $3::date,\n            reason = $4,\n            updated_at = now()\n          WHERE id = $5\n            AND inventory_id = $1\n          RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "period.startDate",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "period.endDate",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "period.reason",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "periodId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n            inventoryId,\r\n            period.startDate,\r\n            period.endDate,\r\n            period.reason,\r\n            periodId,\r\n          ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 5,
+    "placeholderCount": 5,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 927,
+    "queryId": "inventoryController_015",
+    "extractedFile": "015_saveUnavailability.sql"
+  },
+  {
+    "functionName": "saveUnavailability",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO inventory_unavailability\n          (\n            inventory_id,\n            start_date,\n            end_date,\n            reason,\n            created_by\n          )\n          VALUES\n          (\n            $1,\n            $2::date,\n            $3::date,\n            $4,\n            $5\n          )\n          RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "period.startDate",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "period.endDate",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "period.reason",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n            inventoryId,\r\n            period.startDate,\r\n            period.endDate,\r\n            period.reason,\r\n            req.user.id,\r\n          ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 5,
+    "placeholderCount": 5,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 948,
+    "queryId": "inventoryController_016",
+    "extractedFile": "016_saveUnavailability.sql"
+  },
+  {
+    "functionName": "deleteUnavailability",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT id\n        FROM inventory\n        WHERE id = $1\n        FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 1051,
+    "queryId": "inventoryController_017",
+    "extractedFile": "017_deleteUnavailability.sql"
+  },
+  {
+    "functionName": "deleteUnavailability",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT *\n        FROM inventory_unavailability\n        WHERE id = $1\n          AND inventory_id = $2\n        FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.periodId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n          req.params.periodId,\r\n          req.params.inventoryId,\r\n        ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 1082,
+    "queryId": "inventoryController_018",
+    "extractedFile": "018_deleteUnavailability.sql"
+  },
+  {
+    "functionName": "deleteUnavailability",
+    "databaseClient": "client",
+    "queryType": "DELETE",
+    "sql": "DELETE FROM inventory_unavailability\n      WHERE id = $1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.periodId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.periodId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inventoryController.js",
+    "sourceLine": 1116,
+    "queryId": "inventoryController_019",
+    "extractedFile": "019_deleteUnavailability.sql"
+  }
+]

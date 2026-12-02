@@ -1,0 +1,2383 @@
+[
+  {
+    "functionName": "loadTransactionSignature",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT profile.full_name,\n      COALESCE(custodian.image_data, admin.image_data) AS image_data,\n      COALESCE(custodian.mime_type, admin.mime_type) AS mime_type,\n      COALESCE(custodian.image_hash, admin.image_hash) AS image_hash\n    FROM public.profiles profile\n    LEFT JOIN public.custodian_signatures custodian ON custodian.custodian_user_id=profile.user_id\n    LEFT JOIN public.admin_signatures admin ON admin.admin_user_id=profile.user_id\n    WHERE profile.user_id=$1\n      AND profile.role IN ('staff','admin')\n      AND profile.is_active=true",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "userId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[userId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 64,
+    "queryId": "borrowController_001",
+    "extractedFile": "001_loadTransactionSignature.sql"
+  },
+  {
+    "functionName": "getAssignmentOptions",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT id,code,name FROM public.academic_departments WHERE is_active=true ORDER BY name,id",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 396,
+    "queryId": "borrowController_002",
+    "extractedFile": "002_getAssignmentOptions.sql"
+  },
+  {
+    "functionName": "getAssignmentOptions",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT id,department_id,name FROM public.academic_sections WHERE is_active=true ORDER BY name,id",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 397,
+    "queryId": "borrowController_003",
+    "extractedFile": "003_getAssignmentOptions.sql"
+  },
+  {
+    "functionName": "getAssignmentOptions",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT profile.user_id,profile.department_id,profile.full_name,\n          array_agg(distinct assignment.section_id order by assignment.section_id) AS section_ids,\n          jsonb_agg(jsonb_build_object(\n            'sectionId',assignment.section_id,\n            'academicYear',assignment.academic_year,\n            'term',assignment.term\n          ) ORDER BY assignment.section_id,assignment.academic_year,assignment.term) AS assignments\n        FROM public.profiles profile\n        JOIN public.professor_section_assignments assignment\n          ON assignment.professor_user_id=profile.user_id AND assignment.is_active=true\n        WHERE profile.role='professor' AND profile.is_active=true AND profile.department_id IS NOT NULL\n        GROUP BY profile.user_id,profile.department_id,profile.full_name\n        ORDER BY profile.full_name,profile.user_id",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 398,
+    "queryId": "borrowController_004",
+    "extractedFile": "004_getAssignmentOptions.sql"
+  },
+  {
+    "functionName": "getAssignmentOptions",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT id,department_id,name,room_type FROM public.laboratory_rooms\n        WHERE is_active=true AND ($1::boolean=false OR department_id=$2) ORDER BY department_id,name,id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.role === \"staff\"",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.role === \"staff\", req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 411,
+    "queryId": "borrowController_005",
+    "extractedFile": "005_getAssignmentOptions.sql"
+  },
+  {
+    "functionName": "validateAcademicAssignment",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT department.id\n    FROM public.academic_departments AS department\n    JOIN public.academic_sections AS section ON section.department_id=department.id AND section.id=$2 AND section.is_active=true\n    JOIN public.profiles AS professor ON professor.department_id=department.id AND professor.user_id=$3::uuid\n      AND professor.role='professor' AND professor.is_active=true\n    JOIN public.professor_section_assignments AS assignment ON assignment.professor_user_id=professor.user_id\n      AND assignment.section_id=section.id AND assignment.is_active=true\n    WHERE department.id=$1 AND department.is_active=true\n    FOR KEY SHARE OF department,section,professor",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "departmentId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "sectionId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "professorId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[departmentId, sectionId, professorId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 438,
+    "queryId": "borrowController_006",
+    "extractedFile": "006_validateAcademicAssignment.sql"
+  },
+  {
+    "functionName": "loadValidationContext",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "userId ? `user:${userId}` : `student:${request.studentId.trim().toLowerCase()}`",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[userId ? `user:${userId}` : `student:${request.studentId.trim().toLowerCase()}`]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 554,
+    "queryId": "borrowController_007",
+    "extractedFile": "007_loadValidationContext.sql"
+  },
+  {
+    "functionName": "loadValidationContext",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT case_number FROM public.accountability_cases\n      WHERE user_id=$1::uuid AND status IN ('open','under_review')\n      ORDER BY created_at,id LIMIT 1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "userId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[userId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 559,
+    "queryId": "borrowController_008",
+    "extractedFile": "008_loadValidationContext.sql"
+  },
+  {
+    "functionName": "loadValidationContext",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT inventory.id, inventory.item_name, inventory.quantity, inventory.additional_qty, inventory.replaces, inventory.missing,\n            inventory.breakage,\n            inventory.defective + CASE WHEN inventory.tracking_type='serialized' THEN\n              (SELECT count(*)::integer FROM public.inventory_assets asset WHERE asset.inventory_id=inventory.id AND asset.status='available' AND asset.next_inspection_date IS NOT NULL AND asset.next_inspection_date <= $2::date)\n              ELSE 0 END AS defective,\n            inventory.total_loss\n      FROM inventory\n      WHERE inventory.id::text = ANY($1::text[])\n      ORDER BY inventory.id\n      FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "inventoryIds",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "request.returnDate",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[inventoryIds, request.returnDate]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 565,
+    "queryId": "borrowController_009",
+    "extractedFile": "009_loadValidationContext.sql"
+  },
+  {
+    "functionName": "loadValidationContext",
+    "databaseClient": "client",
+    "queryType": "WITH",
+    "sql": "WITH returned AS (\n       SELECT request_id, inventory_id,\n              SUM(good_quantity + damaged_quantity + missing_quantity)::bigint AS accounted\n         FROM borrowing_return_items\n        GROUP BY request_id, inventory_id\n     )\n     SELECT bri.inventory_id,\n            COALESCE(SUM(CASE\n              WHEN br.status = 'Borrowed' THEN GREATEST(bri.quantity - COALESCE(returned.accounted, 0), 0)\n              ELSE bri.quantity\n            END), 0)::bigint AS quantity,\n            count(*) FILTER (WHERE bri.quantity IS NULL OR bri.quantity <= 0\n              OR COALESCE(returned.accounted, 0) < 0\n              OR COALESCE(returned.accounted, 0) > bri.quantity) > 0 AS has_invalid_quantity\n       FROM borrow_request_items bri\n       JOIN borrow_requests br ON br.id = bri.request_id\n       LEFT JOIN returned ON returned.request_id = bri.request_id AND returned.inventory_id = bri.inventory_id\n      WHERE bri.inventory_id::text = ANY($1::text[])\n        AND (br.status = 'Borrowed' OR (\n          br.status = ANY($2::text[])\n          AND (br.borrow_date + COALESCE(br.start_time,time '00:00'))\n            < CASE WHEN $6::time IS NULL THEN ($3::date + 1)::timestamp ELSE $3::date + $6::time END\n          AND (CASE WHEN br.end_time IS NULL THEN (br.return_date + 1)::timestamp ELSE br.return_date + br.end_time END)\n            > ($4::date + COALESCE($5::time,time '00:00'))\n        ))\n      GROUP BY bri.inventory_id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "inventoryIds",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "[\"Pending\", \"Validated\", \"Approved\"]",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "request.returnDate",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "request.borrowDate",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "request.startTime",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "request.endTime",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[inventoryIds, [\"Pending\", \"Validated\", \"Approved\"], request.returnDate, request.borrowDate, request.startTime, request.endTime]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 6,
+    "placeholderCount": 6,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 579,
+    "queryId": "borrowController_010",
+    "extractedFile": "010_loadValidationContext.sql"
+  },
+  {
+    "functionName": "loadValidationContext",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT request.id\n       FROM public.borrow_requests request\n      WHERE (($1::uuid IS NOT NULL AND request.user_id = $1::uuid)\n        OR (request.user_id IS NULL AND lower(trim(request.student_id)) = $2))\n        AND (request.status = 'Borrowed' OR (request.status = 'Approved'\n          AND request.borrow_date >= (now() AT TIME ZONE 'Asia/Manila')::date))\n      ORDER BY request.id\n      LIMIT 1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "userId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "request.studentId.trim().toLowerCase()",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[userId, request.studentId.trim().toLowerCase()]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 609,
+    "queryId": "borrowController_011",
+    "extractedFile": "011_loadValidationContext.sql"
+  },
+  {
+    "functionName": "loadValidationContext",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT br.id, br.student_id, br.borrow_date, br.return_date, br.start_time, br.end_time, br.purpose, br.status,\n            bri.inventory_id, bri.quantity\n       FROM borrow_requests br\n       LEFT JOIN borrow_request_items bri ON bri.request_id = br.id\n      WHERE (($1::uuid IS NOT NULL AND br.user_id = $1::uuid)\n        OR (br.user_id IS NULL AND lower(trim(br.student_id)) = $2))\n        AND br.status = ANY($3::text[])\n        AND (br.status = 'Borrowed' OR br.borrow_date >= (now() AT TIME ZONE 'Asia/Manila')::date)\n      ORDER BY br.id, bri.inventory_id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "userId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "request.studentId.trim().toLowerCase()",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "ACTIVE_BORROWING_STATUSES",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[userId, request.studentId.trim().toLowerCase(), ACTIVE_BORROWING_STATUSES]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 621,
+    "queryId": "borrowController_012",
+    "extractedFile": "012_loadValidationContext.sql"
+  },
+  {
+    "functionName": "loadValidationContext",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT inventory_id, start_date::text AS start_date, end_date::text AS end_date, reason\n       FROM public.inventory_unavailability\n      WHERE inventory_id::text = ANY($1::text[])\n        AND start_date <= $2::date\n        AND end_date >= $3::date\n      ORDER BY inventory_id, start_date, end_date",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "inventoryIds",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "request.returnDate",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "request.borrowDate",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[inventoryIds, request.returnDate, request.borrowDate]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 634,
+    "queryId": "borrowController_013",
+    "extractedFile": "013_loadValidationContext.sql"
+  },
+  {
+    "functionName": "withValidation",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT signature.image_data,signature.mime_type,signature.image_hash,profile.full_name\n        FROM public.student_signatures signature JOIN public.profiles profile ON profile.user_id=signature.student_user_id\n        WHERE signature.student_user_id=$1 AND profile.role='student' AND profile.is_active=true FOR UPDATE OF signature",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "validationOptions.userId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[validationOptions.userId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 717,
+    "queryId": "borrowController_014",
+    "extractedFile": "014_withValidation.sql"
+  },
+  {
+    "functionName": "withValidation",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO borrow_requests\n        (\n          student_name,\n          student_id,\n          borrow_date,\n          return_date,\n          purpose,\n          status,\n          user_id,\n          department_id,\n          section_id,\n          assigned_professor_user_id\n          ,replaces_request_id\n          ,start_time\n          ,end_time\n        )\n      VALUES\n        (\n          $1,\n          $2,\n          $3::date,\n          $4::date,\n          $5,\n          $6,\n          $7,\n          $8,\n          $9,\n          $10::uuid,\n          $11::bigint,\n          $12::time,\n          $13::time\n        )\n      RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "request.studentName.trim()",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "request.studentId.trim()",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "request.borrowDate",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "request.returnDate",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "request.purpose.trim()",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "\"Pending\"",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "validationOptions.userId ?? null",
+        "resolved": true
+      },
+      {
+        "position": 8,
+        "expression": "request.departmentId",
+        "resolved": true
+      },
+      {
+        "position": 9,
+        "expression": "request.sectionId",
+        "resolved": true
+      },
+      {
+        "position": 10,
+        "expression": "request.assignedProfessorId",
+        "resolved": true
+      },
+      {
+        "position": 11,
+        "expression": "validationOptions.replacesRequestId ?? null",
+        "resolved": true
+      },
+      {
+        "position": 12,
+        "expression": "request.startTime",
+        "resolved": true
+      },
+      {
+        "position": 13,
+        "expression": "request.endTime",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n        request.studentName.trim(),\r\n        request.studentId.trim(),\r\n        request.borrowDate,\r\n        request.returnDate,\r\n        request.purpose.trim(),\r\n        \"Pending\",\r\n        validationOptions.userId ?? null,\r\n        request.departmentId,\r\n        request.sectionId,\r\n        request.assignedProfessorId,\r\n        validationOptions.replacesRequestId ?? null,\r\n        request.startTime,\r\n        request.endTime,\r\n      ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 13,
+    "placeholderCount": 13,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 789,
+    "queryId": "borrowController_015",
+    "extractedFile": "015_withValidation.sql"
+  },
+  {
+    "functionName": "withValidation",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.borrow_request_student_signatures\n        (request_id,student_user_id,student_name,signature_image,signature_mime_type,signature_hash,consented_at)\n        VALUES ($1,$2,$3,$4,$5,$6,now())",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "savedRequest.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "validationOptions.userId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "borrowerSignature.full_name",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "borrowerSignature.image_data",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "borrowerSignature.mime_type",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "borrowerSignature.image_hash",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[savedRequest.id,validationOptions.userId,borrowerSignature.full_name,\r\n        borrowerSignature.image_data,borrowerSignature.mime_type,borrowerSignature.image_hash]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 6,
+    "placeholderCount": 6,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 841,
+    "queryId": "borrowController_016",
+    "extractedFile": "016_withValidation.sql"
+  },
+  {
+    "functionName": "withValidation",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.borrow_request_authorizations (request_id) VALUES ($1) RETURNING review_token",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "savedRequest.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[savedRequest.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 846,
+    "queryId": "borrowController_017",
+    "extractedFile": "017_withValidation.sql"
+  },
+  {
+    "functionName": "withValidation",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO borrow_request_items (request_id, inventory_id, quantity)\n         VALUES ($1, $2, $3)",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "savedRequest.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "item.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "item.quantity",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[savedRequest.id, item.inventoryId, item.quantity]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 853,
+    "queryId": "borrowController_018",
+    "extractedFile": "018_withValidation.sql"
+  },
+  {
+    "functionName": "withValidation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE inventory\n            SET reserved_quantity = reserved_quantity + $1,\n                updated_at = now()\n          WHERE id = $2",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "item.quantity",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "item.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[item.quantity, item.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 859,
+    "queryId": "borrowController_019",
+    "extractedFile": "019_withValidation.sql"
+  },
+  {
+    "functionName": "listBorrowRequests",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT br.id, br.replaces_request_id, br.student_name, br.student_id, br.borrow_date,\n              br.return_date, br.start_time, br.end_time, br.actual_returned_at, br.purpose, br.status, br.created_at,\n              br.cancelled_by,br.cancelled_at,br.cancellation_reason,br.cancellation_type,\n              canceller.full_name AS cancelled_by_name,\n              br.department_id,department.name AS department_name,department.code AS department_code,\n              br.section_id,section.name AS section_name,br.assigned_professor_user_id,\n              professor.full_name AS assigned_professor_name,\n              (SELECT status FROM public.borrow_request_authorizations WHERE request_id=br.id) AS authorization_status,\n              (SELECT review_token FROM public.borrow_request_authorizations WHERE request_id=br.id) AS authorization_token,\n              (SELECT professor_name FROM public.borrow_request_authorizations WHERE request_id=br.id) AS professor_name,\n              (SELECT authorized_at FROM public.borrow_request_authorizations WHERE request_id=br.id) AS authorized_at,\n              (SELECT verified_name FROM public.borrow_request_custodian_authorizations WHERE request_id=br.id) AS custodian_verified_name,\n              (SELECT verified_at FROM public.borrow_request_custodian_authorizations WHERE request_id=br.id) AS custodian_verified_at,\n              (SELECT approved_name FROM public.borrow_request_custodian_authorizations WHERE request_id=br.id) AS custodian_approved_name,\n              (SELECT approved_at FROM public.borrow_request_custodian_authorizations WHERE request_id=br.id) AS custodian_approved_at,\n              (SELECT staff_name FROM public.borrowing_transaction_signatures WHERE request_id=br.id AND transaction_type='release' LIMIT 1) AS released_name,\n              (SELECT signed_at FROM public.borrowing_transaction_signatures WHERE request_id=br.id AND transaction_type='release' LIMIT 1) AS released_at,\n              (SELECT staff_name FROM public.borrowing_transaction_signatures WHERE request_id=br.id AND transaction_type='return' ORDER BY signed_at DESC,id DESC LIMIT 1) AS returned_name,\n              (SELECT signed_at FROM public.borrowing_transaction_signatures WHERE request_id=br.id AND transaction_type='return' ORDER BY signed_at DESC,id DESC LIMIT 1) AS returned_at,\n              (br.status = 'Borrowed' AND br.return_date < (now() AT TIME ZONE 'Asia/Manila')::date) AS overdue,\n              (SELECT closure.title FROM public.calendar_closures closure\n                WHERE closure.is_active=true\n                  AND (closure.department_id IS NULL OR closure.department_id=br.department_id)\n                  AND (closure.start_date + COALESCE(closure.start_time,time '00:00'))\n                    < (CASE WHEN br.end_time IS NULL THEN (br.return_date + 1)::timestamp ELSE br.return_date + br.end_time END)\n                  AND (br.borrow_date + COALESCE(br.start_time,time '00:00'))\n                    < (CASE WHEN closure.end_time IS NULL THEN (closure.end_date + 1)::timestamp ELSE closure.end_date + closure.end_time END)\n                ORDER BY closure.start_date, closure.id LIMIT 1) AS calendar_disruption,\n              COALESCE(\n                json_agg(json_build_object(\n                  'name', inventory.item_name,\n                  'inventoryId', bri.inventory_id,\n                  'quantity', bri.quantity,\n                  'trackingType', inventory.tracking_type,\n                  'assets', (SELECT COALESCE(json_agg(json_build_object(\n                    'assetNumber', asset.asset_number, 'serialNumber', asset.serial_number,\n                    'status', asset.status, 'condition', asset.condition,\n                    'returnedAt', assignment.returned_at, 'returnCondition', assignment.return_condition\n                  ) ORDER BY asset.asset_number), '[]'::json)\n                    FROM borrowing_asset_assignments assignment\n                    JOIN inventory_assets asset ON asset.id=assignment.asset_id\n                    WHERE assignment.request_id=br.id AND assignment.inventory_id=bri.inventory_id),\n                  'goodQuantity', COALESCE(returned.good_quantity, 0),\n                  'damagedQuantity', COALESCE(returned.damaged_quantity, 0),\n                  'missingQuantity', COALESCE(returned.missing_quantity, 0),\n                  'accountedQuantity', COALESCE(returned.accounted_quantity, 0),\n                  'outstandingQuantity', GREATEST(0, bri.quantity - COALESCE(returned.accounted_quantity, 0))\n                ) ORDER BY bri.inventory_id) FILTER (WHERE bri.inventory_id IS NOT NULL),\n                '[]'::json\n              ) AS items\n         FROM borrow_requests br\n         LEFT JOIN borrow_request_items bri ON bri.request_id = br.id\n         LEFT JOIN inventory ON inventory.id = bri.inventory_id\n         LEFT JOIN public.academic_departments department ON department.id=br.department_id\n         LEFT JOIN public.academic_sections section ON section.id=br.section_id\n         LEFT JOIN public.profiles professor ON professor.user_id=br.assigned_professor_user_id\n         LEFT JOIN public.profiles canceller ON canceller.user_id=br.cancelled_by\n         LEFT JOIN (\n           SELECT request_id, inventory_id,\n                  SUM(good_quantity)::integer AS good_quantity,\n                  SUM(damaged_quantity)::integer AS damaged_quantity,\n                  SUM(missing_quantity)::integer AS missing_quantity,\n                  SUM(good_quantity + damaged_quantity + missing_quantity)::integer AS accounted_quantity\n             FROM borrowing_return_items GROUP BY request_id, inventory_id\n         ) returned ON returned.request_id = br.id AND returned.inventory_id = bri.inventory_id\n        WHERE ($1::boolean = false OR br.user_id = $2::uuid)\n          AND ($3::boolean = false OR br.assigned_professor_user_id = $2::uuid)\n          AND ($4::boolean = false OR br.department_id = $5::bigint)\n        GROUP BY br.id,department.id,section.id,professor.user_id,canceller.user_id\n        ORDER BY br.created_at DESC, br.id DESC",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "studentOnly",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.role === \"professor\"",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "[\"staff\", \"department_head\"].includes(req.user.role)",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[studentOnly, req.user.id, req.user.role === \"professor\", [\"staff\", \"department_head\"].includes(req.user.role), req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 5,
+    "placeholderCount": 5,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 917,
+    "queryId": "borrowController_020",
+    "extractedFile": "020_listBorrowRequests.sql"
+  },
+  {
+    "functionName": "cancelBorrowRequest",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.borrow_requests WHERE id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1015,
+    "queryId": "borrowController_021",
+    "extractedFile": "021_cancelBorrowRequest.sql"
+  },
+  {
+    "functionName": "cancelBorrowRequest",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT inventory_id,quantity FROM public.borrow_request_items WHERE request_id=$1 ORDER BY inventory_id FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1035,
+    "queryId": "borrowController_022",
+    "extractedFile": "022_cancelBorrowRequest.sql"
+  },
+  {
+    "functionName": "cancelBorrowRequest",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1,updated_at=now()\n          WHERE id=$2 AND reserved_quantity >= $1 RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "Number(item.quantity)",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "item.inventory_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[Number(item.quantity), item.inventory_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1040,
+    "queryId": "borrowController_023",
+    "extractedFile": "023_cancelBorrowRequest.sql"
+  },
+  {
+    "functionName": "cancelBorrowRequest",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_requests SET status=$1,cancelled_by=$2,cancelled_at=now(),\n         cancellation_reason=$3,cancellation_type=$4,updated_at=now() WHERE id=$5 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "nextStatus",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "reason",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "withdrawal ? \"withdrawn\" : \"cancelled\"",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[nextStatus, req.user.id, reason, withdrawal ? \"withdrawn\" : \"cancelled\", requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 5,
+    "placeholderCount": 5,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1050,
+    "queryId": "borrowController_024",
+    "extractedFile": "024_cancelBorrowRequest.sql"
+  },
+  {
+    "functionName": "cancelBorrowRequest",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_request_authorizations SET status='rejected',rejected_at=coalesce(rejected_at,now()),\n         rejection_reason=$2,updated_at=now() WHERE request_id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "reason",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId, reason]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1055,
+    "queryId": "borrowController_025",
+    "extractedFile": "025_cancelBorrowRequest.sql"
+  },
+  {
+    "functionName": "cancelBorrowRequest",
+    "databaseClient": "client",
+    "queryType": "DELETE",
+    "sql": "DELETE FROM public.calendar_events WHERE borrow_request_id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1060,
+    "queryId": "borrowController_026",
+    "extractedFile": "026_cancelBorrowRequest.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT *\n         FROM borrow_requests\n        WHERE id = $1\n        FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1117,
+    "queryId": "borrowController_027",
+    "extractedFile": "027_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT\n             is_active,\n             qr_status,\n             qr_version,\n             qr_revoked_at\n             FROM public.profiles\n            WHERE user_id = $1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "request.user_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[request.user_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1328,
+    "queryId": "borrowController_028",
+    "extractedFile": "028_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT inventory_id, quantity\n         FROM borrow_request_items\n        WHERE request_id = $1\n        ORDER BY inventory_id\n        FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1429,
+    "queryId": "borrowController_029",
+    "extractedFile": "029_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT *\n             FROM public.inventory_assets\n            WHERE qr_public_id = ANY($1::uuid[])\n            ORDER BY id\n            FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "publicIds",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[publicIds]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1486,
+    "queryId": "borrowController_030",
+    "extractedFile": "030_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT *\n           FROM inventory\n          WHERE id = $1\n          FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "item.inventory_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[item.inventory_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1537,
+    "queryId": "borrowController_031",
+    "extractedFile": "031_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.borrowing_asset_assignments\n                (\n                  request_id,\n                  inventory_id,\n                  asset_id,\n                  released_by\n                )\n               VALUES ($1,$2,$3,$4)",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "item.inventory_id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "asset.id",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n                requestId,\r\n                item.inventory_id,\r\n                asset.id,\r\n                req.user.id,\r\n              ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1647,
+    "queryId": "borrowController_032",
+    "extractedFile": "032_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_assets\n                    SET status='borrowed',\n                        current_borrow_request_id=$1,\n                        current_borrower_user_id=$2,\n                        updated_at=now()\n                  WHERE id=$3\n                    AND status='available'\n                    AND (\n                      next_inspection_date IS NULL\n                      OR next_inspection_date > $4::date\n                    )\n               RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "request.user_id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "asset.id",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "releaseReturnDate",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n                  requestId,\r\n                  request.user_id,\r\n                  asset.id,\r\n                  releaseReturnDate,\r\n                ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1665,
+    "queryId": "borrowController_033",
+    "extractedFile": "033_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE inventory\n              SET reserved_quantity =\n                    reserved_quantity + $1,\n                  borrowed_quantity =\n                    borrowed_quantity + $2,\n                  updated_at = now()\n            WHERE id = $3\n              AND reserved_quantity + $1 >= 0\n              AND borrowed_quantity + $2 >= 0\n          RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "delta.reserved",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "delta.borrowed",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "item.inventory_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n            delta.reserved,\r\n            delta.borrowed,\r\n            item.inventory_id,\r\n          ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1702,
+    "queryId": "borrowController_034",
+    "extractedFile": "034_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE borrow_requests\n          SET status = $1,\n              approved_by =\n                CASE\n                  WHEN $1='Approved'\n                  THEN $3\n                  ELSE approved_by\n                END,\n              approved_at =\n                CASE\n                  WHEN $1='Approved'\n                  THEN now()\n                  ELSE approved_at\n                END,\n              released_by =\n                CASE\n                  WHEN $1='Borrowed'\n                  THEN $3\n                  ELSE released_by\n                END,\n              released_at =\n                CASE\n                  WHEN $1='Borrowed'\n                  THEN now()\n                  ELSE released_at\n                END,\n              borrower_identity_verified =\n                CASE\n                  WHEN $1='Borrowed'\n                  THEN true\n                  ELSE borrower_identity_verified\n                END,\n              updated_at = now()\n        WHERE id = $2\n      RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "nextStatus",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n        nextStatus,\r\n        requestId,\r\n        req.user.id,\r\n      ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1727,
+    "queryId": "borrowController_035",
+    "extractedFile": "035_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO calendar_events\n          (\n            title,\n            event_date,\n            event_type,\n            description,\n            borrow_request_id\n          )\n         VALUES ($1, $2, 'borrowing', $3, $4)\n         ON CONFLICT (\n           borrow_request_id,\n           event_type\n         )\n         WHERE\n           borrow_request_id IS NOT NULL\n           AND event_type IN (\n             'borrowing',\n             'return_due'\n           )\n         DO UPDATE SET\n           title = excluded.title,\n           event_date = excluded.event_date,\n           description = excluded.description,\n           updated_at = now()",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "`Borrowing: ${request.student_name}`",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "request.borrow_date",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "`${\r\n            request.purpose ||\r\n            \"Equipment borrowing\"\r\n          } (Return: ${\r\n            request.return_date\r\n              .toISOString?.()\r\n              .slice(0, 10) ||\r\n            request.return_date\r\n          })`",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n          `Borrowing: ${request.student_name}`,\r\n          request.borrow_date,\r\n          `${\r\n            request.purpose ||\r\n            \"Equipment borrowing\"\r\n          } (Return: ${\r\n            request.return_date\r\n              .toISOString?.()\r\n              .slice(0, 10) ||\r\n            request.return_date\r\n          })`,\r\n          requestId,\r\n        ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1771,
+    "queryId": "borrowController_036",
+    "extractedFile": "036_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.borrowing_transaction_signatures\n          (\n            request_id,\n            transaction_type,\n            staff_user_id,\n            staff_name,\n            signature_image,\n            signature_mime_type,\n            signature_hash\n          )\n         VALUES (\n           $1,\n           'release',\n           $2,\n           $3,\n           $4,\n           $5,\n           $6\n         )",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "releasingSignature.full_name",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "releasingSignature.image_data",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "releasingSignature.mime_type",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "releasingSignature.image_hash",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n          requestId,\r\n          req.user.id,\r\n          releasingSignature.full_name,\r\n          releasingSignature.image_data,\r\n          releasingSignature.mime_type,\r\n          releasingSignature.image_hash,\r\n        ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 6,
+    "placeholderCount": 6,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1831,
+    "queryId": "borrowController_037",
+    "extractedFile": "037_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO calendar_events\n          (\n            title,\n            event_date,\n            event_type,\n            description,\n            borrow_request_id\n          )\n         VALUES (\n           $1,\n           (now() AT TIME ZONE 'Asia/Manila')::date,\n           'borrowing',\n           $2,\n           $3\n         )\n         ON CONFLICT (\n           borrow_request_id,\n           event_type\n         )\n         WHERE\n           borrow_request_id IS NOT NULL\n           AND event_type IN (\n             'borrowing',\n             'return_due'\n           )\n         DO UPDATE SET\n           title = excluded.title,\n           event_date = excluded.event_date,\n           description = excluded.description,\n           updated_at = now()",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "`Borrowed: BR-${String(\r\n            requestId\r\n          ).padStart(3, \"0\")}`",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "`${request.student_name} borrowed ${\r\n            itemsResult.rows\r\n              .map(\r\n                (item) =>\r\n                  `item #${item.inventory_id} × ${item.quantity}`\r\n              )\r\n              .join(\"; \")\r\n          }. Return due ${\r\n            request.return_date\r\n              .toISOString?.()\r\n              .slice(0, 10) ||\r\n            request.return_date\r\n          }.`",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n          `Borrowed: BR-${String(\r\n            requestId\r\n          ).padStart(3, \"0\")}`,\r\n\r\n          `${request.student_name} borrowed ${\r\n            itemsResult.rows\r\n              .map(\r\n                (item) =>\r\n                  `item #${item.inventory_id} × ${item.quantity}`\r\n              )\r\n              .join(\"; \")\r\n          }. Return due ${\r\n            request.return_date\r\n              .toISOString?.()\r\n              .slice(0, 10) ||\r\n            request.return_date\r\n          }.`,\r\n          requestId,\r\n        ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1863,
+    "queryId": "borrowController_038",
+    "extractedFile": "038_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO calendar_events\n          (\n            title,\n            event_date,\n            event_type,\n            description,\n            borrow_request_id\n          )\n         VALUES (\n           $1,\n           $2::date,\n           'return_due',\n           $3,\n           $4\n         )\n         ON CONFLICT (\n           borrow_request_id,\n           event_type\n         )\n         WHERE\n           borrow_request_id IS NOT NULL\n           AND event_type IN (\n             'borrowing',\n             'return_due'\n           )\n         DO UPDATE SET\n           event_date = excluded.event_date,\n           updated_at = now()",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "`Return due: BR-${String(\r\n            requestId\r\n          ).padStart(3, \"0\")}`",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "request.return_date",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "\"Return all outstanding items by this date.\"",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n          `Return due: BR-${String(\r\n            requestId\r\n          ).padStart(3, \"0\")}`,\r\n          request.return_date,\r\n          \"Return all outstanding items by this date.\",\r\n          requestId,\r\n        ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1916,
+    "queryId": "borrowController_039",
+    "extractedFile": "039_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "DELETE",
+    "sql": "DELETE FROM calendar_events\n          WHERE borrow_request_id = $1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1957,
+    "queryId": "borrowController_040",
+    "extractedFile": "040_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "updateBorrowRequestStatus",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_request_authorizations\n              SET status='rejected',\n                  professor_user_id=$2,\n                  professor_name=$3,\n                  rejected_at=now(),\n                  rejection_reason=$4,\n                  updated_at=now()\n            WHERE request_id=$1\n              AND status='awaiting'",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.full_name",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "String(\r\n              req.body?.reason ??\r\n                \"Request rejected during review.\"\r\n            ).slice(0, 500)",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n            requestId,\r\n            req.user.id,\r\n            req.user.full_name,\r\n            String(\r\n              req.body?.reason ??\r\n                \"Request rejected during review.\"\r\n            ).slice(0, 500),\r\n          ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 1964,
+    "queryId": "borrowController_041",
+    "extractedFile": "041_updateBorrowRequestStatus.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM borrow_requests WHERE id = $1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2144,
+    "queryId": "borrowController_042",
+    "extractedFile": "042_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT returned.*, request.status AS request_status\n           FROM borrowing_returns returned\n           JOIN borrow_requests request ON request.id=returned.request_id\n          WHERE returned.idempotency_key=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "returnData.idempotencyKey",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[returnData.idempotencyKey]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2156,
+    "queryId": "borrowController_043",
+    "extractedFile": "043_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT inventory_id, quantity FROM borrow_request_items WHERE request_id = $1 ORDER BY inventory_id FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2207,
+    "queryId": "borrowController_044",
+    "extractedFile": "044_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT id, tracking_type FROM inventory WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestedResult.rows.map((item) => item.inventory_id)",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestedResult.rows.map((item) => item.inventory_id)]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2210,
+    "queryId": "borrowController_045",
+    "extractedFile": "045_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT inventory_id, SUM(good_quantity + damaged_quantity + missing_quantity)::integer AS accounted\n         FROM borrowing_return_items WHERE request_id = $1 GROUP BY inventory_id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2216,
+    "queryId": "borrowController_046",
+    "extractedFile": "046_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT asset.*, assignment.id AS assignment_id\n           FROM public.inventory_assets asset JOIN public.borrowing_asset_assignments assignment ON assignment.asset_id=asset.id\n          WHERE asset.qr_public_id=ANY($1::uuid[]) AND assignment.request_id=$2 AND assignment.returned_at IS NULL\n          ORDER BY asset.id FOR UPDATE OF asset, assignment",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "publicIds",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[publicIds, requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2246,
+    "queryId": "borrowController_047",
+    "extractedFile": "047_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT asset.*, assignment.id AS assignment_id\n           FROM public.inventory_assets asset JOIN public.borrowing_asset_assignments assignment ON assignment.asset_id=asset.id\n          WHERE asset.id=ANY($1::bigint[]) AND assignment.request_id=$2 AND assignment.returned_at IS NULL\n          ORDER BY asset.id FOR UPDATE OF asset, assignment",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "missingIds",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[missingIds, requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2262,
+    "queryId": "borrowController_048",
+    "extractedFile": "048_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO borrowing_returns (request_id, processed_by, remarks, idempotency_key) VALUES ($1, $2, $3, $4) RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "returnData.remarks || null",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "returnData.idempotencyKey || null",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId, req.user.id, returnData.remarks || null, returnData.idempotencyKey || null]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2290,
+    "queryId": "borrowController_049",
+    "extractedFile": "049_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.borrowing_transaction_signatures\n      (request_id,transaction_type,return_id,staff_user_id,staff_name,signature_image,signature_mime_type,signature_hash)\n      VALUES ($1,'return',$2,$3,$4,$5,$6,$7)",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "returnResult.rows[0].id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "receivingSignature.full_name",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "receivingSignature.image_data",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "receivingSignature.mime_type",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "receivingSignature.image_hash",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId,returnResult.rows[0].id,req.user.id,receivingSignature.full_name,\r\n      receivingSignature.image_data,receivingSignature.mime_type,receivingSignature.image_hash]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 7,
+    "placeholderCount": 7,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2294,
+    "queryId": "borrowController_050",
+    "extractedFile": "050_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO borrowing_return_items\n          (return_id, request_id, inventory_id, good_quantity, damaged_quantity, missing_quantity, condition_note)\n         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "returnResult.rows[0].id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "item.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "item.goodQuantity",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "item.damagedQuantity",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "item.missingQuantity",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "item.conditionNote || null",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[returnResult.rows[0].id, requestId, item.inventoryId, item.goodQuantity, item.damagedQuantity, item.missingQuantity, item.conditionNote || null]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 7,
+    "placeholderCount": 7,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2300,
+    "queryId": "borrowController_051",
+    "extractedFile": "051_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE inventory SET borrowed_quantity = borrowed_quantity - $1,\n            breakage = COALESCE(breakage, 0) + $2, missing = COALESCE(missing, 0) + $3, updated_at = now()\n          WHERE id = $4 AND borrowed_quantity >= $1 RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "accounted",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "item.damagedQuantity",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "item.missingQuantity",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "item.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[accounted, item.damagedQuantity, item.missingQuantity, item.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2306,
+    "queryId": "borrowController_052",
+    "extractedFile": "052_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.accountability_cases\n            (request_id,return_id,inventory_id,user_id,incident_type,affected_quantity,description,evidence_notes,opened_by)\n           VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8)\n           ON CONFLICT (return_id,inventory_id,incident_type) WHERE return_id IS NOT NULL DO NOTHING\n           RETURNING id,case_number",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "returnResult.rows[0].id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "item.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "request.user_id",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "incidentType",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "affectedQuantity",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "item.conditionNote",
+        "resolved": true
+      },
+      {
+        "position": 8,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId,returnResult.rows[0].id,item.inventoryId,request.user_id,incidentType,affectedQuantity,item.conditionNote,req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 8,
+    "placeholderCount": 8,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2315,
+    "queryId": "borrowController_053",
+    "extractedFile": "053_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrowing_asset_assignments  SET returned_by=$2, returned_at=now(), return_condition=$3, condition_note=$4, return_id=$5 WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.assignment_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "asset.submitted.condition",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "asset.submitted.conditionNote || null",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "returnResult.rows[0].id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.assignment_id, req.user.id, asset.submitted.condition, asset.submitted.conditionNote || null, returnResult.rows[0].id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 5,
+    "placeholderCount": 5,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2332,
+    "queryId": "borrowController_054",
+    "extractedFile": "054_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.asset_maintenance_records\n            (asset_id, inventory_id, source, status, problem_description, opened_by)\n           SELECT $1,$2,'damaged_return','under_inspection',$3,$4\n           WHERE NOT EXISTS (SELECT 1 FROM public.asset_maintenance_records WHERE asset_id=$1 AND status IN ('under_inspection','under_repair'))",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "asset.inventory_id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "asset.submitted.conditionNote",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.id, asset.inventory_id, asset.submitted.conditionNote, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2370,
+    "queryId": "borrowController_055",
+    "extractedFile": "055_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrowing_asset_assignments SET returned_by=$2, returned_at=now(), return_condition='missing', condition_note=$3, return_id=$4 WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.assignment_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "asset.incidentReason",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "returnResult.rows[0].id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.assignment_id, req.user.id, asset.incidentReason, returnResult.rows[0].id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2380,
+    "queryId": "borrowController_056",
+    "extractedFile": "056_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_assets SET status='missing', condition='missing', maintenance_note=$2,\n           current_borrow_request_id=NULL, current_borrower_user_id=NULL, updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "asset.incidentReason",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.id, asset.incidentReason]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2384,
+    "queryId": "borrowController_057",
+    "extractedFile": "057_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.serialized_asset_incidents (request_id, assignment_id, asset_id, reason, reported_by)\n         VALUES ($1,$2,$3,$4,$5) RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "asset.assignment_id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "asset.id",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "asset.incidentReason",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId, asset.assignment_id, asset.id, asset.incidentReason, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 5,
+    "placeholderCount": 5,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2388,
+    "queryId": "borrowController_058",
+    "extractedFile": "058_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE borrow_requests SET status = CASE WHEN $2 THEN 'Returned' ELSE status END,\n          actual_returned_at = CASE WHEN $2 THEN now() ELSE actual_returned_at END,\n          overdue_resolved_at = CASE WHEN $2 AND overdue_detected_at IS NOT NULL THEN now() ELSE overdue_resolved_at END,\n          updated_at = now()\n        WHERE id = $1 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "complete",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId, complete]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2403,
+    "queryId": "borrowController_059",
+    "extractedFile": "059_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO calendar_events\n        (title, event_date, event_type, description, borrow_request_id, borrowing_return_id)\n       VALUES ($1, (now() AT TIME ZONE 'Asia/Manila')::date, $2, $3, $4, $5)",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "`${complete ? \"Returned\" : \"Partial return\"}: BR-${String(requestId).padStart(3, \"0\")}`",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "complete ? \"return_completed\" : \"return_partial\"",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "`${returnedUnits} unit(s) accounted for (${returnedItems}). ${complete ? \"All items returned.\" : \"Outstanding items remain.\"}`",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "returnResult.rows[0].id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n        `${complete ? \"Returned\" : \"Partial return\"}: BR-${String(requestId).padStart(3, \"0\")}`,\r\n        complete ? \"return_completed\" : \"return_partial\",\r\n        `${returnedUnits} unit(s) accounted for (${returnedItems}). ${complete ? \"All items returned.\" : \"Outstanding items remain.\"}`,\r\n        requestId,\r\n        returnResult.rows[0].id,\r\n      ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 5,
+    "placeholderCount": 5,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2416,
+    "queryId": "borrowController_060",
+    "extractedFile": "060_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "processBorrowingReturn",
+    "databaseClient": "client",
+    "queryType": "DELETE",
+    "sql": "DELETE FROM calendar_events WHERE borrow_request_id = $1 AND event_type = 'return_due'",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2429,
+    "queryId": "borrowController_061",
+    "extractedFile": "061_processBorrowingReturn.sql"
+  },
+  {
+    "functionName": "rescheduleBorrowRequest",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT br.*, COALESCE(json_agg(json_build_object('inventoryId', item.inventory_id, 'quantity', item.quantity)\n        ORDER BY item.inventory_id) FILTER (WHERE item.inventory_id IS NOT NULL), '[]'::json) AS items\n         FROM public.borrow_requests br LEFT JOIN public.borrow_request_items item ON item.request_id=br.id\n        WHERE br.id=$1 AND br.user_id=$2 GROUP BY br.id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "originalId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[originalId, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2533,
+    "queryId": "borrowController_062",
+    "extractedFile": "062_rescheduleBorrowRequest.sql"
+  },
+  {
+    "functionName": "beforeValidation",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "`user:${req.user.id}`",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[`user:${req.user.id}`]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2553,
+    "queryId": "borrowController_063",
+    "extractedFile": "063_beforeValidation.sql"
+  },
+  {
+    "functionName": "beforeValidation",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.borrow_requests WHERE id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "originalId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[originalId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2554,
+    "queryId": "borrowController_064",
+    "extractedFile": "064_beforeValidation.sql"
+  },
+  {
+    "functionName": "beforeValidation",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT inventory_id,quantity FROM public.borrow_request_items WHERE request_id=$1 ORDER BY inventory_id FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "originalId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[originalId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2562,
+    "queryId": "borrowController_065",
+    "extractedFile": "065_beforeValidation.sql"
+  },
+  {
+    "functionName": "beforeValidation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1,updated_at=now()\n              WHERE id=$2 AND reserved_quantity >= $1 RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "item.quantity",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "item.inventory_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[item.quantity, item.inventory_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2570,
+    "queryId": "borrowController_066",
+    "extractedFile": "066_beforeValidation.sql"
+  },
+  {
+    "functionName": "beforeValidation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_requests SET status='Withdrawn',cancelled_by=$2,cancelled_at=now(),\n             cancellation_reason=$3,cancellation_type='withdrawn',updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "originalId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "`Replaced due to calendar closure: ${closure.title}`",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[originalId, req.user.id, `Replaced due to calendar closure: ${closure.title}`]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2576,
+    "queryId": "borrowController_067",
+    "extractedFile": "067_beforeValidation.sql"
+  },
+  {
+    "functionName": "beforeValidation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_request_authorizations SET status='rejected',rejected_at=now(),\n               rejection_reason='Replaced due to calendar closure',updated_at=now()\n              WHERE request_id=$1 AND status='awaiting'",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "originalId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[originalId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2582,
+    "queryId": "borrowController_068",
+    "extractedFile": "068_beforeValidation.sql"
+  },
+  {
+    "functionName": "beforeValidation",
+    "databaseClient": "client",
+    "queryType": "DELETE",
+    "sql": "DELETE FROM public.calendar_events WHERE borrow_request_id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "originalId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[originalId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\borrowController.js",
+    "sourceLine": 2588,
+    "queryId": "borrowController_069",
+    "extractedFile": "069_beforeValidation.sql"
+  }
+]

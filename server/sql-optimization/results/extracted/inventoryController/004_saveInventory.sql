@@ -1,0 +1,35 @@
+INSERT INTO public.inventory
+            (
+              item_name,
+              purchase_date,
+              quantity,
+              additional_qty,
+              replaces,
+              missing,
+              breakage,
+              defective,
+              total_loss,
+              low_stock_threshold,
+              remarks,
+              tracking_type,
+              image_url,
+              room_id
+            )
+            VALUES
+            (
+              $1,
+              $2::date,
+              $3,
+              $4,
+              $5,
+              $6,
+              $7,
+              $8,
+              $9,
+              $10,
+              $11,
+              $12,
+              $13,
+              $14
+            )
+            RETURNING *

@@ -1,0 +1,33 @@
+INSERT INTO borrow_requests
+        (
+          student_name,
+          student_id,
+          borrow_date,
+          return_date,
+          purpose,
+          status,
+          user_id,
+          department_id,
+          section_id,
+          assigned_professor_user_id
+          ,replaces_request_id
+          ,start_time
+          ,end_time
+        )
+      VALUES
+        (
+          $1,
+          $2,
+          $3::date,
+          $4::date,
+          $5,
+          $6,
+          $7,
+          $8,
+          $9,
+          $10::uuid,
+          $11::bigint,
+          $12::time,
+          $13::time
+        )
+      RETURNING *

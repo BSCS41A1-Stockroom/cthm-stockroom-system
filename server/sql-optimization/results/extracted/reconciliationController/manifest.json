@@ -1,0 +1,800 @@
+[
+  {
+    "functionName": "getActiveReconciliation",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.inventory_reconciliations WHERE status='in_progress' ORDER BY started_at DESC LIMIT 1",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 31,
+    "queryId": "reconciliationController_001",
+    "extractedFile": "001_getActiveReconciliation.sql"
+  },
+  {
+    "functionName": "createReconciliation",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT id FROM public.inventory_reconciliations WHERE status='in_progress' FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 42,
+    "queryId": "reconciliationController_002",
+    "extractedFile": "002_createReconciliation.sql"
+  },
+  {
+    "functionName": "createReconciliation",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.inventory_reconciliations (notes, started_by) VALUES ($1,$2) RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "notes || null",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[notes || null, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 44,
+    "queryId": "reconciliationController_003",
+    "extractedFile": "003_createReconciliation.sql"
+  },
+  {
+    "functionName": "createReconciliation",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.inventory_reconciliation_items (reconciliation_id, inventory_id, tracking_type, expected_on_hand)\n       SELECT $1, inventory.id, inventory.tracking_type,\n         CASE WHEN inventory.tracking_type='bulk' THEN GREATEST(inventory.quantity+inventory.additional_qty-inventory.replaces-inventory.missing-inventory.breakage-inventory.defective-inventory.total_loss-inventory.borrowed_quantity,0)\n         ELSE (SELECT count(*)::integer FROM public.inventory_assets asset WHERE asset.inventory_id=inventory.id AND asset.status IN ('available','maintenance')) END\n       FROM public.inventory inventory",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "created.rows[0].id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[created.rows[0].id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 45,
+    "queryId": "reconciliationController_004",
+    "extractedFile": "004_createReconciliation.sql"
+  },
+  {
+    "functionName": "createReconciliation",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.inventory_reconciliation_assets (reconciliation_id, asset_id, inventory_id, expected_status, expected_condition)\n       SELECT $1,id,inventory_id,status,condition FROM public.inventory_assets WHERE status <> 'borrowed'",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "created.rows[0].id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[created.rows[0].id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 52,
+    "queryId": "reconciliationController_005",
+    "extractedFile": "005_createReconciliation.sql"
+  },
+  {
+    "functionName": "recordBulkCount",
+    "databaseClient": "pool",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_reconciliation_items entry SET counted_on_hand=$3, discrepancy=$3-expected_on_hand\n       FROM public.inventory_reconciliations session WHERE entry.reconciliation_id=$1 AND entry.inventory_id=$2\n         AND entry.tracking_type='bulk' AND session.id=entry.reconciliation_id AND session.status='in_progress' RETURNING entry.*",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.body.count",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id, req.params.inventoryId, req.body.count]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 69,
+    "queryId": "reconciliationController_006",
+    "extractedFile": "006_recordBulkCount.sql"
+  },
+  {
+    "functionName": "scanReconciliationAsset",
+    "databaseClient": "pool",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_reconciliation_assets entry SET observed_condition=$3, scanned_at=now(), scanned_by=$4,\n         discrepancy_type=CASE WHEN entry.expected_status IN ('missing','retired') THEN 'unexpected'\n           WHEN entry.expected_condition<>$3 THEN 'condition_mismatch' ELSE NULL END\n       FROM public.inventory_reconciliations session, public.inventory_assets asset\n       WHERE entry.reconciliation_id=$1 AND entry.asset_id=asset.id AND asset.qr_public_id=$2\n         AND asset.qr_version=$5 AND session.id=entry.reconciliation_id AND session.status='in_progress'\n       RETURNING entry.*, asset.asset_number",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "parsed.publicId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.body.condition",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "parsed.version",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id, parsed.publicId, req.body.condition, req.user.id, parsed.version]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 5,
+    "placeholderCount": 5,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 85,
+    "queryId": "reconciliationController_007",
+    "extractedFile": "007_scanReconciliationAsset.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.inventory_reconciliation_items WHERE reconciliation_id=$1 ORDER BY inventory_id FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "session.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[session.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 111,
+    "queryId": "reconciliationController_008",
+    "extractedFile": "008_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.inventory WHERE id=ANY($1::bigint[]) ORDER BY id FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "items.rows.map((item) => item.inventory_id)",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[items.rows.map((item) => item.inventory_id)]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 113,
+    "queryId": "reconciliationController_009",
+    "extractedFile": "009_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT entry.*, asset.status, asset.condition FROM public.inventory_reconciliation_assets entry JOIN public.inventory_assets asset ON asset.id=entry.asset_id WHERE entry.reconciliation_id=$1 ORDER BY entry.inventory_id, entry.asset_id FOR UPDATE OF entry, asset",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "session.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[session.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 115,
+    "queryId": "reconciliationController_010",
+    "extractedFile": "010_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT inventory.id, CASE WHEN inventory.tracking_type='bulk' THEN GREATEST(inventory.quantity+inventory.additional_qty-inventory.replaces-inventory.missing-inventory.breakage-inventory.defective-inventory.total_loss-inventory.borrowed_quantity,0)\n        ELSE (SELECT count(*)::integer FROM public.inventory_assets asset WHERE asset.inventory_id=inventory.id AND asset.status IN ('available','maintenance')) END AS expected\n       FROM public.inventory inventory WHERE inventory.id=ANY($1::bigint[])",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "items.rows.map((item) => item.inventory_id)",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[items.rows.map((item) => item.inventory_id)]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 116,
+    "queryId": "reconciliationController_011",
+    "extractedFile": "011_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_reconciliation_assets SET discrepancy_type='not_found' WHERE reconciliation_id=$1 AND scanned_at IS NULL AND expected_status IN ('available','maintenance')",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "session.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[session.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 130,
+    "queryId": "reconciliationController_012",
+    "extractedFile": "012_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory SET quantity=quantity+$2, updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "item.inventory_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "item.discrepancy",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[item.inventory_id, item.discrepancy]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 142,
+    "queryId": "reconciliationController_013",
+    "extractedFile": "013_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory SET missing=missing+1, breakage=breakage+$2, defective=defective+$3, updated_at=now() WHERE id=$1 AND breakage+$2>=0 AND defective+$3>=0 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.inventory_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "breakage",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "defective",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.inventory_id, breakage, defective]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 152,
+    "queryId": "reconciliationController_014",
+    "extractedFile": "014_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_assets SET status='missing', condition='missing', maintenance_note=$2, updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.asset_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "`Not located during reconciliation ${session.id}: ${reason}`",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.asset_id, `Not located during reconciliation ${session.id}: ${reason}`]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 154,
+    "queryId": "reconciliationController_015",
+    "extractedFile": "015_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.asset_maintenance_records SET status='completed', repair_notes=COALESCE(repair_notes || E'\n','') || $2, completed_by=$3, completed_at=now(), updated_at=now() WHERE asset_id=$1 AND status IN ('under_inspection','under_repair')",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.asset_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "`Asset transferred to missing-asset investigation during reconciliation ${session.id}.`",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.asset_id, `Asset transferred to missing-asset investigation during reconciliation ${session.id}.`, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 155,
+    "queryId": "reconciliationController_016",
+    "extractedFile": "016_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory SET missing=missing-1, breakage=breakage+$2, defective=defective+$3, updated_at=now() WHERE id=$1 AND missing>0 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.inventory_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "asset.observed_condition === \"damaged\" ? 1 : 0",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "asset.observed_condition === \"under_inspection\" ? 1 : 0",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.inventory_id, asset.observed_condition === \"damaged\" ? 1 : 0, asset.observed_condition === \"under_inspection\" ? 1 : 0]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 158,
+    "queryId": "reconciliationController_017",
+    "extractedFile": "017_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_assets SET status=$2, condition=$3, maintenance_note=NULL, updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.asset_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "maintenance ? \"maintenance\" : \"available\"",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "asset.observed_condition",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.asset_id, maintenance ? \"maintenance\" : \"available\", asset.observed_condition]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 161,
+    "queryId": "reconciliationController_018",
+    "extractedFile": "018_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.asset_maintenance_records (asset_id,inventory_id,source,status,problem_description,opened_by) SELECT $1,$2,'reconciliation','under_inspection',$3,$4 WHERE NOT EXISTS (SELECT 1 FROM public.asset_maintenance_records WHERE asset_id=$1 AND status IN ('under_inspection','under_repair'))",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.asset_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "asset.inventory_id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "`Condition recorded as ${asset.observed_condition} during reconciliation ${session.id}.`",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.asset_id, asset.inventory_id, `Condition recorded as ${asset.observed_condition} during reconciliation ${session.id}.`, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 162,
+    "queryId": "reconciliationController_019",
+    "extractedFile": "019_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory SET breakage=breakage+$2, defective=defective+$3, updated_at=now() WHERE id=$1 AND breakage+$2>=0 AND defective+$3>=0 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.inventory_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "newBreakage-oldBreakage",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "newDefective-oldDefective",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.inventory_id, newBreakage-oldBreakage, newDefective-oldDefective]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 172,
+    "queryId": "reconciliationController_020",
+    "extractedFile": "020_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_assets SET condition=$2, status=CASE WHEN $2 IN ('damaged','under_inspection') THEN 'maintenance' ELSE 'available' END, updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.asset_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "asset.observed_condition",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.asset_id, asset.observed_condition]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 175,
+    "queryId": "reconciliationController_021",
+    "extractedFile": "021_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.asset_maintenance_records (asset_id,inventory_id,source,status,problem_description,opened_by) SELECT $1,$2,'reconciliation','under_inspection',$3,$4 WHERE NOT EXISTS (SELECT 1 FROM public.asset_maintenance_records WHERE asset_id=$1 AND status IN ('under_inspection','under_repair'))",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.asset_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "asset.inventory_id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "`Condition changed to ${asset.observed_condition} during reconciliation ${session.id}.`",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.asset_id, asset.inventory_id, `Condition changed to ${asset.observed_condition} during reconciliation ${session.id}.`, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 177,
+    "queryId": "reconciliationController_022",
+    "extractedFile": "022_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.asset_maintenance_records SET status='completed', repair_notes=COALESCE(repair_notes || E'\n','') || $2, completed_by=$3, completed_at=now(), updated_at=now() WHERE asset_id=$1 AND status IN ('under_inspection','under_repair')",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "asset.asset_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "`Returned to service through reconciliation ${session.id}: ${reason}`",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[asset.asset_id, `Returned to service through reconciliation ${session.id}: ${reason}`, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 179,
+    "queryId": "reconciliationController_023",
+    "extractedFile": "023_completeReconciliation.sql"
+  },
+  {
+    "functionName": "completeReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_reconciliations SET status='completed', completed_by=$2, completed_at=now(), apply_adjustments=$3, adjustment_reason=$4 WHERE id=$1 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "session.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "apply",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "reason || null",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[session.id, req.user.id, apply, reason || null]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 184,
+    "queryId": "reconciliationController_024",
+    "extractedFile": "024_completeReconciliation.sql"
+  },
+  {
+    "functionName": "cancelReconciliation",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_reconciliations SET status='cancelled', completed_by=$2, completed_at=now() WHERE id=$1 AND status='in_progress' RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\reconciliationController.js",
+    "sourceLine": 196,
+    "queryId": "reconciliationController_025",
+    "extractedFile": "025_cancelReconciliation.sql"
+  }
+]

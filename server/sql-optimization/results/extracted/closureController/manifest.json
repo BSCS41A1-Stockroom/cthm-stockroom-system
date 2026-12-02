@@ -1,0 +1,371 @@
+[
+  {
+    "functionName": "listClosures",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT closure.id, closure.title, closure.start_date, closure.end_date, closure.start_time, closure.end_time,\n              closure.department_id, closure.source_kind, closure.source_url, closure.source_key,\n              closure.is_active, department.name AS department_name\n         FROM public.calendar_closures closure\n         LEFT JOIN public.academic_departments department ON department.id=closure.department_id\n        WHERE closure.is_active=true\n          AND ($1::boolean=false OR closure.department_id IS NULL OR closure.department_id=$2::bigint)\n        ORDER BY closure.start_date, closure.id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.role !== \"admin\"",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.role !== \"admin\", req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\closureController.js",
+    "sourceLine": 13,
+    "queryId": "closureController_001",
+    "extractedFile": "001_listClosures.sql"
+  },
+  {
+    "functionName": "listAnnouncementReviews",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT review.*, profile.full_name AS submitted_by_name, closure.title AS closure_title\n         FROM public.announcement_reviews review\n         LEFT JOIN public.profiles profile ON profile.user_id=review.submitted_by\n         LEFT JOIN public.calendar_closures closure ON closure.id=review.closure_id\n        ORDER BY (review.status='pending') DESC, review.created_at DESC, review.id DESC LIMIT 100",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\closureController.js",
+    "sourceLine": 34,
+    "queryId": "closureController_002",
+    "extractedFile": "002_listAnnouncementReviews.sql"
+  },
+  {
+    "functionName": "submitAnnouncementReview",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.announcement_reviews\n        (caption,source_url,source_fingerprint,possible_suspension,suggested_start_date,suggested_end_date,warnings,submitted_by,suspension_scope,evidence)\n       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10::jsonb)\n       ON CONFLICT (source_fingerprint) WHERE status IN ('pending','confirmed') DO NOTHING\n       RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "caption",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "sourceUrl || null",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "fingerprint",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "suggestion.possibleSuspension",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "suggestion.scope === \"full_day\" ? suggestion.dates[0] || null : null",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "suggestion.scope === \"full_day\" ? suggestion.dates.at(-1) || null : null",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "JSON.stringify(suggestion.warnings)",
+        "resolved": true
+      },
+      {
+        "position": 8,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 9,
+        "expression": "suggestion.scope",
+        "resolved": true
+      },
+      {
+        "position": 10,
+        "expression": "JSON.stringify({ ...suggestion.evidence, dates: suggestion.dates })",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[caption, sourceUrl || null, fingerprint, suggestion.possibleSuspension,\r\n        suggestion.scope === \"full_day\" ? suggestion.dates[0] || null : null,\r\n        suggestion.scope === \"full_day\" ? suggestion.dates.at(-1) || null : null,\r\n        JSON.stringify(suggestion.warnings), req.user.id, suggestion.scope,\r\n        JSON.stringify({ ...suggestion.evidence, dates: suggestion.dates })]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 10,
+    "placeholderCount": 10,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\closureController.js",
+    "sourceLine": 65,
+    "queryId": "closureController_003",
+    "extractedFile": "003_submitAnnouncementReview.sql"
+  },
+  {
+    "functionName": "createClosure",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.announcement_reviews WHERE id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "reviewId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[reviewId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\closureController.js",
+    "sourceLine": 119,
+    "queryId": "closureController_004",
+    "extractedFile": "004_createClosure.sql"
+  },
+  {
+    "functionName": "createClosure",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.calendar_closures\n        (title,start_date,end_date,start_time,end_time,department_id,source_kind,source_url,confirmed_by)\n       VALUES ($1,$2::date,$3::date,$4::time,$5::time,$6::bigint,$7,$8,$9) RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "title",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "startDate",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "endDate",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "startTime",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "endTime",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "departmentId",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "sourceKind",
+        "resolved": true
+      },
+      {
+        "position": 8,
+        "expression": "sourceUrl || null",
+        "resolved": true
+      },
+      {
+        "position": 9,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[title, startDate, endDate, startTime, endTime, departmentId, sourceKind, sourceUrl || null, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 9,
+    "placeholderCount": 9,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\closureController.js",
+    "sourceLine": 140,
+    "queryId": "closureController_005",
+    "extractedFile": "005_createClosure.sql"
+  },
+  {
+    "functionName": "createClosure",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.announcement_reviews SET status='confirmed',reviewed_by=$2,reviewed_at=now(),closure_id=$3\n        WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "reviewId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "closure.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[reviewId, req.user.id, closure.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\closureController.js",
+    "sourceLine": 147,
+    "queryId": "closureController_006",
+    "extractedFile": "006_createClosure.sql"
+  },
+  {
+    "functionName": "createClosure",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT id, user_id, assigned_professor_user_id, status, borrow_date,return_date,start_time,end_time FROM public.borrow_requests\n        WHERE status IN ('Pending','Validated','Approved','Borrowed')\n          AND (department_id=$1::bigint OR $1::bigint IS NULL)\n          AND borrow_date <= $3::date AND return_date >= $2::date",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "departmentId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "startDate",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "endDate",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[departmentId, startDate, endDate]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\closureController.js",
+    "sourceLine": 151,
+    "queryId": "closureController_007",
+    "extractedFile": "007_createClosure.sql"
+  },
+  {
+    "functionName": "dismissAnnouncementReview",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.announcement_reviews SET status='dismissed',reviewed_by=$2,reviewed_at=now()\n        WHERE id=$1 AND status='pending' RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\closureController.js",
+    "sourceLine": 190,
+    "queryId": "closureController_008",
+    "extractedFile": "008_dismissAnnouncementReview.sql"
+  },
+  {
+    "functionName": "deactivateClosure",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.calendar_closures WHERE id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\closureController.js",
+    "sourceLine": 213,
+    "queryId": "closureController_009",
+    "extractedFile": "009_deactivateClosure.sql"
+  },
+  {
+    "functionName": "deactivateClosure",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.calendar_closures SET is_active=false,updated_at=now() WHERE id=$1 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "closure.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[closure.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\closureController.js",
+    "sourceLine": 217,
+    "queryId": "closureController_010",
+    "extractedFile": "010_deactivateClosure.sql"
+  }
+]

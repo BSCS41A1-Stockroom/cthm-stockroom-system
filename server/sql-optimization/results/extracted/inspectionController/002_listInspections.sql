@@ -1,0 +1,1 @@
+SELECT inspection.*, profile.full_name AS inspector_name FROM public.asset_inspections inspection LEFT JOIN public.profiles profile ON profile.user_id=inspection.inspected_by WHERE inspection.asset_id=$1 ORDER BY inspection.inspected_at DESC, inspection.id DESC

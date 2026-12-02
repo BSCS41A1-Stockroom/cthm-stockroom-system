@@ -1,0 +1,48 @@
+[
+  {
+    "functionName": "listAuditLogs",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT id, actor_user_id, actor_email, actor_name, actor_role, action,\n              entity_type, entity_id, old_values, new_values, metadata, created_at,\n              count(*) over()::integer AS total_count\n         FROM public.audit_logs\n        WHERE ($1 = '' OR action = $1)\n          AND ($2 = '' OR entity_type = $2)\n          AND ($3 = '' OR actor_name ILIKE '%' || $3 || '%'\n               OR actor_email ILIKE '%' || $3 || '%'\n               OR entity_id ILIKE '%' || $3 || '%')\n        ORDER BY created_at DESC, id DESC\n        LIMIT $4 OFFSET $5",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "filters.action",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "filters.entityType",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "filters.search",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "PAGE_SIZE",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "(filters.page - 1) * PAGE_SIZE",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "values",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 5,
+    "placeholderCount": 5,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\auditController.js",
+    "sourceLine": 20,
+    "queryId": "auditController_001",
+    "extractedFile": "001_listAuditLogs.sql"
+  }
+]

@@ -1,0 +1,326 @@
+[
+  {
+    "functionName": "listInspections",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT asset.*, inventory.item_name FROM public.inventory_assets asset JOIN public.inventory inventory ON inventory.id=asset.inventory_id WHERE asset.id=$1 AND asset.inventory_id=$2",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.assetId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.assetId, req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inspectionController.js",
+    "sourceLine": 27,
+    "queryId": "inspectionController_001",
+    "extractedFile": "001_listInspections.sql"
+  },
+  {
+    "functionName": "listInspections",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT inspection.*, profile.full_name AS inspector_name FROM public.asset_inspections inspection LEFT JOIN public.profiles profile ON profile.user_id=inspection.inspected_by WHERE inspection.asset_id=$1 ORDER BY inspection.inspected_at DESC, inspection.id DESC",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.assetId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.assetId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inspectionController.js",
+    "sourceLine": 29,
+    "queryId": "inspectionController_002",
+    "extractedFile": "002_listInspections.sql"
+  },
+  {
+    "functionName": "configureInspection",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_assets SET inspection_interval_days=$3,\n         next_inspection_date=CASE WHEN $3::integer IS NULL THEN NULL WHEN last_inspected_at IS NULL THEN (now() AT TIME ZONE 'Asia/Manila')::date ELSE (last_inspected_at AT TIME ZONE 'Asia/Manila')::date+$3 END, updated_at=now()\n       WHERE id=$1 AND inventory_id=$2 AND status<>'retired' RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.assetId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "interval",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.assetId, req.params.inventoryId, interval]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inspectionController.js",
+    "sourceLine": 41,
+    "queryId": "inspectionController_003",
+    "extractedFile": "003_configureInspection.sql"
+  },
+  {
+    "functionName": "recordInspection",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.inventory WHERE id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inspectionController.js",
+    "sourceLine": 60,
+    "queryId": "inspectionController_004",
+    "extractedFile": "004_recordInspection.sql"
+  },
+  {
+    "functionName": "recordInspection",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.inventory_assets WHERE id=$1 AND inventory_id=$2 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.assetId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.assetId, req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inspectionController.js",
+    "sourceLine": 61,
+    "queryId": "inspectionController_005",
+    "extractedFile": "005_recordInspection.sql"
+  },
+  {
+    "functionName": "recordInspection",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory SET breakage=breakage+1, updated_at=now() WHERE id=$1 RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inspectionController.js",
+    "sourceLine": 67,
+    "queryId": "inspectionController_006",
+    "extractedFile": "006_recordInspection.sql"
+  },
+  {
+    "functionName": "recordInspection",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_assets SET status=$3, condition=$4, maintenance_note=$5, last_inspected_at=now(), last_inspected_by=$6, next_inspection_date= /* DYNAMIC: nextDateSql */ , updated_at=now() WHERE id=$1 AND inventory_id=$2 RETURNING *",
+    "dynamicSQL": true,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.assetId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "damaged ? \"maintenance\" : \"available\"",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "input.result",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "damaged ? input.notes : null",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "asset.inspection_interval_days",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.assetId, req.params.inventoryId, damaged ? \"maintenance\" : \"available\", input.result, damaged ? input.notes : null, req.user.id, asset.inspection_interval_days]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "DYNAMIC_REVIEW",
+    "parameterCount": 7,
+    "placeholderCount": 6,
+    "parameterReason": null,
+    "extractionStatus": "NEEDS_CONFIGURATION",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inspectionController.js",
+    "sourceLine": 71,
+    "queryId": "inspectionController_007",
+    "extractedFile": "007_recordInspection.sql"
+  },
+  {
+    "functionName": "recordInspection",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.asset_inspections (asset_id,inventory_id,result,notes,inspected_by,next_inspection_date) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.assetId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "input.result",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "input.notes",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "nextInspectionDate",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.assetId, req.params.inventoryId, input.result, input.notes, req.user.id, nextInspectionDate]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 6,
+    "placeholderCount": 6,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inspectionController.js",
+    "sourceLine": 73,
+    "queryId": "inspectionController_008",
+    "extractedFile": "008_recordInspection.sql"
+  },
+  {
+    "functionName": "recordInspection",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.asset_maintenance_records (asset_id,inventory_id,source,status,problem_description,assigned_to,opened_by) VALUES ($1,$2,'manual','under_inspection',$3,$4,$4)",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.assetId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "input.notes",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.assetId, req.params.inventoryId, input.notes, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\inspectionController.js",
+    "sourceLine": 74,
+    "queryId": "inspectionController_009",
+    "extractedFile": "009_recordInspection.sql"
+  }
+]
