@@ -79,6 +79,7 @@ test("return-mode QR lookup returns only outstanding borrowed transactions", asy
   assert.equal(res.body.mode, "return");
   assert.equal(res.body.requests[0].items[0].outstandingQuantity, 2);
   assert.match(borrowedSql, /HAVING bool_or\(item\.quantity > COALESCE\(returned\.accounted, 0\)\)/);
+  assert.equal(borrowedSql, require("../utils/qrReturnQueries").queries.filtered, "return lookup should run the optimized query");
 });
 
 test("students cannot retrieve a physical QR before an admin issues it", async (context) => {

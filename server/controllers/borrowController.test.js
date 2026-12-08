@@ -529,7 +529,8 @@ test("loads conflict context under an immutable authenticated-user advisory lock
   assert.deepEqual(context.inventoryAvailability, {
     7: [{ startDate: "2026-08-11", endDate: "2026-08-13", reason: "Maintenance" }],
   });
-  const reservationSql = calls.find((call) => call.sql.includes("WITH returned AS"));
+  const reservationSql = calls.find((call) => call.sql.includes("COALESCE(SUM"));
+  assert.match(reservationSql.sql, /LEFT JOIN LATERAL/);
   assert.match(reservationSql.sql, /br\.status = 'Borrowed'/);
   assert.match(reservationSql.sql, /GREATEST\(bri\.quantity - COALESCE\(returned\.accounted, 0\), 0\)/);
   const identitySql = calls.find((call) => call.sql.includes("public.borrow_requests request"));

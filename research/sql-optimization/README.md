@@ -1,0 +1,104 @@
+# SQL optimization: implementation and benchmark log
+
+## Latest evidence — November 5, 2026
+
+Connection to the disposable Supabase test project now works. `npm run test:sql` passed its PostgreSQL equivalence test (1 passed, 0 failed, 0 skipped). This verifies the implemented fixture cases, not all possible data or concurrent behavior.
+
+The 1,000-request smoke run completed 8 scenarios with 3 measured repetitions and 1 warm-up per strategy. The larger run completed **24 scenarios** (1,000/10,000/100,000 requests × uniform/hot-item distributions × four query shapes), using seed 42, 5 warm-ups and 30 measured repetitions per strategy: **2,160 measured executions**. Each scenario's equivalence checks passed. Cleanup reports `rolled back and disconnected`.
+
+Raw full-run report (locally ignored): `research/sql-results/commitments-2026-11-05T15-06-30-781Z-ce75c7.json`.
+SHA-256: `302e71c3f11fa9dbfe71a8802e287b6f205b81082b9eab38b671ed1d2f41e554`.
+Smoke report: `research/sql-results/commitments-2026-11-05T15-06-02-908Z-21d1c1.json`.
+
+Full-run timestamps: 2026-11-05 23:06:30–23:13:42 UTC+08:00. Database: PostgreSQL 17.11, work_mem 2184kB, shared_buffers 224MB, temp_buffers 8MB, JIT off. **The observed server statement_timeout was 2min**, despite the client constructor's 30-second option; use the recorded server setting when reporting this run. Database hardware/tier was not independently established.
+
+Selected actual median client-observed query latencies in milliseconds:
+
+| Requests | Distribution / query | Baseline | Restricted | Per-candidate |
+| --- | --- | ---: | ---: | ---: |
+| 1,000 | uniform / one-item narrow | 93.46 | 93.13 | 92.82 |
+| 10,000 | uniform / ten-items narrow | 104.51 | 97.79 | 97.24 |
+| 10,000 | hot-item / ten-items wide | 124.89 | 137.81 | 127.04 |
+| 100,000 | uniform / ten-items narrow | 160.91 | 152.38 | 146.69 |
+| 100,000 | hot-item / one-item narrow | 367.48 | 421.06 | 314.23 |
+| 100,000 | hot-item / ten-items wide | 389.82 | 807.93 | 468.18 |
+
+Interpretation: per-candidate lookup has lower observed medians in several selective workloads; the original is faster in the hot-item wide-window cases. Restricted aggregation is not universally faster and regresses substantially in the largest hot-item wide case. Small differences near the no-match latency floor should not be treated as established algorithmic wins. Results include transport/driver time; separately captured EXPLAIN timings are instrumented single observations, not the 30-run latency distribution. The JSON retains all raw samples, p95/IQR summaries and plans.
+
+This is preliminary, single-seed, warm temporary-table evidence, not proof of production speedup, average/worst-case bounds, statistical significance, or effective adaptive selection. Repeat with additional seeds and representative permanent tables before selecting a production strategy. Production remains on the baseline. Earlier dated status sections below are historical.
+
+## Status — October 24, 2026
+
+Phase 1 is implemented: original SQL extracted into a backend module, two experimental alternatives, database equivalence tests, and a reproducible benchmark harness. **No database performance measurements or verified speedup exist yet.** Production explicitly calls `queryFor("baseline")`; no user input or environment flag switches it to an unverified alternative. Transactions, locks, result mapping and parameter order are unchanged.
+
+The source of truth for the original is `../sql-baseline/2026-10-23/`. A regression test compares the production template with that snapshot, allowing only Windows/Unix line-ending differences. Baseline hashes and migration snapshots have not been changed.
+
+## Implemented alternatives
+
+1. `baseline`: broad grouped return aggregation, exactly the original SQL.
+2. `candidateRestricted`: identify relevant item/request rows; use EXISTS to restrict returns before grouping. EXISTS avoids multiplying return sums when a candidate pair is repeated. Candidate multiplicity in final aggregation remains the original behavior.
+3. `perCandidate`: a LEFT JOIN LATERAL aggregates matching returns per candidate row. The test schema supplies the same common composite indexes to all strategies; an index access path is not forced or guaranteed.
+
+All retain original ID-to-text casts, schedule predicates, SUM arithmetic and invalid-quantity flags. No strategy silently replaces Borrowed commitments with date-filtered reservations. Candidate restriction and lateral lookup are implementation proposals, not established improvements. PostgreSQL still chooses physical plans. This is not an adaptive selector yet.
+
+## Recorded verification
+
+- Command: `node --test --test-isolation=none algorithms/*.test.js controllers/*.test.js middleware/*.test.js utils/*.test.js` from `server`.
+- Result on October 24, 2026: **172 tests passed, 0 failed**. This includes SQL-template/parameter tests, benchmark helper tests and existing controller regression tests. These tests do not execute PostgreSQL query alternatives.
+- `npm run test:sql`: **one PostgreSQL equivalence test skipped** because the disposable database/explicit opt-in configuration was not available. Skipped is not passed.
+- Benchmark JavaScript syntax and `git diff --check`: passed.
+- No frontend change, production migration, benchmark database connection, or adaptive optimization rollout was performed.
+
+## Manual setup required before database tests
+
+Use a separate disposable PostgreSQL database or Supabase test project. Do not use production. From a PowerShell terminal in `server`:
+
+```powershell
+$env:TEST_DATABASE_URL = 'YOUR_DISPOSABLE_POSTGRES_CONNECTION_STRING'
+$env:SQL_BENCHMARK_ALLOW_DISPOSABLE = 'yes'
+npm run test:sql
+```
+
+Do not paste the connection string into the thesis, Git, benchmark reports or chat. The runner refuses identical TEST_DATABASE_URL and DATABASE_URL values, but different URLs can still point to the same database: the operator must verify the target project. It uses session-local TEMP tables, an explicit transaction, pg_temp-only search path, and rollback/disconnection. No permanent application tables are created, altered or deleted. A single connection is held in a transaction; it must support temporary tables. Production migrations are **not required** for this isolated query experiment.
+
+Only after the equivalence test passes, run a short smoke benchmark:
+
+```powershell
+$env:SQL_BENCHMARK_SIZES = '1000'
+$env:SQL_BENCHMARK_REPETITIONS = '3'
+$env:SQL_BENCHMARK_WARMUPS = '1'
+npm run benchmark:sql
+```
+
+Three repetitions are a smoke test, not thesis-quality performance evidence. For the proposed full run:
+
+```powershell
+$env:SQL_BENCHMARK_SIZES = '1000,10000,100000'
+$env:SQL_BENCHMARK_REPETITIONS = '30'
+$env:SQL_BENCHMARK_WARMUPS = '5'
+$env:SQL_BENCHMARK_SEED = '42'
+npm run benchmark:sql
+```
+
+Repeat with other documented seeds on held-out datasets after calibration, if selection development is justified. Pause if the database exceeds capacity; failures are results, not something to silently omit. Statement timeout is 30 seconds. Benchmark output uses synthetic records only and is locally ignored in `research/sql-results/`. Review files before intentionally publishing them; nothing is automatically pushed.
+
+## What the harness records
+
+- Query text and hashes, seed, workload parameters, table counts, script hashes, runtime and client host specifications, PostgreSQL version and selected settings.
+- Uniform and hot-item distributions at each scale; no-match, one-item narrow, ten-item narrow and ten-item wide windows.
+- Equivalence check before timing each workload; seeded randomized strategy order within each repetition; raw timings, median, nearest-rank p95, IQR, min/max and speedup against baseline.
+- EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) captured **after** timed runs so instrumentation is excluded from latency measurements.
+- Table/index sizes separately; execution-plan memory fields, if supplied by PostgreSQL, must not be described as whole-query peak memory.
+- Run status and safe error code on failure. Connection strings are not written. Earlier completed workload results survive a later failure. Temp data is rolled back and the connection is closed.
+
+## Limitations and promotion criteria
+
+This is a **warm/session-local temporary-table microbenchmark** with a small reproducible schema, not a production deployment simulation. TEMP tables can produce different buffer/parallel behavior from permanent tables. Client hardware metadata does not describe the remote database server; record its provider/tier/resources separately. The harness currently generates one item per existing request with controlled partial-return history; it does not yet vary every distribution in the thesis protocol. Database cache eviction, full-query peak memory, index construction/write overhead, and full workflow latency are not measured. No independent multi-user concurrent benchmark has been added in this phase.
+
+Before promoting any alternative: run equivalence tests, expand representative fixtures, repeat on disposable permanent-table schemas matching deployment, verify locking/concurrent transactions, record schema/index and server-resource details, and benchmark full validation separately from query-only timing. Keep an unmodified original and a separately labeled corrected fixed baseline if simple cast fixes are later added. Preserve original error behavior, including malformed quantities and arithmetic overflow.
+
+Build a custom selector only if stable crossover exists between strategies. Compare it against all fixed strategies, include statistics collection/selection overhead and evaluate held-out workloads. If one fixed query consistently wins, report that rather than inventing a selector advantage. The application's current active-request constraints may limit realistic query sizes; stress sizes must be labeled synthetic.
+
+## Computational analysis to validate
+
+Let R be return rows, C candidate pairs, R_C relevant returns, and G distinct return groups. Broad hash grouping has expected O(R) aggregation work and O(G) group state under appropriate assumptions; the planner may choose sorting/spilling instead. Restricted aggregation's input can be R_C, but finding it can still cost a scan of R. Indexed per-candidate access is conventionally modeled as O(C log(R+1) + R_C), excluding candidate discovery and other operators. Actual physical plans determine applicable assumptions. These are analysis models, not measured speed or universal SQL complexity bounds.
