@@ -5,6 +5,7 @@ const pool = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLog");
 const { notifyUser } = require("../utils/notifications");
 const { createAccountQr, createClaimTicket, parseAccountQr } = require("../utils/qrCredential");
+const { queries: qrReturnQueries } = require("../utils/qrReturnQueries");
 
 const PAIR_TOKEN_PATTERN = /^pair\.v1\.([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/i;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -50,35 +51,7 @@ async function findReadyRequest(userId, database = pool, departmentId = null) {
 }
 
 async function findBorrowedRequests(userId, database = pool, departmentId = null) {
-  const result = await database.query(
-    `SELECT request.id, request.borrow_date, request.return_date, request.purpose,
-            json_agg(json_build_object(
-              'inventoryId', item.inventory_id, 'name', inventory.item_name,
-              'quantity', item.quantity, 'trackingType', inventory.tracking_type,
-              'accountedQuantity', COALESCE(returned.accounted, 0),
-              'outstandingQuantity', GREATEST(item.quantity-COALESCE(returned.accounted, 0), 0)
-              ,'assets', (SELECT COALESCE(json_agg(json_build_object(
-                'id', asset.id, 'assetNumber', asset.asset_number, 'serialNumber', asset.serial_number
-              ) ORDER BY asset.asset_number), '[]'::json)
-                FROM public.borrowing_asset_assignments assignment
-                JOIN public.inventory_assets asset ON asset.id=assignment.asset_id
-                WHERE assignment.request_id=request.id AND assignment.inventory_id=item.inventory_id
-                  AND assignment.returned_at IS NULL)
-            ) ORDER BY item.inventory_id) AS items
-       FROM public.borrow_requests request
-       JOIN public.borrow_request_items item ON item.request_id=request.id
-       JOIN public.inventory inventory ON inventory.id=item.inventory_id
-       LEFT JOIN (
-         SELECT request_id, inventory_id,
-                SUM(good_quantity+damaged_quantity+missing_quantity)::integer AS accounted
-           FROM public.borrowing_return_items GROUP BY request_id, inventory_id
-      ) returned ON returned.request_id=request.id AND returned.inventory_id=item.inventory_id
-      WHERE request.user_id=$1 AND request.status='Borrowed'
-        AND ($2::bigint IS NULL OR request.department_id=$2)
-      GROUP BY request.id
-     HAVING bool_or(item.quantity > COALESCE(returned.accounted, 0))
-      ORDER BY request.return_date, request.id LIMIT 20`, [userId, departmentId]
-  );
+  const result = await database.query(qrReturnQueries.filtered, [userId, departmentId]);
   if (!result.rowCount) { const error = new Error("This account has no outstanding borrowed transaction."); error.code = "NO_ACTIVE_BORROWING"; throw error; }
   return result.rows;
 }

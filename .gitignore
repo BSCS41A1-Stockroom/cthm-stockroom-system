@@ -2,3 +2,6 @@
 server/.env
 node_modules/
 dist/
+
+# Local benchmark measurements; publish only reviewed, non-sensitive results.
+/research/sql-results/
