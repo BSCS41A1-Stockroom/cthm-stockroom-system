@@ -1,0 +1,1006 @@
+[
+  {
+    "functionName": "loadOwnership",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT authz.request_id,request.assigned_professor_user_id\n    FROM public.borrow_request_authorizations AS authz\n    JOIN public.borrow_requests AS request ON request.id=authz.request_id\n    WHERE authz.review_token=$1  /* DYNAMIC: lock ? \"FOR UPDATE OF authz,request\" : \"\" */",
+    "dynamicSQL": true,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "token",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[token]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "DYNAMIC_REVIEW",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "NEEDS_CONFIGURATION",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 23,
+    "queryId": "authorizationController_001",
+    "extractedFile": "001_loadOwnership.sql"
+  },
+  {
+    "functionName": "getMySignature",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT image_data,mime_type,updated_at FROM public.professor_signatures WHERE professor_user_id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 47,
+    "queryId": "authorizationController_002",
+    "extractedFile": "002_getMySignature.sql"
+  },
+  {
+    "functionName": "saveMySignature",
+    "databaseClient": "pool",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.professor_signatures (professor_user_id,image_data,mime_type,image_hash,updated_at)\n      VALUES ($1,$2,$3,$4,now()) ON CONFLICT (professor_user_id) DO UPDATE SET image_data=excluded.image_data,mime_type=excluded.mime_type,image_hash=excluded.image_hash,updated_at=now()",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "signature.data",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "signature.mimeType",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "signature.imageHash",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id, signature.data, signature.mimeType, signature.imageHash]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 58,
+    "queryId": "authorizationController_003",
+    "extractedFile": "003_saveMySignature.sql"
+  },
+  {
+    "functionName": "getMyStudentSignature",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT image_data,mime_type,updated_at FROM public.student_signatures WHERE student_user_id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 67,
+    "queryId": "authorizationController_004",
+    "extractedFile": "004_getMyStudentSignature.sql"
+  },
+  {
+    "functionName": "saveMyStudentSignature",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT image_hash,updated_at FROM public.student_signatures WHERE student_user_id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 79,
+    "queryId": "authorizationController_005",
+    "extractedFile": "005_saveMyStudentSignature.sql"
+  },
+  {
+    "functionName": "saveMyStudentSignature",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.student_signatures (student_user_id,image_data,mime_type,image_hash,updated_at)\n      VALUES ($1,$2,$3,$4,now()) ON CONFLICT (student_user_id) DO UPDATE SET image_data=excluded.image_data,mime_type=excluded.mime_type,image_hash=excluded.image_hash,updated_at=now()",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "signature.data",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "signature.mimeType",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "signature.imageHash",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id,signature.data,signature.mimeType,signature.imageHash]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 80,
+    "queryId": "authorizationController_006",
+    "extractedFile": "006_saveMyStudentSignature.sql"
+  },
+  {
+    "functionName": "loadReview",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT authz.review_token,authz.status AS authorization_status,authz.authorized_at,\n      authz.professor_name,request.id,request.student_name,request.student_id,request.borrow_date,request.return_date,request.start_time,request.end_time,\n      request.purpose,request.status,request.assigned_professor_user_id,profile.full_name AS current_professor_name,\n      department.name AS department_name,department.code AS department_code,section.name AS section_name,\n      assigned.full_name AS assigned_professor_name,\n      EXISTS(SELECT 1 FROM public.professor_signatures signature WHERE signature.professor_user_id=$2) AS signature_configured,\n      (SELECT image_data FROM public.professor_signatures signature WHERE signature.professor_user_id=$2) AS current_signature,\n      (SELECT mime_type FROM public.professor_signatures signature WHERE signature.professor_user_id=$2) AS current_signature_mime,\n      COALESCE(json_agg(json_build_object('inventoryId',item.inventory_id,'name',inventory.item_name,'quantity',item.quantity)\n        ORDER BY item.inventory_id) FILTER (WHERE item.inventory_id IS NOT NULL),'[]'::json) AS items\n    FROM public.borrow_request_authorizations AS authz\n    JOIN public.borrow_requests request ON request.id=authz.request_id\n    LEFT JOIN public.borrow_request_items item ON item.request_id=request.id\n    LEFT JOIN public.inventory inventory ON inventory.id=item.inventory_id\n    LEFT JOIN public.academic_departments department ON department.id=request.department_id\n    LEFT JOIN public.academic_sections section ON section.id=request.section_id\n    LEFT JOIN public.profiles assigned ON assigned.user_id=request.assigned_professor_user_id\n    JOIN public.profiles profile ON profile.user_id=$2\n    WHERE authz.review_token=$1 AND request.assigned_professor_user_id=$2\n    GROUP BY authz.review_token,authz.status,authz.authorized_at,\n      authz.professor_name,request.id,profile.full_name,department.id,section.id,assigned.user_id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "token",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "userId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[token, userId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 92,
+    "queryId": "authorizationController_007",
+    "extractedFile": "007_loadReview.sql"
+  },
+  {
+    "functionName": "getMyCustodianSignature",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT image_data,mime_type,updated_at FROM public.custodian_signatures WHERE custodian_user_id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 117,
+    "queryId": "authorizationController_008",
+    "extractedFile": "008_getMyCustodianSignature.sql"
+  },
+  {
+    "functionName": "saveMyCustodianSignature",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT image_hash,updated_at FROM public.custodian_signatures WHERE custodian_user_id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 130,
+    "queryId": "authorizationController_009",
+    "extractedFile": "009_saveMyCustodianSignature.sql"
+  },
+  {
+    "functionName": "saveMyCustodianSignature",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.custodian_signatures (custodian_user_id,image_data,mime_type,image_hash,updated_at)\n      VALUES ($1,$2,$3,$4,now()) ON CONFLICT (custodian_user_id) DO UPDATE SET\n      image_data=excluded.image_data,mime_type=excluded.mime_type,image_hash=excluded.image_hash,updated_at=now()",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "signature.data",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "signature.mimeType",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "signature.imageHash",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id, signature.data, signature.mimeType, signature.imageHash]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 131,
+    "queryId": "authorizationController_010",
+    "extractedFile": "010_saveMyCustodianSignature.sql"
+  },
+  {
+    "functionName": "getMyAdminSignature",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT image_data,mime_type,updated_at FROM public.admin_signatures WHERE admin_user_id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 147,
+    "queryId": "authorizationController_011",
+    "extractedFile": "011_getMyAdminSignature.sql"
+  },
+  {
+    "functionName": "saveMyAdminSignature",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT image_hash,updated_at FROM public.admin_signatures WHERE admin_user_id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 160,
+    "queryId": "authorizationController_012",
+    "extractedFile": "012_saveMyAdminSignature.sql"
+  },
+  {
+    "functionName": "saveMyAdminSignature",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.admin_signatures (admin_user_id,image_data,mime_type,image_hash,updated_at)\n      VALUES ($1,$2,$3,$4,now()) ON CONFLICT (admin_user_id) DO UPDATE SET image_data=excluded.image_data,\n      mime_type=excluded.mime_type,image_hash=excluded.image_hash,updated_at=now()",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "signature.data",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "signature.mimeType",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "signature.imageHash",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id,signature.data,signature.mimeType,signature.imageHash]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 161,
+    "queryId": "authorizationController_013",
+    "extractedFile": "013_saveMyAdminSignature.sql"
+  },
+  {
+    "functionName": "loadCustodianRequest",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT request.id,request.user_id,request.student_name,request.student_id,request.borrow_date,\n      request.return_date,request.purpose,request.status,request.department_id,department.name AS department_name,\n      section.name AS section_name,professor.professor_name,professor.authorized_at AS professor_authorized_at,\n      custodian.verified_by,custodian.verified_name,custodian.verified_at,\n      custodian.verified_signature_hash,\n      custodian.approved_by,custodian.approved_name,custodian.approved_at,\n      signature.image_data AS current_signature,signature.mime_type AS current_signature_mime,\n      signature.image_hash AS current_signature_hash,staff_profile.full_name AS current_staff_name\n    FROM public.borrow_requests request\n    JOIN public.borrow_request_authorizations professor ON professor.request_id=request.id AND professor.status='authorized'\n    JOIN public.profiles staff_profile ON staff_profile.user_id=$2 AND staff_profile.role='staff' AND staff_profile.is_active=true\n    LEFT JOIN public.academic_departments department ON department.id=request.department_id\n    LEFT JOIN public.academic_sections section ON section.id=request.section_id\n    LEFT JOIN public.borrow_request_custodian_authorizations custodian ON custodian.request_id=request.id\n    LEFT JOIN public.custodian_signatures signature ON signature.custodian_user_id=$2\n    WHERE request.id=$1 AND request.department_id=staff_profile.department_id\n     /* DYNAMIC: lock ? \"FOR UPDATE OF request\" : \"\" */",
+    "dynamicSQL": true,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "requestId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "staff.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[requestId, staff.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "DYNAMIC_REVIEW",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "NEEDS_CONFIGURATION",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 175,
+    "queryId": "authorizationController_014",
+    "extractedFile": "014_loadCustodianRequest.sql"
+  },
+  {
+    "functionName": "verifyCustodianRequest",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.borrow_request_custodian_authorizations\n      (request_id,verified_by,verified_name,verified_signature_image,verified_signature_mime_type,verified_signature_hash,verified_at,updated_at)\n      VALUES ($1,$2,$3,$4,$5,$6,now(),now()) ON CONFLICT (request_id) DO UPDATE SET\n      verified_by=excluded.verified_by,verified_name=excluded.verified_name,\n      verified_signature_image=excluded.verified_signature_image,verified_signature_mime_type=excluded.verified_signature_mime_type,\n      verified_signature_hash=excluded.verified_signature_hash,verified_at=excluded.verified_at,updated_at=now()\n      WHERE borrow_request_custodian_authorizations.verified_at IS NULL",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "row.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "row.current_staff_name",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "row.current_signature",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "row.current_signature_mime",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "row.current_signature_hash",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[row.id,req.user.id,row.current_staff_name,row.current_signature,row.current_signature_mime,row.current_signature_hash]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 6,
+    "placeholderCount": 6,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 227,
+    "queryId": "authorizationController_015",
+    "extractedFile": "015_verifyCustodianRequest.sql"
+  },
+  {
+    "functionName": "approveCustodianRequest",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT request.id,request.user_id,request.student_name,request.student_id,request.borrow_date,\n        request.return_date,request.start_time,request.end_time,request.purpose,request.status,request.department_id,department.name AS department_name,\n        section.name AS section_name,professor.professor_name,custodian.verified_by,custodian.verified_name,\n        custodian.verified_at,custodian.verified_signature_hash,custodian.approved_at,\n        signature.image_data AS current_signature,signature.mime_type AS current_signature_mime,\n        signature.image_hash AS current_signature_hash,head_profile.full_name AS current_custodian_head_name\n      FROM public.borrow_requests request\n      JOIN public.borrow_request_authorizations professor ON professor.request_id=request.id AND professor.status='authorized'\n      JOIN public.borrow_request_custodian_authorizations custodian ON custodian.request_id=request.id\n      JOIN public.profiles head_profile ON head_profile.user_id=$2 AND head_profile.role='admin' AND head_profile.is_active=true\n      LEFT JOIN public.admin_signatures signature ON signature.admin_user_id=$2\n      LEFT JOIN public.academic_departments department ON department.id=request.department_id\n      LEFT JOIN public.academic_sections section ON section.id=request.section_id\n      WHERE request.id=$1 FOR UPDATE OF request",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id,req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 251,
+    "queryId": "authorizationController_016",
+    "extractedFile": "016_approveCustodianRequest.sql"
+  },
+  {
+    "functionName": "approveCustodianRequest",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT item.inventory_id,inventory.item_name,item.quantity FROM public.borrow_request_items item JOIN public.inventory inventory ON inventory.id=item.inventory_id WHERE item.request_id=$1 ORDER BY item.inventory_id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "row.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[row.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 272,
+    "queryId": "authorizationController_017",
+    "extractedFile": "017_approveCustodianRequest.sql"
+  },
+  {
+    "functionName": "approveCustodianRequest",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_request_custodian_authorizations SET approved_by=$2,approved_name=$3,\n      approved_signature_image=$4,approved_signature_mime_type=$5,approved_signature_hash=$6,approved_at=$9::timestamptz,\n      authorization_snapshot=$7::jsonb,document_hash=$8,updated_at=now() WHERE request_id=$1 AND approved_at IS NULL",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "row.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "row.current_custodian_head_name",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "row.current_signature",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "row.current_signature_mime",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "row.current_signature_hash",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "JSON.stringify(snapshot)",
+        "resolved": true
+      },
+      {
+        "position": 8,
+        "expression": "documentHash",
+        "resolved": true
+      },
+      {
+        "position": 9,
+        "expression": "approvedAt",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[row.id,req.user.id,row.current_custodian_head_name,row.current_signature,row.current_signature_mime,row.current_signature_hash,JSON.stringify(snapshot),documentHash,approvedAt]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 9,
+    "placeholderCount": 9,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 280,
+    "queryId": "authorizationController_018",
+    "extractedFile": "018_approveCustodianRequest.sql"
+  },
+  {
+    "functionName": "approveCustodianRequest",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_requests SET status='Approved',approved_by=$2,approved_at=$3::timestamptz,updated_at=now() WHERE id=$1 AND status='Validated'",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "row.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "approvedAt",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[row.id,req.user.id,approvedAt]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 284,
+    "queryId": "authorizationController_019",
+    "extractedFile": "019_approveCustodianRequest.sql"
+  },
+  {
+    "functionName": "approveCustodianRequest",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.calendar_events (title,event_date,event_type,description,borrow_request_id)\n      VALUES ($1,$2,'borrowing',$3,$4)\n      ON CONFLICT (borrow_request_id,event_type) WHERE borrow_request_id IS NOT NULL AND event_type IN ('borrowing','return_due')\n      DO UPDATE SET title=excluded.title,event_date=excluded.event_date,description=excluded.description,updated_at=now()",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "`Borrowing: ${row.student_name}`",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "row.borrow_date",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "`${row.purpose || \"Equipment borrowing\"} (Return: ${String(row.return_date).slice(0,10)})`",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "row.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[`Borrowing: ${row.student_name}`,row.borrow_date,`${row.purpose || \"Equipment borrowing\"} (Return: ${String(row.return_date).slice(0,10)})`,row.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 286,
+    "queryId": "authorizationController_020",
+    "extractedFile": "020_approveCustodianRequest.sql"
+  },
+  {
+    "functionName": "authorizeRequest",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT authz.*,request.status AS request_status,request.user_id,request.student_name,request.student_id,\n        request.borrow_date,request.return_date,request.start_time,request.end_time,request.purpose,request.department_id,request.assigned_professor_user_id,\n        department.name AS department_name,section.name AS section_name,profile.full_name,\n        signature.image_data,signature.mime_type,signature.image_hash\n      FROM public.borrow_request_authorizations AS authz JOIN public.borrow_requests request ON request.id=authz.request_id\n      LEFT JOIN public.academic_departments department ON department.id=request.department_id\n      LEFT JOIN public.academic_sections section ON section.id=request.section_id\n      JOIN public.profiles profile ON profile.user_id=$2 LEFT JOIN public.professor_signatures signature ON signature.professor_user_id=$2\n      WHERE authz.review_token=$1 FOR UPDATE OF authz,request",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.token",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.token, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 328,
+    "queryId": "authorizationController_021",
+    "extractedFile": "021_authorizeRequest.sql"
+  },
+  {
+    "functionName": "authorizeRequest",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT item.inventory_id,inventory.item_name,item.quantity FROM public.borrow_request_items item JOIN public.inventory inventory ON inventory.id=item.inventory_id WHERE item.request_id=$1 ORDER BY item.inventory_id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "row.request_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[row.request_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 348,
+    "queryId": "authorizationController_022",
+    "extractedFile": "022_authorizeRequest.sql"
+  },
+  {
+    "functionName": "authorizeRequest",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_request_authorizations SET status='authorized',professor_user_id=$2,professor_name=$3,\n      signature_image=$4,signature_mime_type=$5,signature_hash=$6,authorized_at=$9::timestamptz,request_snapshot=$7::jsonb,document_hash=$8,updated_at=now() WHERE request_id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "row.request_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "row.full_name",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "row.image_data",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "row.mime_type",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "row.image_hash",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "JSON.stringify(snapshot)",
+        "resolved": true
+      },
+      {
+        "position": 8,
+        "expression": "documentHash",
+        "resolved": true
+      },
+      {
+        "position": 9,
+        "expression": "authorizedAt",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[row.request_id,req.user.id,row.full_name,row.image_data,row.mime_type,row.image_hash,JSON.stringify(snapshot),documentHash,authorizedAt]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 9,
+    "placeholderCount": 9,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 355,
+    "queryId": "authorizationController_023",
+    "extractedFile": "023_authorizeRequest.sql"
+  },
+  {
+    "functionName": "authorizeRequest",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_requests SET status='Validated',updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "row.request_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[row.request_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 358,
+    "queryId": "authorizationController_024",
+    "extractedFile": "024_authorizeRequest.sql"
+  },
+  {
+    "functionName": "rejectAuthorizationRequest",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT authz.request_id,authz.status AS authorization_status,\n        request.status AS request_status,request.user_id,request.assigned_professor_user_id,profile.full_name\n      FROM public.borrow_request_authorizations authz\n      JOIN public.borrow_requests request ON request.id=authz.request_id\n      JOIN public.profiles profile ON profile.user_id=$2\n      WHERE authz.review_token=$1 FOR UPDATE OF authz,request",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.token",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.token, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 379,
+    "queryId": "authorizationController_025",
+    "extractedFile": "025_rejectAuthorizationRequest.sql"
+  },
+  {
+    "functionName": "rejectAuthorizationRequest",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_request_authorizations\n      SET status='rejected',professor_user_id=$2,professor_name=$3,rejected_at=now(),rejection_reason=$4,updated_at=now()\n      WHERE request_id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "row.request_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "row.full_name",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "reason",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[row.request_id, req.user.id, row.full_name, reason]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 398,
+    "queryId": "authorizationController_026",
+    "extractedFile": "026_rejectAuthorizationRequest.sql"
+  },
+  {
+    "functionName": "rejectAuthorizationRequest",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_requests\n      SET status='Rejected',updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "row.request_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[row.request_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 401,
+    "queryId": "authorizationController_027",
+    "extractedFile": "027_rejectAuthorizationRequest.sql"
+  },
+  {
+    "functionName": "downloadAuthorizedDocument",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT filename,mime_type,content,sha256 FROM public.borrowing_document_archives\n      WHERE request_id=$1 ORDER BY version DESC LIMIT 1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "access.rows[0].request_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[access.rows[0].request_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 429,
+    "queryId": "authorizationController_028",
+    "extractedFile": "028_downloadAuthorizedDocument.sql"
+  },
+  {
+    "functionName": "downloadAuthorizedDocument",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT authz.*,custodian.*,borrower.student_name AS borrower_name,borrower.consented_at AS borrower_consented_at,\n        borrower.signature_image AS borrower_signature_image,borrower.signature_mime_type AS borrower_signature_mime_type,\n        released.staff_name AS released_name,released.signed_at AS released_at,\n        released.signature_image AS released_signature_image,released.signature_mime_type AS released_signature_mime_type,\n        returned.staff_name AS returned_name,returned.signed_at AS returned_at,returned.signature_image AS returned_signature_image,\n        returned.signature_mime_type AS returned_signature_mime_type,\n        request.student_name,request.student_id,request.borrow_date,request.return_date,request.purpose,request.status AS request_status,\n        request.created_at AS request_created_at,department.name AS department_name,section.name AS section_name,\n        COALESCE(json_agg(json_build_object('description',inventory.item_name,'quantity',item.quantity,\n          'released',CASE WHEN request.status IN ('Borrowed','Returned') THEN item.quantity::text ELSE '' END,\n          'returned',COALESCE((SELECT SUM(returned_item.good_quantity+returned_item.damaged_quantity+returned_item.missing_quantity)::text\n            FROM public.borrowing_return_items returned_item WHERE returned_item.request_id=request.id AND returned_item.inventory_id=item.inventory_id),''),\n          'unreturned',CASE WHEN request.status IN ('Borrowed','Returned') THEN GREATEST(0,item.quantity-COALESCE((SELECT SUM(returned_item.good_quantity+returned_item.damaged_quantity+returned_item.missing_quantity)\n            FROM public.borrowing_return_items returned_item WHERE returned_item.request_id=request.id AND returned_item.inventory_id=item.inventory_id),0))::text ELSE '' END,\n          'remarks',COALESCE((SELECT string_agg(nullif(trim(returned_item.condition_note),''),'; ' ORDER BY returned_item.id)\n            FROM public.borrowing_return_items returned_item WHERE returned_item.request_id=request.id AND returned_item.inventory_id=item.inventory_id),'')\n          ) ORDER BY item.inventory_id),'[]'::json) AS items\n      FROM public.borrow_request_authorizations AS authz JOIN public.borrow_requests request ON request.id=authz.request_id\n      LEFT JOIN public.borrow_request_student_signatures borrower ON borrower.request_id=request.id\n      LEFT JOIN public.borrow_request_custodian_authorizations custodian ON custodian.request_id=request.id\n      LEFT JOIN public.borrowing_transaction_signatures released ON released.request_id=request.id AND released.transaction_type='release'\n      LEFT JOIN LATERAL (SELECT latest.* FROM public.borrowing_transaction_signatures latest\n        WHERE latest.request_id=request.id AND latest.transaction_type='return' ORDER BY latest.signed_at DESC,latest.id DESC LIMIT 1) returned ON true\n      LEFT JOIN public.academic_departments department ON department.id=request.department_id\n      LEFT JOIN public.academic_sections section ON section.id=request.section_id\n      JOIN public.borrow_request_items item ON item.request_id=request.id JOIN public.inventory inventory ON inventory.id=item.inventory_id\n      WHERE authz.review_token=$1 AND authz.status='authorized'\n        AND ($2::boolean OR request.assigned_professor_user_id=$3::uuid OR request.user_id=$3::uuid\n          OR ($4::boolean AND request.department_id=$5::bigint))\n      GROUP BY authz.request_id,custodian.request_id,borrower.request_id,released.id,returned.id,returned.staff_name,returned.signed_at,\n        returned.signature_image,returned.signature_mime_type,request.id,department.id,section.id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.token",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.role === \"admin\"",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "[\"staff\",\"department_head\"].includes(req.user.role)",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.token, req.user.role === \"admin\", req.user.id, [\"staff\",\"department_head\"].includes(req.user.role), req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 5,
+    "placeholderCount": 5,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\authorizationController.js",
+    "sourceLine": 438,
+    "queryId": "authorizationController_029",
+    "extractedFile": "029_downloadAuthorizedDocument.sql"
+  }
+]

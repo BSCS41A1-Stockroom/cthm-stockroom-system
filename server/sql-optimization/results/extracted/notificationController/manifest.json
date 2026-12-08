@@ -1,0 +1,85 @@
+[
+  {
+    "functionName": "listNotifications",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT id, type, title, message, related_path, entity_type, entity_id, read_at, created_at,\n              count(*) filter (where read_at is null) over()::integer AS unread_count\n         FROM public.notifications WHERE recipient_user_id = $1\n        ORDER BY created_at DESC, id DESC LIMIT 30",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\notificationController.js",
+    "sourceLine": 10,
+    "queryId": "notificationController_001",
+    "extractedFile": "001_listNotifications.sql"
+  },
+  {
+    "functionName": "markNotificationRead",
+    "databaseClient": "pool",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.notifications SET read_at = coalesce(read_at, now())\n        WHERE id = $1 AND recipient_user_id = $2 RETURNING id, read_at",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\notificationController.js",
+    "sourceLine": 23,
+    "queryId": "notificationController_002",
+    "extractedFile": "002_markNotificationRead.sql"
+  },
+  {
+    "functionName": "markAllNotificationsRead",
+    "databaseClient": "pool",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.notifications SET read_at = now()\n        WHERE recipient_user_id = $1 AND read_at IS NULL RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\notificationController.js",
+    "sourceLine": 34,
+    "queryId": "notificationController_003",
+    "extractedFile": "003_markAllNotificationsRead.sql"
+  }
+]

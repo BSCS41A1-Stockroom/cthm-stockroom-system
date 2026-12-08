@@ -1,0 +1,1 @@
+UPDATE public.inventory_assets SET status=$3, condition=$4, maintenance_note=$5, last_inspected_at=now(), last_inspected_by=$6, next_inspection_date= /* DYNAMIC: nextDateSql */ , updated_at=now() WHERE id=$1 AND inventory_id=$2 RETURNING *

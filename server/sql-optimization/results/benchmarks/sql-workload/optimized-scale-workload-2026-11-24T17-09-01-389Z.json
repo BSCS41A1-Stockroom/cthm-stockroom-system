@@ -1,0 +1,603 @@
+{
+  "generatedAt": "2026-11-24T17:09:01.395Z",
+  "mode": "OPTIMIZED_EXTRACTED_QUERIES_TEMP_TABLE_SCALE_BENCHMARK",
+  "sqlSource": "server/sql-optimization/optimized-sql/extracted-workload",
+  "database": {
+    "name": "postgres",
+    "postgresVersion": "17.11"
+  },
+  "manifestHashSha256": "bdaff1deca3c50dc0d899b2f59de903412584ecd1bd94b7a728e01a137d8da44",
+  "optimizedSqlHashSha256": "8aac932d3699650671689da89c47c1f9b5cf875e32e96bc368deff1f15ee21e9",
+  "totalManifests": 37,
+  "totalQueries": 266,
+  "totalBenchmarkVariants": 1,
+  "queryFilter": [
+    "notificationController_001"
+  ],
+  "scalePoints": [
+    1,
+    10,
+    100
+  ],
+  "warmupRunsPerCase": 1,
+  "measuredRunsPerCase": 3,
+  "explainRunsPerCase": 1,
+  "safety": {
+    "sourceTablesReadOnly": true,
+    "sourceSequencesReadOnly": true,
+    "workloadStatementsTargetTemporaryTablesOnly": true,
+    "tempTablesAndDmlRolledBack": true,
+    "sequenceBackedDefaultsUseTemporarySequences": true,
+    "sourceIndexesCloned": true,
+    "tableConstraintsAndTriggersCloned": false,
+    "seedRowsRepeatedWhenNeeded": true
+  },
+  "dataGeneration": {
+    "sourceSnapshotIsolation": "REPEATABLE READ",
+    "requestedRowsPerReferencedRelationAreExact": true,
+    "emptyRelationsUseSyntheticRows": true,
+    "scaleFixtureIntegrity": [
+      {
+        "requestedRowsPerRelation": 1,
+        "uniqueKeysAssigned": 0,
+        "foreignKeyColumnsRemapped": 0,
+        "skippedKeyColumns": [],
+        "skippedForeignKeys": [],
+        "primaryKeyConstraintsCreated": 1,
+        "uniqueIndexesCreated": 1,
+        "uniqueIndexKeysNormalized": 0,
+        "skippedUniqueIndexNormalizations": []
+      },
+      {
+        "requestedRowsPerRelation": 10,
+        "uniqueKeysAssigned": 1,
+        "foreignKeyColumnsRemapped": 0,
+        "skippedKeyColumns": [],
+        "skippedForeignKeys": [
+          "notifications_recipient_user_id_fkey"
+        ],
+        "primaryKeyConstraintsCreated": 1,
+        "uniqueIndexesCreated": 1,
+        "uniqueIndexKeysNormalized": 1,
+        "skippedUniqueIndexNormalizations": []
+      },
+      {
+        "requestedRowsPerRelation": 100,
+        "uniqueKeysAssigned": 1,
+        "foreignKeyColumnsRemapped": 0,
+        "skippedKeyColumns": [],
+        "skippedForeignKeys": [
+          "notifications_recipient_user_id_fkey"
+        ],
+        "primaryKeyConstraintsCreated": 1,
+        "uniqueIndexesCreated": 1,
+        "uniqueIndexKeysNormalized": 1,
+        "skippedUniqueIndexNormalizations": []
+      }
+    ]
+  },
+  "indexCloneFailures": [],
+  "limitations": [
+    "Queries requiring special setup, unsupported relation types, or unsupported temporary-table semantics are explicitly blocked and are not counted as measured.",
+    "Synthetic scale parameters are typed defaults and may not match application-level data or return rows.",
+    "At multi-row scale points, synthetic primary and simple unique keys are made distinct where their types support deterministic values. Additional one-column direct, lower, or lower(trim) unique keys are normalized only for supported full, IS NOT NULL, equality, or scalar-array predicates; composite or predicate-dependent indexes remain unmodified, are reported, and block queries that reference the relation. Declared foreign keys are remapped only when both relations are in the fixture; skipped relationships are listed in dataGeneration.scaleFixtureIntegrity.",
+    "For multi-point runs, temporary tables load and normalize rows before primary-key constraints and unique indexes are cloned for that scale; these indexes are dropped before loading the next scale. Indexes that cannot be recreated are listed in indexCloneFailures. Foreign keys, triggers, and row-level security policies are not cloned.",
+    "Identity columns and sequence-backed defaults use temporary sequences; source sequences are not advanced. Unique synthetic seed values are chosen to avoid colliding with benchmark parameter defaults.",
+    "Only transaction-scoped advisory-lock SELECTs run; their locks are released with each rolled-back savepoint. Session-scoped advisory locks remain blocked.",
+    "Client timings include network/driver overhead; one separate EXPLAIN ANALYZE run per case records PostgreSQL execution time for non-locking statements.",
+    "Paired baseline/candidate timings are sequential, use a small synthetic fixture, and are descriptive only; observed differences do not establish a reliable speedup.",
+    "A candidate result equivalence status applies only to the recorded synthetic parameter and fixture set, not to all application data.",
+    "Empirical complexity labels are finite-sample best fits, not formal Big-O or worst-case guarantees."
+  ],
+  "summary": {
+    "cases": 3,
+    "statuses": {
+      "SUCCESS": 3
+    },
+    "candidateSqlChanges": 3,
+    "equivalenceStatuses": {
+      "PASS_FOR_SYNTHETIC_PARAMETER_SET": 3
+    },
+    "validatedCandidateComparisons": [
+      {
+        "queryId": "notificationController_001",
+        "baselineMedianMs": 83.1526,
+        "candidateMedianMs": 83.2902,
+        "medianChangePercent": 0.16547889061796256,
+        "rowsReturnedPerRun": [
+          1,
+          1,
+          1
+        ]
+      },
+      {
+        "queryId": "notificationController_001",
+        "baselineMedianMs": 83.2702,
+        "candidateMedianMs": 83.8334,
+        "medianChangePercent": 0.6763524045817049,
+        "rowsReturnedPerRun": [
+          10,
+          10,
+          10
+        ]
+      },
+      {
+        "queryId": "notificationController_001",
+        "baselineMedianMs": 83.8901,
+        "candidateMedianMs": 83.5739,
+        "medianChangePercent": -0.37692171066670455,
+        "rowsReturnedPerRun": [
+          30,
+          30,
+          30
+        ]
+      }
+    ],
+    "candidateMeasuredRuns": 9,
+    "baselineComparisonMeasuredRuns": 9,
+    "successfulMeasuredRuns": 18,
+    "failedMeasuredRuns": 0,
+    "empiricalComplexityByQuery": [
+      {
+        "queryId": "notificationController_001",
+        "status": "NO_CLEAR_FIT",
+        "model": null,
+        "rSquared": 0.9987287504093934,
+        "timingGrowthRatio": 1.838235294117647,
+        "logLogExponent": 0.13220055015091003
+      }
+    ]
+  },
+  "results": [
+    {
+      "queryId": "notificationController_001",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1,
+      "sqlType": "SELECT",
+      "sqlChangedFromBaseline": true,
+      "baselineComparison": {
+        "status": "SUCCESS",
+        "medianMs": 83.1526,
+        "meanMs": 83.18990000000001,
+        "plan": {
+          "status": "SUCCESS",
+          "executionMode": "EXPLAIN_ANALYZE",
+          "planningMs": 0.108,
+          "executionMs": 0.063
+        },
+        "measuredRuns": [
+          {
+            "run": 1,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 83.0554,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131",
+            "error": null
+          },
+          {
+            "run": 2,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 83.3617,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131",
+            "error": null
+          },
+          {
+            "run": 3,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 83.1526,
+            "rowsReturned": 1,
+            "rowsAffected": 1,
+            "resultFingerprint": "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131",
+            "error": null
+          }
+        ],
+        "rowsReturnedPerRun": [
+          1,
+          1,
+          1
+        ],
+        "resultFingerprintsPerRun": [
+          "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131",
+          "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131",
+          "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131"
+        ],
+        "medianDeltaMs": 0.13759999999999195,
+        "medianChangePercent": 0.16547889061796256
+      },
+      "equivalenceStatus": "PASS_FOR_SYNTHETIC_PARAMETER_SET",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.notifications": 1
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.9102,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.2902,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.3934,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.9791,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.174,
+        "executionMs": 0.068
+      },
+      "sql": "WITH page AS MATERIALIZED (\n  SELECT id, type, title, message, related_path, entity_type, entity_id,\n         read_at, created_at\n  FROM pg_temp.\"bench_scale_all_000\" AS \"notifications\"\n  WHERE recipient_user_id = $1\n  ORDER BY created_at DESC, id DESC\n  LIMIT 30\n), unread AS MATERIALIZED (\n  SELECT COUNT(*)::integer AS unread_count\n  FROM pg_temp.\"bench_scale_all_000\" AS \"notifications\"\n  WHERE recipient_user_id = $1\n    AND read_at IS NULL\n)\nSELECT page.id, page.type, page.title, page.message, page.related_path,\n       page.entity_type, page.entity_id, page.read_at, page.created_at,\n       unread.unread_count\nFROM page\nCROSS JOIN unread\nORDER BY page.created_at DESC, page.id DESC",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.notifications.recipient_user_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "medianMs": 83.2902,
+      "meanMs": 83.22090000000001,
+      "p95Ms": 83.3934,
+      "minMs": 82.9791,
+      "maxMs": 83.3934,
+      "rowsReturnedPerRun": [
+        1,
+        1,
+        1
+      ],
+      "resultFingerprintsPerRun": [
+        "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131",
+        "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131",
+        "f956fd118b8dce946c9d7936e74cdcdbd1e42a485b32e35ffdfe2e22ca233131"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.9987287504093934,
+      "empiricalTimingGrowthRatio": 1.838235294117647,
+      "empiricalLogLogExponent": 0.13220055015091003
+    },
+    {
+      "queryId": "notificationController_001",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10,
+      "sqlType": "SELECT",
+      "sqlChangedFromBaseline": true,
+      "baselineComparison": {
+        "status": "SUCCESS",
+        "medianMs": 83.2702,
+        "meanMs": 83.32216666666666,
+        "plan": {
+          "status": "SUCCESS",
+          "executionMode": "EXPLAIN_ANALYZE",
+          "planningMs": 0.137,
+          "executionMs": 0.079
+        },
+        "measuredRuns": [
+          {
+            "run": 1,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 83.1612,
+            "rowsReturned": 10,
+            "rowsAffected": 10,
+            "resultFingerprint": "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb",
+            "error": null
+          },
+          {
+            "run": 2,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 83.5351,
+            "rowsReturned": 10,
+            "rowsAffected": 10,
+            "resultFingerprint": "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb",
+            "error": null
+          },
+          {
+            "run": 3,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 83.2702,
+            "rowsReturned": 10,
+            "rowsAffected": 10,
+            "resultFingerprint": "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb",
+            "error": null
+          }
+        ],
+        "rowsReturnedPerRun": [
+          10,
+          10,
+          10
+        ],
+        "resultFingerprintsPerRun": [
+          "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb",
+          "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb",
+          "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb"
+        ],
+        "medianDeltaMs": 0.5631999999999948,
+        "medianChangePercent": 0.6763524045817049
+      },
+      "equivalenceStatus": "PASS_FOR_SYNTHETIC_PARAMETER_SET",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.notifications": 10
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 84.1164,
+          "rowsReturned": 10,
+          "rowsAffected": 10,
+          "resultFingerprint": "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.9838,
+          "rowsReturned": 10,
+          "rowsAffected": 10,
+          "resultFingerprint": "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.8334,
+          "rowsReturned": 10,
+          "rowsAffected": 10,
+          "resultFingerprint": "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.6721,
+          "rowsReturned": 10,
+          "rowsAffected": 10,
+          "resultFingerprint": "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.175,
+        "executionMs": 0.091
+      },
+      "sql": "WITH page AS MATERIALIZED (\n  SELECT id, type, title, message, related_path, entity_type, entity_id,\n         read_at, created_at\n  FROM pg_temp.\"bench_scale_all_000\" AS \"notifications\"\n  WHERE recipient_user_id = $1\n  ORDER BY created_at DESC, id DESC\n  LIMIT 30\n), unread AS MATERIALIZED (\n  SELECT COUNT(*)::integer AS unread_count\n  FROM pg_temp.\"bench_scale_all_000\" AS \"notifications\"\n  WHERE recipient_user_id = $1\n    AND read_at IS NULL\n)\nSELECT page.id, page.type, page.title, page.message, page.related_path,\n       page.entity_type, page.entity_id, page.read_at, page.created_at,\n       unread.unread_count\nFROM page\nCROSS JOIN unread\nORDER BY page.created_at DESC, page.id DESC",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.notifications.recipient_user_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "medianMs": 83.8334,
+      "meanMs": 83.82976666666667,
+      "p95Ms": 83.9838,
+      "minMs": 83.6721,
+      "maxMs": 83.9838,
+      "rowsReturnedPerRun": [
+        10,
+        10,
+        10
+      ],
+      "resultFingerprintsPerRun": [
+        "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb",
+        "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb",
+        "f8dde31873266ecf134e9eccd36ef021d794d9aade0dbfc8f82f75672ec3a4bb"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.9987287504093934,
+      "empiricalTimingGrowthRatio": 1.838235294117647,
+      "empiricalLogLogExponent": 0.13220055015091003
+    },
+    {
+      "queryId": "notificationController_001",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 100,
+      "sqlType": "SELECT",
+      "sqlChangedFromBaseline": true,
+      "baselineComparison": {
+        "status": "SUCCESS",
+        "medianMs": 83.8901,
+        "meanMs": 83.91766666666668,
+        "plan": {
+          "status": "SUCCESS",
+          "executionMode": "EXPLAIN_ANALYZE",
+          "planningMs": 0.124,
+          "executionMs": 0.208
+        },
+        "measuredRuns": [
+          {
+            "run": 1,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 83.8396,
+            "rowsReturned": 30,
+            "rowsAffected": 30,
+            "resultFingerprint": "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2",
+            "error": null
+          },
+          {
+            "run": 2,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 84.0233,
+            "rowsReturned": 30,
+            "rowsAffected": 30,
+            "resultFingerprint": "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2",
+            "error": null
+          },
+          {
+            "run": 3,
+            "phase": "MEASUREMENT",
+            "status": "SUCCESS",
+            "durationMs": 83.8901,
+            "rowsReturned": 30,
+            "rowsAffected": 30,
+            "resultFingerprint": "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2",
+            "error": null
+          }
+        ],
+        "rowsReturnedPerRun": [
+          30,
+          30,
+          30
+        ],
+        "resultFingerprintsPerRun": [
+          "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2",
+          "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2",
+          "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2"
+        ],
+        "medianDeltaMs": -0.31620000000000914,
+        "medianChangePercent": -0.37692171066670455
+      },
+      "equivalenceStatus": "PASS_FOR_SYNTHETIC_PARAMETER_SET",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.notifications": 100
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.6084,
+          "rowsReturned": 30,
+          "rowsAffected": 30,
+          "resultFingerprint": "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 84.1618,
+          "rowsReturned": 30,
+          "rowsAffected": 30,
+          "resultFingerprint": "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.5739,
+          "rowsReturned": 30,
+          "rowsAffected": 30,
+          "resultFingerprint": "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.276,
+          "rowsReturned": 30,
+          "rowsAffected": 30,
+          "resultFingerprint": "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.175,
+        "executionMs": 0.125
+      },
+      "sql": "WITH page AS MATERIALIZED (\n  SELECT id, type, title, message, related_path, entity_type, entity_id,\n         read_at, created_at\n  FROM pg_temp.\"bench_scale_all_000\" AS \"notifications\"\n  WHERE recipient_user_id = $1\n  ORDER BY created_at DESC, id DESC\n  LIMIT 30\n), unread AS MATERIALIZED (\n  SELECT COUNT(*)::integer AS unread_count\n  FROM pg_temp.\"bench_scale_all_000\" AS \"notifications\"\n  WHERE recipient_user_id = $1\n    AND read_at IS NULL\n)\nSELECT page.id, page.type, page.title, page.message, page.related_path,\n       page.entity_type, page.entity_id, page.read_at, page.created_at,\n       unread.unread_count\nFROM page\nCROSS JOIN unread\nORDER BY page.created_at DESC, page.id DESC",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.notifications.recipient_user_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "medianMs": 83.5739,
+      "meanMs": 83.67056666666667,
+      "p95Ms": 84.1618,
+      "minMs": 83.276,
+      "maxMs": 84.1618,
+      "rowsReturnedPerRun": [
+        30,
+        30,
+        30
+      ],
+      "resultFingerprintsPerRun": [
+        "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2",
+        "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2",
+        "af3065c9772211cc1669682c14dbb5356781937d57b17a12168284643114e4a2"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.9987287504093934,
+      "empiricalTimingGrowthRatio": 1.838235294117647,
+      "empiricalLogLogExponent": 0.13220055015091003
+    }
+  ]
+}

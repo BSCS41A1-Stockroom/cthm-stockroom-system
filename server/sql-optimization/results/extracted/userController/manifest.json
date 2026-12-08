@@ -1,0 +1,258 @@
+[
+  {
+    "functionName": "listUsers",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT\n                profile.user_id,\n                users.email,\n                profile.full_name,\n                profile.student_id,\n                profile.role,\n                profile.is_active,\n                profile.department_id,\n                department.name AS department_name,\n                profile.section_id,\n                section.name AS section_name,\n                profile.qr_status,\n                profile.qr_issued_at,\n                profile.qr_last_printed_at,\n                profile.created_at,\n                profile.updated_at\n            FROM public.profiles profile\n\n            JOIN auth.users users\n                ON users.id = profile.user_id\n\n            LEFT JOIN public.academic_departments department\n                ON department.id =\n                    profile.department_id\n\n            LEFT JOIN public.academic_sections section\n                ON section.id =\n                    profile.section_id\n\n            WHERE (\n                $1 = ''\n\n                OR profile.full_name\n                    ILIKE '%' || $1 || '%'\n\n                OR users.email\n                    ILIKE '%' || $1 || '%'\n\n                OR profile.student_id\n                    ILIKE '%' || $1 || '%'\n\n                OR section.name\n                    ILIKE '%' || $1 || '%'\n            )\n\n            ORDER BY\n                profile.full_name,\n                profile.user_id\n\n            LIMIT 200",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "search",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[search]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\userController.js",
+    "sourceLine": 350,
+    "queryId": "userController_001",
+    "extractedFile": "001_listUsers.sql"
+  },
+  {
+    "functionName": "inviteUser",
+    "databaseClient": "pool",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.profiles\n\n            SET\n                full_name = $2,\n                role = $3,\n                student_id = $4,\n                is_active = $5,\n                department_id = $6,\n                section_id = $7,\n                updated_at = now()\n\n            WHERE user_id = $1\n\n            RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "invitedId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "user.fullName",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "user.role",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "user.role === \"student\"\r\n                    ? user.studentId\r\n                    : null",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "user.isActive",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "[\"student\", \"professor\", \"staff\", \"department_head\"].includes(\r\n                    user.role\r\n                )\r\n                    ? user.departmentId\r\n                    : null",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "[\"student\", \"professor\"].includes(user.role)\r\n                    ? user.sectionId\r\n                    : null",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n                invitedId,\r\n                user.fullName,\r\n                user.role,\r\n\r\n                user.role === \"student\"\r\n                    ? user.studentId\r\n                    : null,\r\n\r\n                user.isActive,\r\n\r\n                [\"student\", \"professor\", \"staff\", \"department_head\"].includes(\r\n                    user.role\r\n                )\r\n                    ? user.departmentId\r\n                    : null,\r\n\r\n                [\"student\", \"professor\"].includes(user.role)\r\n                    ? user.sectionId\r\n                    : null,\r\n            ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 7,
+    "placeholderCount": 7,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\userController.js",
+    "sourceLine": 490,
+    "queryId": "userController_002",
+    "extractedFile": "002_inviteUser.sql"
+  },
+  {
+    "functionName": "updateUser",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT pg_advisory_xact_lock(\n                hashtextextended(\n                    'user-management',\n                    0\n                )\n            )",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\userController.js",
+    "sourceLine": 685,
+    "queryId": "userController_003",
+    "extractedFile": "003_updateUser.sql"
+  },
+  {
+    "functionName": "updateUser",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT *\n                FROM public.profiles\n                WHERE user_id = $1\n                FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\userController.js",
+    "sourceLine": 697,
+    "queryId": "userController_004",
+    "extractedFile": "004_updateUser.sql"
+  },
+  {
+    "functionName": "updateUser",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT user_id\n                    FROM public.profiles\n                    WHERE role = 'admin'\n                      AND is_active = true\n                    ORDER BY user_id\n                    FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\userController.js",
+    "sourceLine": 730,
+    "queryId": "userController_005",
+    "extractedFile": "005_updateUser.sql"
+  },
+  {
+    "functionName": "updateUser",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.profiles\n\n                SET\n                    full_name = $2,\n                    role = $3,\n                    student_id = $4,\n                    is_active = $5,\n                    department_id = $6,\n                    section_id = $7,\n                    updated_at = now()\n\n                WHERE user_id = $1\n\n                RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "user.fullName",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "user.role",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "user.role ===\r\n                    \"student\"\r\n                        ? user.studentId\r\n                        : null",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "user.isActive",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "[\"student\", \"professor\", \"staff\", \"department_head\"].includes(\r\n                        user.role\r\n                    )\r\n                        ? user.departmentId\r\n                        : null",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "[\"student\", \"professor\"].includes(user.role)\r\n                        ? user.sectionId\r\n                        : null",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[\r\n                    req.params.id,\r\n                    user.fullName,\r\n\r\n                    user.role,\r\n\r\n                    user.role ===\r\n                    \"student\"\r\n                        ? user.studentId\r\n                        : null,\r\n\r\n                    user.isActive,\r\n\r\n                    [\"student\", \"professor\", \"staff\", \"department_head\"].includes(\r\n                        user.role\r\n                    )\r\n                        ? user.departmentId\r\n                        : null,\r\n\r\n                    [\"student\", \"professor\"].includes(user.role)\r\n                        ? user.sectionId\r\n                        : null,\r\n                ]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 7,
+    "placeholderCount": 7,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\userController.js",
+    "sourceLine": 757,
+    "queryId": "userController_006",
+    "extractedFile": "006_updateUser.sql"
+  },
+  {
+    "functionName": "updateUser",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.profiles\n\n                SET\n                    qr_status = 'revoked',\n                    qr_version =\n                        qr_version + 1,\n                    qr_revoked_at = now(),\n                    qr_revocation_reason =\n                        'Account role changed from Student',\n                    updated_at = now()\n\n                WHERE user_id = $1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\userController.js",
+    "sourceLine": 803,
+    "queryId": "userController_007",
+    "extractedFile": "007_updateUser.sql"
+  },
+  {
+    "functionName": "updateUser",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.profiles\n\n                SET\n                    qr_status =\n                        'not_issued',\n\n                    qr_public_id =\n                        gen_random_uuid(),\n\n                    qr_version =\n                        qr_version + 1,\n\n                    qr_issued_at = null,\n                    qr_issued_by = null,\n                    qr_revoked_at = null,\n                    qr_revocation_reason = null,\n                    updated_at = now()\n\n                WHERE user_id = $1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\userController.js",
+    "sourceLine": 824,
+    "queryId": "userController_008",
+    "extractedFile": "008_updateUser.sql"
+  }
+]

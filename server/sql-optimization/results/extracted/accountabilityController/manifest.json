@@ -1,0 +1,135 @@
+[
+  {
+    "functionName": "listCases",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT accountability.id,accountability.case_number,accountability.request_id,accountability.return_id,\n              accountability.incident_type,accountability.affected_quantity,accountability.description,\n              accountability.evidence_notes,accountability.status,accountability.resolution_type,\n              accountability.resolution_note,accountability.amount,accountability.created_at,\n              accountability.updated_at,accountability.resolved_at,inventory.item_name,\n              request.student_name,request.student_id\n         FROM public.accountability_cases accountability\n         JOIN public.inventory inventory ON inventory.id=accountability.inventory_id\n         JOIN public.borrow_requests request ON request.id=accountability.request_id\n        WHERE (NOT $1::boolean OR accountability.user_id=$2::uuid)\n          AND ($3::boolean=false OR request.department_id=$4::bigint)\n        ORDER BY CASE WHEN accountability.status IN ('open','under_review') THEN 0 ELSE 1 END,\n                 accountability.created_at DESC,accountability.id DESC",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "studentOnly",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.role === \"staff\"",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[studentOnly, req.user.id, req.user.role === \"staff\", req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\accountabilityController.js",
+    "sourceLine": 41,
+    "queryId": "accountabilityController_001",
+    "extractedFile": "001_listCases.sql"
+  },
+  {
+    "functionName": "updateCase",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT accountability.* FROM public.accountability_cases accountability\n      JOIN public.borrow_requests request ON request.id=accountability.request_id\n      WHERE accountability.id=$1 AND ($2::boolean=false OR request.department_id=$3::bigint) FOR UPDATE OF accountability",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.role === \"staff\"",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id, req.user.role === \"staff\", req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\accountabilityController.js",
+    "sourceLine": 69,
+    "queryId": "accountabilityController_002",
+    "extractedFile": "002_updateCase.sql"
+  },
+  {
+    "functionName": "updateCase",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.accountability_cases SET status=$2,resolution_type=$3,resolution_note=$4,amount=$5,\n              resolved_by=CASE WHEN $6 THEN $7 ELSE NULL END,resolved_at=CASE WHEN $6 THEN now() ELSE NULL END,updated_at=now()\n        WHERE id=$1 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "input.status",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "closing ? input.resolutionType : null",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "closing ? input.resolutionNote : null",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "closing && input.resolutionType === \"payment_recorded\" ? input.amount : null",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "closing",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id,input.status,closing ? input.resolutionType : null,closing ? input.resolutionNote : null,closing && input.resolutionType === \"payment_recorded\" ? input.amount : null,closing,req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 7,
+    "placeholderCount": 7,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\accountabilityController.js",
+    "sourceLine": 80,
+    "queryId": "accountabilityController_003",
+    "extractedFile": "003_updateCase.sql"
+  }
+]

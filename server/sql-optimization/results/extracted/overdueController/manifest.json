@@ -1,0 +1,538 @@
+[
+  {
+    "functionName": "processOverdueBorrowings",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT pg_try_advisory_xact_lock(hashtextextended('overdue-monitoring', 0)) AS acquired",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 18,
+    "queryId": "overdueController_001",
+    "extractedFile": "001_processOverdueBorrowings.sql"
+  },
+  {
+    "functionName": "processOverdueBorrowings",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT request.id, request.user_id, request.student_name,\n              request.return_date::text AS return_date,\n              request.overdue_detected_at,\n              ((now() AT TIME ZONE 'Asia/Manila')::date - request.return_date)::integer AS days_overdue,\n              (now() AT TIME ZONE 'Asia/Manila')::date::text AS notification_date\n         FROM public.borrow_requests request\n        WHERE request.status = 'Borrowed'\n          AND request.return_date < (now() AT TIME ZONE 'Asia/Manila')::date\n        ORDER BY request.id\n        FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 26,
+    "queryId": "overdueController_002",
+    "extractedFile": "002_processOverdueBorrowings.sql"
+  },
+  {
+    "functionName": "processOverdueBorrowings",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.notifications\n            (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)\n           VALUES ($1, 'borrowing_overdue', 'Borrowing return overdue', $2,\n                   '/my-requests', 'borrowing_request', $3, $4)\n           ON CONFLICT (notification_key) WHERE notification_key is not null DO NOTHING\n           RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "request.user_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "`${requestCode} is ${dayLabel} overdue. Please return all outstanding items.`",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "String(request.id)",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "`overdue:${request.id}:${request.notification_date}:student:${request.user_id}`",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[request.user_id, `${requestCode} is ${dayLabel} overdue. Please return all outstanding items.`,\r\n            String(request.id), `overdue:${request.id}:${request.notification_date}:student:${request.user_id}`]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 45,
+    "queryId": "overdueController_003",
+    "extractedFile": "003_processOverdueBorrowings.sql"
+  },
+  {
+    "functionName": "processOverdueBorrowings",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.notifications\n          (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)\n         SELECT profile.user_id, 'borrowing_overdue', 'Overdue borrowing detected', $1,\n                '/admin/requests', 'borrowing_request', $2,\n                'overdue:' || $2 || ':' || $3 || ':staff:' || profile.user_id\n           FROM public.profiles profile\n          WHERE profile.role IN ('professor', 'admin') AND profile.is_active = true\n         ON CONFLICT (notification_key) WHERE notification_key is not null DO NOTHING\n         RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "`${requestCode} for ${request.student_name} is ${dayLabel} overdue.`",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "String(request.id)",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "request.notification_date",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[`${requestCode} for ${request.student_name} is ${dayLabel} overdue.`, String(request.id), request.notification_date]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 58,
+    "queryId": "overdueController_004",
+    "extractedFile": "004_processOverdueBorrowings.sql"
+  },
+  {
+    "functionName": "processOverdueBorrowings",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.accountability_cases\n            (request_id,inventory_id,user_id,incident_type,affected_quantity,description,evidence_notes)\n           SELECT request.id,item.inventory_id,request.user_id,'overdue',\n                  GREATEST(item.quantity-COALESCE(returned.accounted,0),1),\n                  $2,$3\n             FROM public.borrow_requests request\n             JOIN public.borrow_request_items item ON item.request_id=request.id\n             LEFT JOIN (SELECT request_id,inventory_id,SUM(good_quantity+damaged_quantity+missing_quantity)::integer accounted\n                          FROM public.borrowing_return_items GROUP BY request_id,inventory_id) returned\n                    ON returned.request_id=request.id AND returned.inventory_id=item.inventory_id\n            WHERE request.id=$1 AND item.quantity>COALESCE(returned.accounted,0)\n           ON CONFLICT (request_id,inventory_id,incident_type) WHERE incident_type='overdue' DO NOTHING\n           RETURNING id,case_number",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "request.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "`${requestCode} passed its required return date with items still outstanding.`",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "`${request.days_overdue} day(s) overdue when first detected.`",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[request.id,`${requestCode} passed its required return date with items still outstanding.`,`${request.days_overdue} day(s) overdue when first detected.`]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 73,
+    "queryId": "overdueController_005",
+    "extractedFile": "005_processOverdueBorrowings.sql"
+  },
+  {
+    "functionName": "processOverdueBorrowings",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_requests\n            SET overdue_detected_at = COALESCE(overdue_detected_at, now()),\n                last_overdue_notified_on = (now() AT TIME ZONE 'Asia/Manila')::date,\n                overdue_resolved_at = null,\n                updated_at = now()\n          WHERE id = $1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "request.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[request.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 101,
+    "queryId": "overdueController_006",
+    "extractedFile": "006_processOverdueBorrowings.sql"
+  },
+  {
+    "functionName": "processUpcomingDeadlines",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT pg_try_advisory_xact_lock(hashtextextended('return-deadline-warnings', 0)) AS acquired",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 126,
+    "queryId": "overdueController_007",
+    "extractedFile": "007_processUpcomingDeadlines.sql"
+  },
+  {
+    "functionName": "processUpcomingDeadlines",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT request.id, request.user_id, due.event_date::text AS due_date,\n              (due.event_date - (now() AT TIME ZONE 'Asia/Manila')::date)::integer AS days_remaining,\n              outstanding.units_outstanding\n         FROM public.borrow_requests request\n         JOIN public.calendar_events due\n           ON due.borrow_request_id = request.id AND due.event_type = 'return_due'\n         JOIN LATERAL (\n           SELECT COALESCE(SUM(items.quantity - COALESCE(returned.accounted, 0)), 0)::integer AS units_outstanding\n             FROM public.borrow_request_items items\n             LEFT JOIN (\n               SELECT request_id, inventory_id,\n                      SUM(good_quantity + damaged_quantity + missing_quantity)::integer AS accounted\n                 FROM public.borrowing_return_items\n                GROUP BY request_id, inventory_id\n             ) returned ON returned.request_id = items.request_id\n                       AND returned.inventory_id = items.inventory_id\n            WHERE items.request_id = request.id\n         ) outstanding ON true\n        WHERE request.status = 'Borrowed'\n          AND request.user_id IS NOT NULL\n          AND due.event_date BETWEEN (now() AT TIME ZONE 'Asia/Manila')::date\n                                 AND (now() AT TIME ZONE 'Asia/Manila')::date + 3\n          AND outstanding.units_outstanding > 0\n        ORDER BY request.id\n        FOR UPDATE OF request",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 134,
+    "queryId": "overdueController_008",
+    "extractedFile": "008_processUpcomingDeadlines.sql"
+  },
+  {
+    "functionName": "processUpcomingDeadlines",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.notifications\n          (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)\n         VALUES ($1, 'borrowing_due_soon', $2, $3, '/my-requests',\n                 'borrowing_request', $4, $5)\n         ON CONFLICT (notification_key) WHERE notification_key IS NOT NULL DO NOTHING\n         RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "request.user_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "request.days_remaining === 0 ? \"Borrowing due today\" : \"Borrowing return reminder\"",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "message",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "String(request.id)",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "`return-due:${request.id}:${request.due_date}:${request.days_remaining}:${request.user_id}`",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[request.user_id, request.days_remaining === 0 ? \"Borrowing due today\" : \"Borrowing return reminder\",\r\n          message, String(request.id), `return-due:${request.id}:${request.due_date}:${request.days_remaining}:${request.user_id}`]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 5,
+    "placeholderCount": 5,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 168,
+    "queryId": "overdueController_009",
+    "extractedFile": "009_processUpcomingDeadlines.sql"
+  },
+  {
+    "functionName": "processExpiredRequests",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT pg_try_advisory_xact_lock(hashtextextended('request-expiration', 0)) AS acquired",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 195,
+    "queryId": "overdueController_010",
+    "extractedFile": "010_processExpiredRequests.sql"
+  },
+  {
+    "functionName": "processExpiredRequests",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT id, user_id, status FROM public.borrow_requests\n        WHERE status IN ('Pending','Validated','Approved')\n          AND borrow_date < (now() AT TIME ZONE 'Asia/Manila')::date\n        ORDER BY id FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 202,
+    "queryId": "overdueController_011",
+    "extractedFile": "011_processExpiredRequests.sql"
+  },
+  {
+    "functionName": "processExpiredRequests",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT inventory_id, quantity FROM public.borrow_request_items WHERE request_id=$1 ORDER BY inventory_id FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "request.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[request.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 210,
+    "queryId": "overdueController_012",
+    "extractedFile": "012_processExpiredRequests.sql"
+  },
+  {
+    "functionName": "processExpiredRequests",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1, updated_at=now()\n            WHERE id=$2 AND reserved_quantity >= $1 RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "item.quantity",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "item.inventory_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[item.quantity, item.inventory_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 214,
+    "queryId": "overdueController_013",
+    "extractedFile": "013_processExpiredRequests.sql"
+  },
+  {
+    "functionName": "processExpiredRequests",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.borrow_requests SET status='Expired', updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "request.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[request.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 220,
+    "queryId": "overdueController_014",
+    "extractedFile": "014_processExpiredRequests.sql"
+  },
+  {
+    "functionName": "processExpiredRequests",
+    "databaseClient": "client",
+    "queryType": "DELETE",
+    "sql": "DELETE FROM public.calendar_events WHERE borrow_request_id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "request.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[request.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 221,
+    "queryId": "overdueController_015",
+    "extractedFile": "015_processExpiredRequests.sql"
+  },
+  {
+    "functionName": "processExpiredRequests",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.notifications\n            (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)\n           VALUES ($1, 'borrowing_expired', 'Borrowing request expired', $2, '/my-requests', 'borrowing_request', $3, $4)\n           ON CONFLICT (notification_key) WHERE notification_key IS NOT NULL DO NOTHING RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "request.user_id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "`BR-${String(request.id).padStart(3, \"0\")} was not completed before its scheduled borrowing date passed. Its reservation has been released.`",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "String(request.id)",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "`request-expired:${request.id}:${request.user_id}`",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[request.user_id, `BR-${String(request.id).padStart(3, \"0\")} was not completed before its scheduled borrowing date passed. Its reservation has been released.`, String(request.id), `request-expired:${request.id}:${request.user_id}`]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 223,
+    "queryId": "overdueController_016",
+    "extractedFile": "016_processExpiredRequests.sql"
+  },
+  {
+    "functionName": "processInspectionAlerts",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT pg_try_advisory_xact_lock(hashtextextended('preventive-inspection-alerts', 0)) AS acquired",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 248,
+    "queryId": "overdueController_017",
+    "extractedFile": "017_processInspectionAlerts.sql"
+  },
+  {
+    "functionName": "processInspectionAlerts",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT asset.id, asset.asset_number, inventory.item_name, asset.next_inspection_date::text,\n              (asset.next_inspection_date-(now() AT TIME ZONE 'Asia/Manila')::date)::integer AS days_remaining,\n              (now() AT TIME ZONE 'Asia/Manila')::date::text AS notification_date\n         FROM public.inventory_assets asset JOIN public.inventory inventory ON inventory.id=asset.inventory_id\n        WHERE asset.status='available' AND asset.next_inspection_date IS NOT NULL\n          AND asset.next_inspection_date <= (now() AT TIME ZONE 'Asia/Manila')::date+7\n        ORDER BY asset.next_inspection_date, asset.id",
+    "dynamicSQL": false,
+    "parameters": [],
+    "parameterArgument": null,
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 0,
+    "placeholderCount": 0,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 250,
+    "queryId": "overdueController_018",
+    "extractedFile": "018_processInspectionAlerts.sql"
+  },
+  {
+    "functionName": "processInspectionAlerts",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.notifications (recipient_user_id,type,title,message,related_path,entity_type,entity_id,notification_key)\n         SELECT profile.user_id,'asset_inspection_due',$1,$2,'/admin/inventory','inventory_asset',$3,\n                'inspection:' || $3 || ':' || $4 || ':' || profile.user_id\n           FROM public.profiles profile WHERE profile.role='admin' AND profile.is_active=true\n         ON CONFLICT (notification_key) WHERE notification_key IS NOT NULL DO NOTHING RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "title",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "`${asset.asset_number} (${asset.item_name}) is ${timing}. It cannot be issued once due.`",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "String(asset.id)",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "asset.notification_date",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[title, `${asset.asset_number} (${asset.item_name}) is ${timing}. It cannot be issued once due.`, String(asset.id), asset.notification_date]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\overdueController.js",
+    "sourceLine": 265,
+    "queryId": "overdueController_019",
+    "extractedFile": "019_processInspectionAlerts.sql"
+  }
+]

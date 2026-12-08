@@ -1,0 +1,3944 @@
+{
+  "generatedAt": "2026-11-24T17:50:43.261Z",
+  "mode": "OPTIMIZED_EXTRACTED_QUERIES_TEMP_TABLE_SCALE_BENCHMARK",
+  "sqlSource": "server/sql-optimization/optimized-sql/extracted-workload",
+  "database": {
+    "name": "postgres",
+    "postgresVersion": "17.11"
+  },
+  "manifestHashSha256": "bdaff1deca3c50dc0d899b2f59de903412584ecd1bd94b7a728e01a137d8da44",
+  "optimizedSqlHashSha256": "8aac932d3699650671689da89c47c1f9b5cf875e32e96bc368deff1f15ee21e9",
+  "totalManifests": 37,
+  "totalQueries": 266,
+  "totalBenchmarkVariants": 10,
+  "queryFilter": [
+    "assetController_007",
+    "assetController_008",
+    "assetController_009",
+    "assetController_010",
+    "assetController_011",
+    "assetController_012",
+    "assetController_013",
+    "assetController_014",
+    "assetController_015",
+    "assetController_016"
+  ],
+  "scalePoints": [
+    1,
+    10,
+    100
+  ],
+  "warmupRunsPerCase": 1,
+  "measuredRunsPerCase": 3,
+  "explainRunsPerCase": 1,
+  "safety": {
+    "sourceTablesReadOnly": true,
+    "sourceSequencesReadOnly": true,
+    "workloadStatementsTargetTemporaryTablesOnly": true,
+    "tempTablesAndDmlRolledBack": true,
+    "sequenceBackedDefaultsUseTemporarySequences": true,
+    "sourceIndexesCloned": true,
+    "tableConstraintsAndTriggersCloned": false,
+    "seedRowsRepeatedWhenNeeded": true
+  },
+  "dataGeneration": {
+    "sourceSnapshotIsolation": "REPEATABLE READ",
+    "requestedRowsPerReferencedRelationAreExact": true,
+    "emptyRelationsUseSyntheticRows": true,
+    "scaleFixtureIntegrity": [
+      {
+        "requestedRowsPerRelation": 1,
+        "uniqueKeysAssigned": 0,
+        "foreignKeyColumnsRemapped": 0,
+        "skippedKeyColumns": [],
+        "skippedForeignKeys": [],
+        "primaryKeyConstraintsCreated": 6,
+        "uniqueIndexesCreated": 7,
+        "uniqueIndexKeysNormalized": 0,
+        "skippedUniqueIndexNormalizations": []
+      },
+      {
+        "requestedRowsPerRelation": 10,
+        "uniqueKeysAssigned": 9,
+        "foreignKeyColumnsRemapped": 8,
+        "skippedKeyColumns": [],
+        "skippedForeignKeys": [
+          "inventory_assets_created_by_fkey",
+          "inventory_assets_current_borrower_user_id_fkey",
+          "inventory_assets_last_inspected_by_fkey",
+          "asset_maintenance_records_completed_by_fkey",
+          "asset_maintenance_records_assigned_to_fkey",
+          "asset_maintenance_records_opened_by_fkey",
+          "laboratory_rooms_department_id_fkey",
+          "serialized_asset_incidents_assignment_id_fkey",
+          "serialized_asset_incidents_reported_by_fkey",
+          "serialized_asset_incidents_resolved_by_fkey",
+          "borrow_requests_approved_by_fkey",
+          "borrow_requests_assigned_professor_user_id_fkey",
+          "borrow_requests_cancelled_by_fkey",
+          "borrow_requests_department_id_fkey",
+          "borrow_requests_professor_section_assignment_id_fkey",
+          "borrow_requests_released_by_fkey",
+          "borrow_requests_section_id_fkey",
+          "borrow_requests_user_id_fkey"
+        ],
+        "primaryKeyConstraintsCreated": 6,
+        "uniqueIndexesCreated": 6,
+        "uniqueIndexKeysNormalized": 6,
+        "skippedUniqueIndexNormalizations": [
+          "public.laboratory_rooms.laboratory_rooms_department_name_unique: unsupported composite unique key"
+        ]
+      },
+      {
+        "requestedRowsPerRelation": 100,
+        "uniqueKeysAssigned": 9,
+        "foreignKeyColumnsRemapped": 8,
+        "skippedKeyColumns": [],
+        "skippedForeignKeys": [
+          "inventory_assets_created_by_fkey",
+          "inventory_assets_current_borrower_user_id_fkey",
+          "inventory_assets_last_inspected_by_fkey",
+          "asset_maintenance_records_completed_by_fkey",
+          "asset_maintenance_records_assigned_to_fkey",
+          "asset_maintenance_records_opened_by_fkey",
+          "laboratory_rooms_department_id_fkey",
+          "serialized_asset_incidents_assignment_id_fkey",
+          "serialized_asset_incidents_reported_by_fkey",
+          "serialized_asset_incidents_resolved_by_fkey",
+          "borrow_requests_approved_by_fkey",
+          "borrow_requests_assigned_professor_user_id_fkey",
+          "borrow_requests_cancelled_by_fkey",
+          "borrow_requests_department_id_fkey",
+          "borrow_requests_professor_section_assignment_id_fkey",
+          "borrow_requests_released_by_fkey",
+          "borrow_requests_section_id_fkey",
+          "borrow_requests_user_id_fkey"
+        ],
+        "primaryKeyConstraintsCreated": 6,
+        "uniqueIndexesCreated": 6,
+        "uniqueIndexKeysNormalized": 6,
+        "skippedUniqueIndexNormalizations": [
+          "public.laboratory_rooms.laboratory_rooms_department_name_unique: unsupported composite unique key"
+        ]
+      }
+    ]
+  },
+  "indexCloneFailures": [
+    {
+      "requestedRowsPerRelation": 10,
+      "relation": "public.laboratory_rooms",
+      "kind": "UNIQUE_INDEX",
+      "sourceIndexName": "laboratory_rooms_department_name_unique",
+      "sourceIndexDefinition": "CREATE UNIQUE INDEX laboratory_rooms_department_name_unique ON public.laboratory_rooms USING btree (department_id, lower(TRIM(BOTH FROM name))) WHERE (department_id IS NOT NULL)",
+      "error": "could not create unique index \"bench_scale_all_uq_011\""
+    },
+    {
+      "requestedRowsPerRelation": 100,
+      "relation": "public.laboratory_rooms",
+      "kind": "UNIQUE_INDEX",
+      "sourceIndexName": "laboratory_rooms_department_name_unique",
+      "sourceIndexDefinition": "CREATE UNIQUE INDEX laboratory_rooms_department_name_unique ON public.laboratory_rooms USING btree (department_id, lower(TRIM(BOTH FROM name))) WHERE (department_id IS NOT NULL)",
+      "error": "could not create unique index \"bench_scale_all_uq_011\""
+    }
+  ],
+  "limitations": [
+    "Queries requiring special setup, unsupported relation types, or unsupported temporary-table semantics are explicitly blocked and are not counted as measured.",
+    "Synthetic scale parameters are typed defaults and may not match application-level data or return rows.",
+    "At multi-row scale points, synthetic primary and simple unique keys are made distinct where their types support deterministic values. Additional one-column direct, lower, or lower(trim) unique keys are normalized only for supported full, IS NOT NULL, equality, or scalar-array predicates; composite or predicate-dependent indexes remain unmodified, are reported, and block queries that reference the relation. Declared foreign keys are remapped only when both relations are in the fixture; skipped relationships are listed in dataGeneration.scaleFixtureIntegrity.",
+    "For multi-point runs, temporary tables load and normalize rows before primary-key constraints and unique indexes are cloned for that scale; these indexes are dropped before loading the next scale. Indexes that cannot be recreated are listed in indexCloneFailures. Foreign keys, triggers, and row-level security policies are not cloned.",
+    "Identity columns and sequence-backed defaults use temporary sequences; source sequences are not advanced. Unique synthetic seed values are chosen to avoid colliding with benchmark parameter defaults.",
+    "Only transaction-scoped advisory-lock SELECTs run; their locks are released with each rolled-back savepoint. Session-scoped advisory locks remain blocked.",
+    "Client timings include network/driver overhead; one separate EXPLAIN ANALYZE run per case records PostgreSQL execution time for non-locking statements.",
+    "Paired baseline/candidate timings are sequential, use a small synthetic fixture, and are descriptive only; observed differences do not establish a reliable speedup.",
+    "A candidate result equivalence status applies only to the recorded synthetic parameter and fixture set, not to all application data.",
+    "Empirical complexity labels are finite-sample best fits, not formal Big-O or worst-case guarantees."
+  ],
+  "summary": {
+    "cases": 30,
+    "statuses": {
+      "SUCCESS": 25,
+      "FAILED": 3,
+      "BLOCKED": 2
+    },
+    "candidateSqlChanges": 0,
+    "equivalenceStatuses": {
+      "IDENTICAL_SQL": 30
+    },
+    "validatedCandidateComparisons": [],
+    "candidateMeasuredRuns": 75,
+    "baselineComparisonMeasuredRuns": 0,
+    "successfulMeasuredRuns": 75,
+    "failedMeasuredRuns": 0,
+    "empiricalComplexityByQuery": [
+      {
+        "queryId": "assetController_007",
+        "status": "INSUFFICIENT_DATA",
+        "model": null,
+        "rSquared": null,
+        "timingGrowthRatio": null,
+        "logLogExponent": null
+      },
+      {
+        "queryId": "assetController_008",
+        "status": "EMPIRICAL_ESTIMATE",
+        "model": "O(n)-like",
+        "rSquared": 0.9968475473918709,
+        "timingGrowthRatio": 2.4242424242424243,
+        "logLogExponent": 0.19228802355702793
+      },
+      {
+        "queryId": "assetController_009",
+        "status": "NO_CLEAR_FIT",
+        "model": null,
+        "rSquared": 0.6846428936592861,
+        "timingGrowthRatio": 1.225,
+        "logLogExponent": -0.020696342579112497
+      },
+      {
+        "queryId": "assetController_010",
+        "status": "NO_CLEAR_FIT",
+        "model": null,
+        "rSquared": 0.4518480255890328,
+        "timingGrowthRatio": 1.4905660377358492,
+        "logLogExponent": 0.0171521155849928
+      },
+      {
+        "queryId": "assetController_011",
+        "status": "INSUFFICIENT_DATA",
+        "model": null,
+        "rSquared": null,
+        "timingGrowthRatio": null,
+        "logLogExponent": null
+      },
+      {
+        "queryId": "assetController_012",
+        "status": "INSUFFICIENT_DATA",
+        "model": null,
+        "rSquared": null,
+        "timingGrowthRatio": null,
+        "logLogExponent": null
+      },
+      {
+        "queryId": "assetController_013",
+        "status": "INSUFFICIENT_DATA",
+        "model": null,
+        "rSquared": null,
+        "timingGrowthRatio": null,
+        "logLogExponent": null
+      },
+      {
+        "queryId": "assetController_014",
+        "status": "INSUFFICIENT_DATA",
+        "model": null,
+        "rSquared": null,
+        "timingGrowthRatio": null,
+        "logLogExponent": null
+      },
+      {
+        "queryId": "assetController_015",
+        "status": "NO_CLEAR_FIT",
+        "model": null,
+        "rSquared": 0.9996297667530544,
+        "timingGrowthRatio": 1.2307692307692308,
+        "logLogExponent": -0.04508831517454397
+      },
+      {
+        "queryId": "assetController_016",
+        "status": "NO_CLEAR_FIT",
+        "model": null,
+        "rSquared": 0.3162832419589181,
+        "timingGrowthRatio": 1.3235294117647058,
+        "logLogExponent": -0.006294563654010278
+      }
+    ]
+  },
+  "results": [
+    {
+      "queryId": "assetController_007",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1,
+      "sqlType": "LOCKING_SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory_assets": 1
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.624,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.0241,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.3304,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.1319,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ONLY",
+        "planningMs": null,
+        "executionMs": null,
+        "planTree": {
+          "nodeType": "LockRows",
+          "planRows": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_000",
+              "alias": "inventory_assets",
+              "planRows": 1,
+              "filter": "((id = '1'::bigint) AND (inventory_id = '1'::bigint))",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "SELECT * FROM pg_temp.\"bench_scale_all_000\" AS \"inventory_assets\" WHERE id=$1 AND inventory_id=$2 FOR UPDATE",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory_assets.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory_assets.inventory_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1
+      ],
+      "medianMs": 83.1319,
+      "meanMs": 83.16213333333333,
+      "p95Ms": 83.3304,
+      "minMs": 83.0241,
+      "maxMs": 83.3304,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_008",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1,
+      "sqlType": "SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.asset_maintenance_records": 1
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.6329,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "76929ef0453365e57da5228bf3a625ae4a3ac7d492aa62267b1c3952f3dc8422",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.6685,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "76929ef0453365e57da5228bf3a625ae4a3ac7d492aa62267b1c3952f3dc8422",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.9424,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "76929ef0453365e57da5228bf3a625ae4a3ac7d492aa62267b1c3952f3dc8422",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.9887,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "76929ef0453365e57da5228bf3a625ae4a3ac7d492aa62267b1c3952f3dc8422",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.116,
+        "executionMs": 0.033,
+        "planTree": {
+          "nodeType": "Limit",
+          "planRows": 1,
+          "actualRows": 1,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_001",
+              "alias": "asset_maintenance_records",
+              "planRows": 1,
+              "actualRows": 1,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 0,
+              "filter": "((status = ANY ('{under_inspection,under_repair}'::text[])) AND (asset_id = '1'::bigint))",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "SELECT id FROM pg_temp.\"bench_scale_all_001\" AS \"asset_maintenance_records\" WHERE asset_id=$1 AND status IN ('under_inspection','under_repair') LIMIT 1",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.asset_maintenance_records.asset_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1
+      ],
+      "medianMs": 83.6685,
+      "meanMs": 83.53320000000001,
+      "p95Ms": 83.9424,
+      "minMs": 82.9887,
+      "maxMs": 83.9424,
+      "rowsReturnedPerRun": [
+        1,
+        1,
+        1
+      ],
+      "resultFingerprintsPerRun": [
+        "76929ef0453365e57da5228bf3a625ae4a3ac7d492aa62267b1c3952f3dc8422",
+        "76929ef0453365e57da5228bf3a625ae4a3ac7d492aa62267b1c3952f3dc8422",
+        "76929ef0453365e57da5228bf3a625ae4a3ac7d492aa62267b1c3952f3dc8422"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "EMPIRICAL_ESTIMATE",
+      "empiricalComplexityModel": "O(n)-like",
+      "empiricalComplexityRSquared": 0.9968475473918709,
+      "empiricalTimingGrowthRatio": 2.4242424242424243,
+      "empiricalLogLogExponent": 0.19228802355702793
+    },
+    {
+      "queryId": "assetController_009",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory": 1
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.5024,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.3855,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 84.2782,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.7901,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.083,
+        "executionMs": 0.044,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_002",
+          "alias": "inventory",
+          "planRows": 1,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_002",
+              "alias": "inventory",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 1,
+              "filter": "((id = '1'::bigint) AND ((quantity + 1) >= 0) AND ((breakage + 1) >= 0) AND ((defective + 1) >= 0))",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_002\" AS \"inventory\" SET quantity=quantity+$2, breakage=breakage+$3, defective=defective+$4, updated_at=now()\n        WHERE id=$1 AND quantity+$2>=0 AND breakage+$3>=0 AND defective+$4>=0 RETURNING id",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 4,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "medianMs": 83.7901,
+      "meanMs": 83.81793333333333,
+      "p95Ms": 84.2782,
+      "minMs": 83.3855,
+      "maxMs": 84.2782,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.6846428936592861,
+      "empiricalTimingGrowthRatio": 1.225,
+      "empiricalLogLogExponent": -0.020696342579112497
+    },
+    {
+      "queryId": "assetController_010",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory_assets": 1
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.4814,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.587,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.4597,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.2143,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.116,
+        "executionMs": 0.073,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_000",
+          "alias": "inventory_assets",
+          "planRows": 1,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_000",
+              "alias": "inventory_assets",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 1,
+              "filter": "((id = '1'::bigint) AND (inventory_id = '1'::bigint))",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_000\" AS \"inventory_assets\" SET serial_number=$3, status=$4, condition=$5, maintenance_note=$6,\n         last_inspected_at=CASE WHEN $7 THEN now() ELSE last_inspected_at END,\n         last_inspected_by=CASE WHEN $7 THEN $8 ELSE last_inspected_by END, updated_at=now()\n       WHERE id=$1 AND inventory_id=$2 RETURNING *",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory_assets.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory_assets.inventory_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory_assets.serial_number",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 4,
+          "column": "public.inventory_assets.status",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 5,
+          "column": "public.inventory_assets.condition",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 6,
+          "column": "public.inventory_assets.maintenance_note",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 7,
+          "column": null,
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 8,
+          "column": "public.inventory_assets.last_inspected_by",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        "benchmark",
+        "available",
+        "good",
+        "benchmark",
+        true,
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "medianMs": 83.4597,
+      "meanMs": 83.42033333333332,
+      "p95Ms": 83.587,
+      "minMs": 83.2143,
+      "maxMs": 83.587,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.4518480255890328,
+      "empiricalTimingGrowthRatio": 1.4905660377358492,
+      "empiricalLogLogExponent": 0.0171521155849928
+    },
+    {
+      "queryId": "assetController_011",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1,
+      "sqlType": "INSERT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "FAILED",
+      "blockReason": "duplicate key value violates unique constraint \"bench_scale_all_uq_006\"",
+      "tableCounts": {
+        "public.asset_maintenance_records": 1
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "FAILED",
+          "durationMs": null,
+          "rowsReturned": null,
+          "rowsAffected": null,
+          "resultFingerprint": null,
+          "error": "duplicate key value violates unique constraint \"bench_scale_all_uq_006\""
+        }
+      ],
+      "measuredRuns": [],
+      "plan": null,
+      "sql": "INSERT INTO pg_temp.\"bench_scale_all_001\" AS \"asset_maintenance_records\"\n          (asset_id, inventory_id, source, status, problem_description, assigned_to, opened_by)\n         VALUES ($1,$2,'manual','under_inspection',$3,$4,$4)",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.asset_maintenance_records.asset_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.asset_maintenance_records.inventory_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.asset_maintenance_records.problem_description",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 4,
+          "column": "public.asset_maintenance_records.opened_by",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        "benchmark",
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_012",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1,
+      "sqlType": "SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory_assets": 1,
+        "public.inventory": 1,
+        "public.laboratory_rooms": 1
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 84.1582,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "16a85516a49b7dcaaa41bb5ad3709ec512a7b4803d8315fa5390571c8e3ed774",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.989,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "16a85516a49b7dcaaa41bb5ad3709ec512a7b4803d8315fa5390571c8e3ed774",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.2146,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "16a85516a49b7dcaaa41bb5ad3709ec512a7b4803d8315fa5390571c8e3ed774",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.3015,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "16a85516a49b7dcaaa41bb5ad3709ec512a7b4803d8315fa5390571c8e3ed774",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.23,
+        "executionMs": 0.045,
+        "planTree": {
+          "nodeType": "Nested Loop",
+          "joinType": "Inner",
+          "planRows": 1,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Nested Loop",
+              "joinType": "Inner",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": [
+                {
+                  "nodeType": "Seq Scan",
+                  "relationName": "bench_scale_all_000",
+                  "alias": "asset",
+                  "planRows": 1,
+                  "actualRows": 0,
+                  "actualLoops": 1,
+                  "rowsRemovedByFilter": 1,
+                  "filter": "(qr_public_id = '00000000-0000-4000-8000-000000000001'::uuid)",
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                },
+                {
+                  "nodeType": "Seq Scan",
+                  "relationName": "bench_scale_all_002",
+                  "alias": "inventory",
+                  "planRows": 1,
+                  "actualRows": 0,
+                  "actualLoops": 0,
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                }
+              ]
+            },
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_003",
+              "alias": "room",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 0,
+              "rowsRemovedByFilter": 0,
+              "filter": "(department_id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "SELECT asset.*, inventory.item_name, inventory.tracking_type FROM pg_temp.\"bench_scale_all_000\" asset\n       JOIN pg_temp.\"bench_scale_all_002\" inventory ON inventory.id=asset.inventory_id\n       LEFT JOIN pg_temp.\"bench_scale_all_003\" room ON room.id=inventory.room_id\n       WHERE asset.qr_public_id=$1 AND ($2::boolean=false OR room.department_id=$3::bigint)",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory_assets.qr_public_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": null,
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.laboratory_rooms.department_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        "00000000-0000-4000-8000-000000000001",
+        true,
+        1
+      ],
+      "medianMs": 83.3015,
+      "meanMs": 83.5017,
+      "p95Ms": 83.989,
+      "minMs": 83.2146,
+      "maxMs": 83.989,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "16a85516a49b7dcaaa41bb5ad3709ec512a7b4803d8315fa5390571c8e3ed774",
+        "16a85516a49b7dcaaa41bb5ad3709ec512a7b4803d8315fa5390571c8e3ed774",
+        "16a85516a49b7dcaaa41bb5ad3709ec512a7b4803d8315fa5390571c8e3ed774"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_013",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1,
+      "sqlType": "LOCKING_SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory": 1
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.5288,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.991,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.5933,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.9902,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ONLY",
+        "planningMs": null,
+        "executionMs": null,
+        "planTree": {
+          "nodeType": "LockRows",
+          "planRows": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_002",
+              "alias": "inventory",
+              "planRows": 1,
+              "filter": "(id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "SELECT * FROM pg_temp.\"bench_scale_all_002\" AS \"inventory\" WHERE id=$1 FOR UPDATE",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory.id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1
+      ],
+      "medianMs": 82.991,
+      "meanMs": 83.1915,
+      "p95Ms": 83.5933,
+      "minMs": 82.9902,
+      "maxMs": 83.5933,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+        "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+        "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_014",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1,
+      "sqlType": "LOCKING_SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.serialized_asset_incidents": 1,
+        "public.inventory_assets": 1,
+        "public.borrow_requests": 1
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.9866,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.8934,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.304,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.2852,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ONLY",
+        "planningMs": null,
+        "executionMs": null,
+        "planTree": {
+          "nodeType": "LockRows",
+          "planRows": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Nested Loop",
+              "joinType": "Inner",
+              "planRows": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": [
+                {
+                  "nodeType": "Nested Loop",
+                  "joinType": "Inner",
+                  "planRows": 1,
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": [
+                    {
+                      "nodeType": "Seq Scan",
+                      "relationName": "bench_scale_all_004",
+                      "alias": "incident",
+                      "planRows": 1,
+                      "filter": "((asset_id = '1'::bigint) AND (id = '1'::bigint))",
+                      "sharedHitBlocks": 0,
+                      "sharedReadBlocks": 0,
+                      "children": []
+                    },
+                    {
+                      "nodeType": "Seq Scan",
+                      "relationName": "bench_scale_all_000",
+                      "alias": "asset",
+                      "planRows": 1,
+                      "filter": "((id = '1'::bigint) AND (inventory_id = '1'::bigint))",
+                      "sharedHitBlocks": 0,
+                      "sharedReadBlocks": 0,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "nodeType": "Seq Scan",
+                  "relationName": "bench_scale_all_005",
+                  "alias": "request",
+                  "planRows": 1,
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "sql": "SELECT incident.*, asset.asset_number, asset.status AS asset_status, request.user_id\n         FROM pg_temp.\"bench_scale_all_004\" incident\n         JOIN pg_temp.\"bench_scale_all_000\" asset ON asset.id=incident.asset_id\n         JOIN pg_temp.\"bench_scale_all_005\" request ON request.id=incident.request_id\n        WHERE incident.id=$1 AND incident.asset_id=$2 AND asset.inventory_id=$3 FOR UPDATE OF incident, asset",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.OF.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.OF.asset_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory_assets.inventory_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        1
+      ],
+      "medianMs": 83.304,
+      "meanMs": 83.4942,
+      "p95Ms": 83.8934,
+      "minMs": 83.2852,
+      "maxMs": 83.8934,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+        "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+        "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_015",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory": 1
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 82.9675,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.0827,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.3635,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.032,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.097,
+        "executionMs": 0.048,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_002",
+          "alias": "inventory",
+          "planRows": 1,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_002",
+              "alias": "inventory",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 1,
+              "filter": "((missing >= 1) AND (id = '1'::bigint) AND ((quantity - 1) >= 0))",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_002\" AS \"inventory\" SET quantity=quantity-$2, missing=missing-1, updated_at=now()\n        WHERE id=$1 AND missing>=1 AND quantity-$2>=0 RETURNING id",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1
+      ],
+      "medianMs": 83.0827,
+      "meanMs": 83.1594,
+      "p95Ms": 83.3635,
+      "minMs": 83.032,
+      "maxMs": 83.3635,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.9996297667530544,
+      "empiricalTimingGrowthRatio": 1.2307692307692308,
+      "empiricalLogLogExponent": -0.04508831517454397
+    },
+    {
+      "queryId": "assetController_016",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 1,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory_assets": 1
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.1207,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.248,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.1234,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.1382,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.095,
+        "executionMs": 0.035,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_000",
+          "alias": "inventory_assets",
+          "planRows": 0,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_000",
+              "alias": "inventory_assets",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 1,
+              "filter": "(id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_000\" AS \"inventory_assets\" SET status=$2, condition=$3, maintenance_note=NULL,\n         last_inspected_at=CASE WHEN $2='available' THEN now() ELSE last_inspected_at END,\n         last_inspected_by=CASE WHEN $2='available' THEN $4 ELSE last_inspected_by END, updated_at=now() WHERE id=$1",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory_assets.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory_assets.status",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory_assets.condition",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 4,
+          "column": "public.inventory_assets.last_inspected_by",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        "available",
+        "good",
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "medianMs": 83.1382,
+      "meanMs": 83.16986666666666,
+      "p95Ms": 83.248,
+      "minMs": 83.1234,
+      "maxMs": 83.248,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.3162832419589181,
+      "empiricalTimingGrowthRatio": 1.3235294117647058,
+      "empiricalLogLogExponent": -0.006294563654010278
+    },
+    {
+      "queryId": "assetController_007",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10,
+      "sqlType": "LOCKING_SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory_assets": 10
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.4333,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.2794,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.3442,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.838,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ONLY",
+        "planningMs": null,
+        "executionMs": null,
+        "planTree": {
+          "nodeType": "LockRows",
+          "planRows": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_000",
+              "alias": "inventory_assets",
+              "planRows": 1,
+              "filter": "((id = '1'::bigint) AND (inventory_id = '1'::bigint))",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "SELECT * FROM pg_temp.\"bench_scale_all_000\" AS \"inventory_assets\" WHERE id=$1 AND inventory_id=$2 FOR UPDATE",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory_assets.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory_assets.inventory_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1
+      ],
+      "medianMs": 83.2794,
+      "meanMs": 83.15386666666667,
+      "p95Ms": 83.3442,
+      "minMs": 82.838,
+      "maxMs": 83.3442,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_008",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10,
+      "sqlType": "SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.asset_maintenance_records": 10
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.0198,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.5052,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.0521,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.2257,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.113,
+        "executionMs": 0.04,
+        "planTree": {
+          "nodeType": "Limit",
+          "planRows": 1,
+          "actualRows": 1,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_001",
+              "alias": "asset_maintenance_records",
+              "planRows": 1,
+              "actualRows": 1,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 0,
+              "filter": "((status = ANY ('{under_inspection,under_repair}'::text[])) AND (asset_id = '1'::bigint))",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "SELECT id FROM pg_temp.\"bench_scale_all_001\" AS \"asset_maintenance_records\" WHERE asset_id=$1 AND status IN ('under_inspection','under_repair') LIMIT 1",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.asset_maintenance_records.asset_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1
+      ],
+      "medianMs": 83.2257,
+      "meanMs": 83.26100000000001,
+      "p95Ms": 83.5052,
+      "minMs": 83.0521,
+      "maxMs": 83.5052,
+      "rowsReturnedPerRun": [
+        1,
+        1,
+        1
+      ],
+      "resultFingerprintsPerRun": [
+        "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+        "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+        "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "EMPIRICAL_ESTIMATE",
+      "empiricalComplexityModel": "O(n)-like",
+      "empiricalComplexityRSquared": 0.9968475473918709,
+      "empiricalTimingGrowthRatio": 2.4242424242424243,
+      "empiricalLogLogExponent": 0.19228802355702793
+    },
+    {
+      "queryId": "assetController_009",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory": 10
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 84.3515,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.3258,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.1624,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.8021,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.074,
+        "executionMs": 0.049,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_002",
+          "alias": "inventory",
+          "planRows": 1,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_002",
+              "alias": "inventory",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 10,
+              "filter": "((id = '1'::bigint) AND ((quantity + 1) >= 0) AND ((breakage + 1) >= 0) AND ((defective + 1) >= 0))",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_002\" AS \"inventory\" SET quantity=quantity+$2, breakage=breakage+$3, defective=defective+$4, updated_at=now()\n        WHERE id=$1 AND quantity+$2>=0 AND breakage+$3>=0 AND defective+$4>=0 RETURNING id",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 4,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "medianMs": 83.1624,
+      "meanMs": 83.09676666666667,
+      "p95Ms": 83.3258,
+      "minMs": 82.8021,
+      "maxMs": 83.3258,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.6846428936592861,
+      "empiricalTimingGrowthRatio": 1.225,
+      "empiricalLogLogExponent": -0.020696342579112497
+    },
+    {
+      "queryId": "assetController_010",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory_assets": 10
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 82.9531,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.5636,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 84.6267,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.4007,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.092,
+        "executionMs": 0.053,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_000",
+          "alias": "inventory_assets",
+          "planRows": 1,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_000",
+              "alias": "inventory_assets",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 10,
+              "filter": "((id = '1'::bigint) AND (inventory_id = '1'::bigint))",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_000\" AS \"inventory_assets\" SET serial_number=$3, status=$4, condition=$5, maintenance_note=$6,\n         last_inspected_at=CASE WHEN $7 THEN now() ELSE last_inspected_at END,\n         last_inspected_by=CASE WHEN $7 THEN $8 ELSE last_inspected_by END, updated_at=now()\n       WHERE id=$1 AND inventory_id=$2 RETURNING *",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory_assets.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory_assets.inventory_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory_assets.serial_number",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 4,
+          "column": "public.inventory_assets.status",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 5,
+          "column": "public.inventory_assets.condition",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 6,
+          "column": "public.inventory_assets.maintenance_note",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 7,
+          "column": null,
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 8,
+          "column": "public.inventory_assets.last_inspected_by",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        "benchmark",
+        "available",
+        "good",
+        "benchmark",
+        true,
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "medianMs": 83.5636,
+      "meanMs": 83.86366666666666,
+      "p95Ms": 84.6267,
+      "minMs": 83.4007,
+      "maxMs": 84.6267,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.4518480255890328,
+      "empiricalTimingGrowthRatio": 1.4905660377358492,
+      "empiricalLogLogExponent": 0.0171521155849928
+    },
+    {
+      "queryId": "assetController_011",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10,
+      "sqlType": "INSERT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "FAILED",
+      "blockReason": "duplicate key value violates unique constraint \"bench_scale_all_uq_006\"",
+      "tableCounts": {
+        "public.asset_maintenance_records": 10
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "FAILED",
+          "durationMs": null,
+          "rowsReturned": null,
+          "rowsAffected": null,
+          "resultFingerprint": null,
+          "error": "duplicate key value violates unique constraint \"bench_scale_all_uq_006\""
+        }
+      ],
+      "measuredRuns": [],
+      "plan": null,
+      "sql": "INSERT INTO pg_temp.\"bench_scale_all_001\" AS \"asset_maintenance_records\"\n          (asset_id, inventory_id, source, status, problem_description, assigned_to, opened_by)\n         VALUES ($1,$2,'manual','under_inspection',$3,$4,$4)",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.asset_maintenance_records.asset_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.asset_maintenance_records.inventory_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.asset_maintenance_records.problem_description",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 4,
+          "column": "public.asset_maintenance_records.opened_by",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        "benchmark",
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_012",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10,
+      "sqlType": "SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "BLOCKED",
+      "blockReason": "public.laboratory_rooms.laboratory_rooms_department_name_unique: source unique index could not be recreated in the temporary fixture (could not create unique index \"bench_scale_all_uq_011\").",
+      "tableCounts": {
+        "public.inventory_assets": 10,
+        "public.inventory": 10,
+        "public.laboratory_rooms": 10
+      },
+      "warmupRuns": [],
+      "measuredRuns": [],
+      "plan": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_013",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10,
+      "sqlType": "LOCKING_SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory": 10
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 84.0421,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 85.3508,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 367.5041,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.0401,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ONLY",
+        "planningMs": null,
+        "executionMs": null,
+        "planTree": {
+          "nodeType": "LockRows",
+          "planRows": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_002",
+              "alias": "inventory",
+              "planRows": 1,
+              "filter": "(id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "SELECT * FROM pg_temp.\"bench_scale_all_002\" AS \"inventory\" WHERE id=$1 FOR UPDATE",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory.id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1
+      ],
+      "medianMs": 85.3508,
+      "meanMs": 178.63166666666666,
+      "p95Ms": 367.5041,
+      "minMs": 83.0401,
+      "maxMs": 367.5041,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+        "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+        "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_014",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10,
+      "sqlType": "LOCKING_SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.serialized_asset_incidents": 10,
+        "public.inventory_assets": 10,
+        "public.borrow_requests": 10
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 84.1642,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.4541,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.2204,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.5574,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ONLY",
+        "planningMs": null,
+        "executionMs": null,
+        "planTree": {
+          "nodeType": "LockRows",
+          "planRows": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Nested Loop",
+              "joinType": "Inner",
+              "planRows": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": [
+                {
+                  "nodeType": "Hash Join",
+                  "joinType": "Inner",
+                  "planRows": 1,
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": [
+                    {
+                      "nodeType": "Seq Scan",
+                      "relationName": "bench_scale_all_005",
+                      "alias": "request",
+                      "planRows": 10,
+                      "sharedHitBlocks": 0,
+                      "sharedReadBlocks": 0,
+                      "children": []
+                    },
+                    {
+                      "nodeType": "Hash",
+                      "planRows": 1,
+                      "sharedHitBlocks": 0,
+                      "sharedReadBlocks": 0,
+                      "children": [
+                        {
+                          "nodeType": "Seq Scan",
+                          "relationName": "bench_scale_all_004",
+                          "alias": "incident",
+                          "planRows": 1,
+                          "filter": "((asset_id = '1'::bigint) AND (id = '1'::bigint))",
+                          "sharedHitBlocks": 0,
+                          "sharedReadBlocks": 0,
+                          "children": []
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "nodeType": "Seq Scan",
+                  "relationName": "bench_scale_all_000",
+                  "alias": "asset",
+                  "planRows": 1,
+                  "filter": "((id = '1'::bigint) AND (inventory_id = '1'::bigint))",
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "sql": "SELECT incident.*, asset.asset_number, asset.status AS asset_status, request.user_id\n         FROM pg_temp.\"bench_scale_all_004\" incident\n         JOIN pg_temp.\"bench_scale_all_000\" asset ON asset.id=incident.asset_id\n         JOIN pg_temp.\"bench_scale_all_005\" request ON request.id=incident.request_id\n        WHERE incident.id=$1 AND incident.asset_id=$2 AND asset.inventory_id=$3 FOR UPDATE OF incident, asset",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.OF.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.OF.asset_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory_assets.inventory_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        1
+      ],
+      "medianMs": 83.4541,
+      "meanMs": 83.41063333333334,
+      "p95Ms": 83.5574,
+      "minMs": 83.2204,
+      "maxMs": 83.5574,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+        "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+        "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_015",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory": 10
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.1672,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.9994,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.4725,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.8935,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.076,
+        "executionMs": 0.047,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_002",
+          "alias": "inventory",
+          "planRows": 1,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_002",
+              "alias": "inventory",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 10,
+              "filter": "((missing >= 1) AND (id = '1'::bigint) AND ((quantity - 1) >= 0))",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_002\" AS \"inventory\" SET quantity=quantity-$2, missing=missing-1, updated_at=now()\n        WHERE id=$1 AND missing>=1 AND quantity-$2>=0 RETURNING id",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1
+      ],
+      "medianMs": 83.4725,
+      "meanMs": 83.45513333333334,
+      "p95Ms": 83.8935,
+      "minMs": 82.9994,
+      "maxMs": 83.8935,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.9996297667530544,
+      "empiricalTimingGrowthRatio": 1.2307692307692308,
+      "empiricalLogLogExponent": -0.04508831517454397
+    },
+    {
+      "queryId": "assetController_016",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 10,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory_assets": 10
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.194,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.1582,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.1103,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.261,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.086,
+        "executionMs": 0.045,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_000",
+          "alias": "inventory_assets",
+          "planRows": 0,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Seq Scan",
+              "relationName": "bench_scale_all_000",
+              "alias": "inventory_assets",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 10,
+              "filter": "(id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_000\" AS \"inventory_assets\" SET status=$2, condition=$3, maintenance_note=NULL,\n         last_inspected_at=CASE WHEN $2='available' THEN now() ELSE last_inspected_at END,\n         last_inspected_by=CASE WHEN $2='available' THEN $4 ELSE last_inspected_by END, updated_at=now() WHERE id=$1",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory_assets.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory_assets.status",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory_assets.condition",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 4,
+          "column": "public.inventory_assets.last_inspected_by",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        "available",
+        "good",
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "medianMs": 83.1582,
+      "meanMs": 83.17649999999999,
+      "p95Ms": 83.261,
+      "minMs": 83.1103,
+      "maxMs": 83.261,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.3162832419589181,
+      "empiricalTimingGrowthRatio": 1.3235294117647058,
+      "empiricalLogLogExponent": -0.006294563654010278
+    },
+    {
+      "queryId": "assetController_007",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 100,
+      "sqlType": "LOCKING_SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory_assets": 100
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.4209,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.8857,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.0792,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.0193,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ONLY",
+        "planningMs": null,
+        "executionMs": null,
+        "planTree": {
+          "nodeType": "LockRows",
+          "planRows": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Index Scan",
+              "relationName": "bench_scale_all_000",
+              "alias": "inventory_assets",
+              "indexName": "bench_scale_all_idx_11",
+              "planRows": 1,
+              "filter": "(id = '1'::bigint)",
+              "indexCondition": "(inventory_id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "SELECT * FROM pg_temp.\"bench_scale_all_000\" AS \"inventory_assets\" WHERE id=$1 AND inventory_id=$2 FOR UPDATE",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory_assets.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory_assets.inventory_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1
+      ],
+      "medianMs": 83.0193,
+      "meanMs": 82.99473333333333,
+      "p95Ms": 83.0792,
+      "minMs": 82.8857,
+      "maxMs": 83.0792,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_008",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 100,
+      "sqlType": "SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.asset_maintenance_records": 100
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.5648,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.1018,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.341,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.6344,
+          "rowsReturned": 1,
+          "rowsAffected": 1,
+          "resultFingerprint": "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.148,
+        "executionMs": 0.08,
+        "planTree": {
+          "nodeType": "Limit",
+          "planRows": 1,
+          "actualRows": 1,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Index Scan",
+              "relationName": "bench_scale_all_001",
+              "alias": "asset_maintenance_records",
+              "indexName": "bench_scale_all_uq_006",
+              "planRows": 1,
+              "actualRows": 1,
+              "actualLoops": 1,
+              "indexCondition": "(asset_id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "SELECT id FROM pg_temp.\"bench_scale_all_001\" AS \"asset_maintenance_records\" WHERE asset_id=$1 AND status IN ('under_inspection','under_repair') LIMIT 1",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.asset_maintenance_records.asset_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1
+      ],
+      "medianMs": 83.341,
+      "meanMs": 83.35906666666666,
+      "p95Ms": 83.6344,
+      "minMs": 83.1018,
+      "maxMs": 83.6344,
+      "rowsReturnedPerRun": [
+        1,
+        1,
+        1
+      ],
+      "resultFingerprintsPerRun": [
+        "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+        "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a",
+        "cd7d8be5d3a82ec3ccd6f8477368fa53799dcf450071ef2bba7f6a9371553d7a"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "EMPIRICAL_ESTIMATE",
+      "empiricalComplexityModel": "O(n)-like",
+      "empiricalComplexityRSquared": 0.9968475473918709,
+      "empiricalTimingGrowthRatio": 2.4242424242424243,
+      "empiricalLogLogExponent": 0.19228802355702793
+    },
+    {
+      "queryId": "assetController_009",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 100,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory": 100
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.0467,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.9042,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.7455,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.627,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.087,
+        "executionMs": 0.04,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_002",
+          "alias": "inventory",
+          "planRows": 1,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Index Scan",
+              "relationName": "bench_scale_all_002",
+              "alias": "inventory",
+              "indexName": "bench_scale_all_pk_002",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 0,
+              "filter": "(((quantity + 1) >= 0) AND ((breakage + 1) >= 0) AND ((defective + 1) >= 0))",
+              "indexCondition": "(id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_002\" AS \"inventory\" SET quantity=quantity+$2, breakage=breakage+$3, defective=defective+$4, updated_at=now()\n        WHERE id=$1 AND quantity+$2>=0 AND breakage+$3>=0 AND defective+$4>=0 RETURNING id",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 4,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "medianMs": 82.9042,
+      "meanMs": 83.09223333333334,
+      "p95Ms": 83.627,
+      "minMs": 82.7455,
+      "maxMs": 83.627,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.6846428936592861,
+      "empiricalTimingGrowthRatio": 1.225,
+      "empiricalLogLogExponent": -0.020696342579112497
+    },
+    {
+      "queryId": "assetController_010",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 100,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory_assets": 100
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.4271,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.1621,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.0403,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.0889,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.108,
+        "executionMs": 0.079,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_000",
+          "alias": "inventory_assets",
+          "planRows": 1,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Index Scan",
+              "relationName": "bench_scale_all_000",
+              "alias": "inventory_assets",
+              "indexName": "bench_scale_all_idx_11",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 0,
+              "filter": "(id = '1'::bigint)",
+              "indexCondition": "(inventory_id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_000\" AS \"inventory_assets\" SET serial_number=$3, status=$4, condition=$5, maintenance_note=$6,\n         last_inspected_at=CASE WHEN $7 THEN now() ELSE last_inspected_at END,\n         last_inspected_by=CASE WHEN $7 THEN $8 ELSE last_inspected_by END, updated_at=now()\n       WHERE id=$1 AND inventory_id=$2 RETURNING *",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory_assets.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory_assets.inventory_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory_assets.serial_number",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 4,
+          "column": "public.inventory_assets.status",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 5,
+          "column": "public.inventory_assets.condition",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 6,
+          "column": "public.inventory_assets.maintenance_note",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 7,
+          "column": null,
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 8,
+          "column": "public.inventory_assets.last_inspected_by",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        "benchmark",
+        "available",
+        "good",
+        "benchmark",
+        true,
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "medianMs": 83.0889,
+      "meanMs": 83.0971,
+      "p95Ms": 83.1621,
+      "minMs": 83.0403,
+      "maxMs": 83.1621,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b",
+        "02c09776b1f992bea0fbfe2624c6b979ae77836e00f96abf3da8c8766f2cd73b"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.4518480255890328,
+      "empiricalTimingGrowthRatio": 1.4905660377358492,
+      "empiricalLogLogExponent": 0.0171521155849928
+    },
+    {
+      "queryId": "assetController_011",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 100,
+      "sqlType": "INSERT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "FAILED",
+      "blockReason": "duplicate key value violates unique constraint \"bench_scale_all_uq_006\"",
+      "tableCounts": {
+        "public.asset_maintenance_records": 100
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "FAILED",
+          "durationMs": null,
+          "rowsReturned": null,
+          "rowsAffected": null,
+          "resultFingerprint": null,
+          "error": "duplicate key value violates unique constraint \"bench_scale_all_uq_006\""
+        }
+      ],
+      "measuredRuns": [],
+      "plan": null,
+      "sql": "INSERT INTO pg_temp.\"bench_scale_all_001\" AS \"asset_maintenance_records\"\n          (asset_id, inventory_id, source, status, problem_description, assigned_to, opened_by)\n         VALUES ($1,$2,'manual','under_inspection',$3,$4,$4)",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.asset_maintenance_records.asset_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.asset_maintenance_records.inventory_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.asset_maintenance_records.problem_description",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 4,
+          "column": "public.asset_maintenance_records.opened_by",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        "benchmark",
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_012",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 100,
+      "sqlType": "SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "BLOCKED",
+      "blockReason": "public.laboratory_rooms.laboratory_rooms_department_name_unique: source unique index could not be recreated in the temporary fixture (could not create unique index \"bench_scale_all_uq_011\").",
+      "tableCounts": {
+        "public.inventory_assets": 100,
+        "public.inventory": 100,
+        "public.laboratory_rooms": 100
+      },
+      "warmupRuns": [],
+      "measuredRuns": [],
+      "plan": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_013",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 100,
+      "sqlType": "LOCKING_SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory": 100
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.1608,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.8564,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.1511,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.9478,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ONLY",
+        "planningMs": null,
+        "executionMs": null,
+        "planTree": {
+          "nodeType": "LockRows",
+          "planRows": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Index Scan",
+              "relationName": "bench_scale_all_002",
+              "alias": "inventory",
+              "indexName": "bench_scale_all_pk_002",
+              "planRows": 1,
+              "indexCondition": "(id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "SELECT * FROM pg_temp.\"bench_scale_all_002\" AS \"inventory\" WHERE id=$1 FOR UPDATE",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory.id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1
+      ],
+      "medianMs": 82.9478,
+      "meanMs": 82.9851,
+      "p95Ms": 83.1511,
+      "minMs": 82.8564,
+      "maxMs": 83.1511,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+        "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb",
+        "48db90674f76fee0d600e271d119991b36b952a8b49f1a16627ec2da4d59d2cb"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_014",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 100,
+      "sqlType": "LOCKING_SELECT",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.serialized_asset_incidents": 100,
+        "public.inventory_assets": 100,
+        "public.borrow_requests": 100
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.8057,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.0106,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.153,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.7383,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ONLY",
+        "planningMs": null,
+        "executionMs": null,
+        "planTree": {
+          "nodeType": "LockRows",
+          "planRows": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Nested Loop",
+              "joinType": "Inner",
+              "planRows": 1,
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": [
+                {
+                  "nodeType": "Nested Loop",
+                  "joinType": "Inner",
+                  "planRows": 1,
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": [
+                    {
+                      "nodeType": "Index Scan",
+                      "relationName": "bench_scale_all_004",
+                      "alias": "incident",
+                      "indexName": "bench_scale_all_pk_004",
+                      "planRows": 1,
+                      "filter": "(asset_id = '1'::bigint)",
+                      "indexCondition": "(id = '1'::bigint)",
+                      "sharedHitBlocks": 0,
+                      "sharedReadBlocks": 0,
+                      "children": []
+                    },
+                    {
+                      "nodeType": "Index Scan",
+                      "relationName": "bench_scale_all_000",
+                      "alias": "asset",
+                      "indexName": "bench_scale_all_idx_11",
+                      "planRows": 1,
+                      "filter": "(id = '1'::bigint)",
+                      "indexCondition": "(inventory_id = '1'::bigint)",
+                      "sharedHitBlocks": 0,
+                      "sharedReadBlocks": 0,
+                      "children": []
+                    }
+                  ]
+                },
+                {
+                  "nodeType": "Index Scan",
+                  "relationName": "bench_scale_all_005",
+                  "alias": "request",
+                  "indexName": "bench_scale_all_pk_005",
+                  "planRows": 1,
+                  "indexCondition": "(id = incident.request_id)",
+                  "sharedHitBlocks": 0,
+                  "sharedReadBlocks": 0,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "sql": "SELECT incident.*, asset.asset_number, asset.status AS asset_status, request.user_id\n         FROM pg_temp.\"bench_scale_all_004\" incident\n         JOIN pg_temp.\"bench_scale_all_000\" asset ON asset.id=incident.asset_id\n         JOIN pg_temp.\"bench_scale_all_005\" request ON request.id=incident.request_id\n        WHERE incident.id=$1 AND incident.asset_id=$2 AND asset.inventory_id=$3 FOR UPDATE OF incident, asset",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.OF.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.OF.asset_id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory_assets.inventory_id",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1,
+        1
+      ],
+      "medianMs": 83.153,
+      "meanMs": 83.30063333333334,
+      "p95Ms": 83.7383,
+      "minMs": 83.0106,
+      "maxMs": 83.7383,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+        "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b",
+        "5bccbb8b5fd9ae7fcecb8e243c001116b1cd46ed0a5a087c19679837cb94229b"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "INSUFFICIENT_DATA",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": null,
+      "empiricalTimingGrowthRatio": null,
+      "empiricalLogLogExponent": null
+    },
+    {
+      "queryId": "assetController_015",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 100,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory": 100
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.0256,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.7778,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.6341,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.1446,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.087,
+        "executionMs": 0.039,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_002",
+          "alias": "inventory",
+          "planRows": 1,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Index Scan",
+              "relationName": "bench_scale_all_002",
+              "alias": "inventory",
+              "indexName": "bench_scale_all_pk_002",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "rowsRemovedByFilter": 0,
+              "filter": "((missing >= 1) AND ((quantity - 1) >= 0))",
+              "indexCondition": "(id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_002\" AS \"inventory\" SET quantity=quantity-$2, missing=missing-1, updated_at=now()\n        WHERE id=$1 AND missing>=1 AND quantity-$2>=0 RETURNING id",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory.0",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        1
+      ],
+      "medianMs": 83.1446,
+      "meanMs": 83.1855,
+      "p95Ms": 83.6341,
+      "minMs": 82.7778,
+      "maxMs": 83.6341,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1",
+        "fc949a4dac6b077d1c847c8706688fbbd098682139e19ff26a436691c96c89f1"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.9996297667530544,
+      "empiricalTimingGrowthRatio": 1.2307692307692308,
+      "empiricalLogLogExponent": -0.04508831517454397
+    },
+    {
+      "queryId": "assetController_016",
+      "benchmarkVariant": null,
+      "requestedRowsPerRelation": 100,
+      "sqlType": "UPDATE",
+      "sqlChangedFromBaseline": false,
+      "baselineComparison": null,
+      "equivalenceStatus": "IDENTICAL_SQL",
+      "status": "SUCCESS",
+      "blockReason": null,
+      "tableCounts": {
+        "public.inventory_assets": 100
+      },
+      "warmupRuns": [
+        {
+          "run": 1,
+          "phase": "WARMUP",
+          "status": "SUCCESS",
+          "durationMs": 83.4464,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        }
+      ],
+      "measuredRuns": [
+        {
+          "run": 1,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.2571,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        },
+        {
+          "run": 2,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 82.891,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        },
+        {
+          "run": 3,
+          "phase": "MEASUREMENT",
+          "status": "SUCCESS",
+          "durationMs": 83.077,
+          "rowsReturned": 0,
+          "rowsAffected": 0,
+          "resultFingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "error": null
+        }
+      ],
+      "plan": {
+        "status": "SUCCESS",
+        "executionMode": "EXPLAIN_ANALYZE",
+        "planningMs": 0.1,
+        "executionMs": 0.034,
+        "planTree": {
+          "nodeType": "ModifyTable",
+          "relationName": "bench_scale_all_000",
+          "alias": "inventory_assets",
+          "planRows": 0,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 0,
+          "sharedReadBlocks": 0,
+          "children": [
+            {
+              "nodeType": "Index Scan",
+              "relationName": "bench_scale_all_000",
+              "alias": "inventory_assets",
+              "indexName": "bench_scale_all_pk_000",
+              "planRows": 1,
+              "actualRows": 0,
+              "actualLoops": 1,
+              "indexCondition": "(id = '1'::bigint)",
+              "sharedHitBlocks": 0,
+              "sharedReadBlocks": 0,
+              "children": []
+            }
+          ]
+        }
+      },
+      "sql": "UPDATE pg_temp.\"bench_scale_all_000\" AS \"inventory_assets\" SET status=$2, condition=$3, maintenance_note=NULL,\n         last_inspected_at=CASE WHEN $2='available' THEN now() ELSE last_inspected_at END,\n         last_inspected_by=CASE WHEN $2='available' THEN $4 ELSE last_inspected_by END, updated_at=now() WHERE id=$1",
+      "parameterSources": [
+        {
+          "position": 1,
+          "column": "public.inventory_assets.id",
+          "source": "typed synthetic scale value"
+        },
+        {
+          "position": 2,
+          "column": "public.inventory_assets.status",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 3,
+          "column": "public.inventory_assets.condition",
+          "source": "synthetic value compatible with a database check constraint"
+        },
+        {
+          "position": 4,
+          "column": "public.inventory_assets.last_inspected_by",
+          "source": "typed synthetic scale value"
+        }
+      ],
+      "parameterValues": [
+        1,
+        "available",
+        "good",
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "medianMs": 83.077,
+      "meanMs": 83.07503333333334,
+      "p95Ms": 83.2571,
+      "minMs": 82.891,
+      "maxMs": 83.2571,
+      "rowsReturnedPerRun": [
+        0,
+        0,
+        0
+      ],
+      "resultFingerprintsPerRun": [
+        "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      ],
+      "equivalenceFixture": null,
+      "empiricalComplexityStatus": "NO_CLEAR_FIT",
+      "empiricalComplexityModel": null,
+      "empiricalComplexityRSquared": 0.3162832419589181,
+      "empiricalTimingGrowthRatio": 1.3235294117647058,
+      "empiricalLogLogExponent": -0.006294563654010278
+    }
+  ]
+}

@@ -1,0 +1,419 @@
+[
+  {
+    "functionName": "validateRoomSchedule",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "`calendar-room:${String(event.roomId)}:${event.date}`",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[`calendar-room:${String(event.roomId)}:${event.date}`]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 51,
+    "queryId": "calendarController_001",
+    "extractedFile": "001_validateRoomSchedule.sql"
+  },
+  {
+    "functionName": "validateRoomSchedule",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT id, room_type, capacity, features\n       FROM laboratory_rooms\n      WHERE id = $1 AND is_active = true",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "event.roomId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[event.roomId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 56,
+    "queryId": "calendarController_002",
+    "extractedFile": "002_validateRoomSchedule.sql"
+  },
+  {
+    "functionName": "validateRoomSchedule",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT id, room_id, event_date, start_time, end_time\n       FROM calendar_events\n      WHERE room_id = $1\n        AND event_date = $2::date\n        AND start_time IS NOT NULL\n        AND end_time IS NOT NULL\n        AND ($3::bigint IS NULL OR id <> $3::bigint)\n      FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "event.roomId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "event.date",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "excludedEventId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[event.roomId, event.date, excludedEventId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 64,
+    "queryId": "calendarController_003",
+    "extractedFile": "003_validateRoomSchedule.sql"
+  },
+  {
+    "functionName": "listEvents",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT events.*, rooms.name AS room_name\n         FROM calendar_events events\n         LEFT JOIN laboratory_rooms rooms ON rooms.id = events.room_id\n         LEFT JOIN borrow_requests request ON request.id=events.borrow_request_id\n        WHERE ($1::boolean=false OR (events.room_id IS NULL AND events.borrow_request_id IS NULL)\n          OR rooms.department_id=$2::bigint OR request.department_id=$2::bigint)\n        ORDER BY events.event_date, events.start_time NULLS FIRST, events.id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.role === \"staff\"",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.role === \"staff\", req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 93,
+    "queryId": "calendarController_004",
+    "extractedFile": "004_listEvents.sql"
+  },
+  {
+    "functionName": "listRooms",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM laboratory_rooms WHERE is_active = true\n        AND ($1::boolean=false OR department_id=$2::bigint) ORDER BY name",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.user.role === \"staff\"",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.user.role === \"staff\", req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 111,
+    "queryId": "calendarController_005",
+    "extractedFile": "005_listRooms.sql"
+  },
+  {
+    "functionName": "saveEvent",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM calendar_events WHERE id = $1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "eventId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[eventId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 131,
+    "queryId": "calendarController_006",
+    "extractedFile": "006_saveEvent.sql"
+  },
+  {
+    "functionName": "saveEvent",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT 1 FROM public.calendar_events event\n          LEFT JOIN public.laboratory_rooms room ON room.id=event.room_id\n          LEFT JOIN public.borrow_requests request ON request.id=event.borrow_request_id\n          WHERE event.id=$1 AND ((event.room_id IS NULL AND event.borrow_request_id IS NULL)\n            OR room.department_id=$2 OR request.department_id=$2)",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "eventId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[eventId, req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 138,
+    "queryId": "calendarController_007",
+    "extractedFile": "007_saveEvent.sql"
+  },
+  {
+    "functionName": "saveEvent",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT 1 FROM public.laboratory_rooms WHERE id=$1 AND department_id=$2 AND is_active=true",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "event.roomId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[event.roomId, req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 148,
+    "queryId": "calendarController_008",
+    "extractedFile": "008_saveEvent.sql"
+  },
+  {
+    "functionName": "saveEvent",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT department_id FROM public.laboratory_rooms WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "event.roomId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[event.roomId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 155,
+    "queryId": "calendarController_009",
+    "extractedFile": "009_saveEvent.sql"
+  },
+  {
+    "functionName": "saveEvent",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE calendar_events\n            SET title=$1, event_date=$2::date, start_time=$3::time,\n                end_time=$4::time, event_type=$5, description=$6,\n                room_id=$7, updated_at=now()\n          WHERE id=$8 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "event.title",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "event.date",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "event.start || null",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "event.end || null",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "event.type",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "event.description || null",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "event.roomId || null",
+        "resolved": true
+      },
+      {
+        "position": 8,
+        "expression": "eventId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[...parameters, eventId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 8,
+    "placeholderCount": 8,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 184,
+    "queryId": "calendarController_010",
+    "extractedFile": "010_saveEvent.sql"
+  },
+  {
+    "functionName": "saveEvent",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO calendar_events\n          (title, event_date, start_time, end_time, event_type, description, room_id)\n         VALUES ($1, $2::date, $3::time, $4::time, $5, $6, $7)\n         RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "event.title",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "event.date",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "event.start || null",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "event.end || null",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "event.type",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "event.description || null",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "event.roomId || null",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "parameters",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 7,
+    "placeholderCount": 7,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 192,
+    "queryId": "calendarController_011",
+    "extractedFile": "011_saveEvent.sql"
+  },
+  {
+    "functionName": "deleteEvent",
+    "databaseClient": "client",
+    "queryType": "DELETE",
+    "sql": "DELETE FROM calendar_events event\n        WHERE event.id=$1 AND event.borrow_request_id IS NULL\n          AND ($2::boolean=false OR event.room_id IS NULL OR EXISTS (\n            SELECT 1 FROM laboratory_rooms room WHERE room.id=event.room_id AND room.department_id=$3::bigint\n          ))\n      RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.role === \"staff\"",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.id, req.user.role === \"staff\", req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\calendarController.js",
+    "sourceLine": 222,
+    "queryId": "calendarController_012",
+    "extractedFile": "012_deleteEvent.sql"
+  }
+]

@@ -1,0 +1,584 @@
+[
+  {
+    "functionName": "listAssets",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT asset.*, inventory.item_name, incident.id AS incident_id, incident.status AS incident_status,\n              incident.reason AS incident_reason, incident.reported_at AS incident_reported_at\n         FROM public.inventory_assets asset\n       JOIN public.inventory inventory ON inventory.id=asset.inventory_id\n       LEFT JOIN public.serialized_asset_incidents incident ON incident.asset_id=asset.id AND incident.status='open'\n       WHERE asset.inventory_id=$1 ORDER BY asset.asset_number",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 30,
+    "queryId": "assetController_001",
+    "extractedFile": "001_listAssets.sql"
+  },
+  {
+    "functionName": "createAsset",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.inventory WHERE id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 52,
+    "queryId": "assetController_002",
+    "extractedFile": "002_createAsset.sql"
+  },
+  {
+    "functionName": "createAsset",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.inventory_assets (inventory_id, asset_number, serial_number, created_by)\n       VALUES ($1, 'PENDING-' || gen_random_uuid()::text, $2, $3) RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "serialNumber || null",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId, serialNumber || null, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 55,
+    "queryId": "assetController_003",
+    "extractedFile": "003_createAsset.sql"
+  },
+  {
+    "functionName": "createAsset",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_assets SET asset_number=$2, updated_at=now() WHERE id=$1 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "inserted.rows[0].id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "assetNumber",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[inserted.rows[0].id, assetNumber]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 61,
+    "queryId": "assetController_004",
+    "extractedFile": "004_createAsset.sql"
+  },
+  {
+    "functionName": "createAsset",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory SET quantity=quantity+1, updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 65,
+    "queryId": "assetController_005",
+    "extractedFile": "005_createAsset.sql"
+  },
+  {
+    "functionName": "updateAsset",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.inventory WHERE id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 94,
+    "queryId": "assetController_006",
+    "extractedFile": "006_updateAsset.sql"
+  },
+  {
+    "functionName": "updateAsset",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.inventory_assets WHERE id=$1 AND inventory_id=$2 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.assetId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.assetId, req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 96,
+    "queryId": "assetController_007",
+    "extractedFile": "007_updateAsset.sql"
+  },
+  {
+    "functionName": "updateAsset",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT id FROM public.asset_maintenance_records WHERE asset_id=$1 AND status IN ('under_inspection','under_repair') LIMIT 1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "current.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[current.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 103,
+    "queryId": "assetController_008",
+    "extractedFile": "008_updateAsset.sql"
+  },
+  {
+    "functionName": "updateAsset",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory SET quantity=quantity+$2, breakage=breakage+$3, defective=defective+$4, updated_at=now()\n        WHERE id=$1 AND quantity+$2>=0 AND breakage+$3>=0 AND defective+$4>=0 RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "quantityDelta",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "breakageDelta",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "defectiveDelta",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId, quantityDelta, breakageDelta, defectiveDelta]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 125,
+    "queryId": "assetController_009",
+    "extractedFile": "009_updateAsset.sql"
+  },
+  {
+    "functionName": "updateAsset",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_assets SET serial_number=$3, status=$4, condition=$5, maintenance_note=$6,\n         last_inspected_at=CASE WHEN $7 THEN now() ELSE last_inspected_at END,\n         last_inspected_by=CASE WHEN $7 THEN $8 ELSE last_inspected_by END, updated_at=now()\n       WHERE id=$1 AND inventory_id=$2 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.assetId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "serialNumber || null",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "status",
+        "resolved": true
+      },
+      {
+        "position": 5,
+        "expression": "condition",
+        "resolved": true
+      },
+      {
+        "position": 6,
+        "expression": "note || null",
+        "resolved": true
+      },
+      {
+        "position": 7,
+        "expression": "req.body?.inspected === true",
+        "resolved": true
+      },
+      {
+        "position": 8,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.assetId, req.params.inventoryId, serialNumber || null, status, condition, note || null, req.body?.inspected === true, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 8,
+    "placeholderCount": 8,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 131,
+    "queryId": "assetController_010",
+    "extractedFile": "010_updateAsset.sql"
+  },
+  {
+    "functionName": "updateAsset",
+    "databaseClient": "client",
+    "queryType": "INSERT",
+    "sql": "INSERT INTO public.asset_maintenance_records\n          (asset_id, inventory_id, source, status, problem_description, assigned_to, opened_by)\n         VALUES ($1,$2,'manual','under_inspection',$3,$4,$4)",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "current.id",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "note",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[current.id, req.params.inventoryId, note, req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 139,
+    "queryId": "assetController_011",
+    "extractedFile": "011_updateAsset.sql"
+  },
+  {
+    "functionName": "lookupAssetQr",
+    "databaseClient": "pool",
+    "queryType": "SELECT",
+    "sql": "SELECT asset.*, inventory.item_name, inventory.tracking_type FROM public.inventory_assets asset\n       JOIN public.inventory inventory ON inventory.id=asset.inventory_id\n       LEFT JOIN public.laboratory_rooms room ON room.id=inventory.room_id\n       WHERE asset.qr_public_id=$1 AND ($2::boolean=false OR room.department_id=$3::bigint)",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "parsed.publicId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.user.role === \"staff\"",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.department_id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[parsed.publicId, req.user.role === \"staff\", req.user.department_id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 160,
+    "queryId": "assetController_012",
+    "extractedFile": "012_lookupAssetQr.sql"
+  },
+  {
+    "functionName": "resolveAssetIncident",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT * FROM public.inventory WHERE id=$1 FOR UPDATE",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 1,
+    "placeholderCount": 1,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 184,
+    "queryId": "assetController_013",
+    "extractedFile": "013_resolveAssetIncident.sql"
+  },
+  {
+    "functionName": "resolveAssetIncident",
+    "databaseClient": "client",
+    "queryType": "SELECT",
+    "sql": "SELECT incident.*, asset.asset_number, asset.status AS asset_status, request.user_id\n         FROM public.serialized_asset_incidents incident\n         JOIN public.inventory_assets asset ON asset.id=incident.asset_id\n         JOIN public.borrow_requests request ON request.id=incident.request_id\n        WHERE incident.id=$1 AND incident.asset_id=$2 AND asset.inventory_id=$3 FOR UPDATE OF incident, asset",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.incidentId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "req.params.assetId",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.incidentId, req.params.assetId, req.params.inventoryId]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 3,
+    "placeholderCount": 3,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 185,
+    "queryId": "assetController_014",
+    "extractedFile": "014_resolveAssetIncident.sql"
+  },
+  {
+    "functionName": "resolveAssetIncident",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory SET quantity=quantity-$2, missing=missing-1, updated_at=now()\n        WHERE id=$1 AND missing>=1 AND quantity-$2>=0 RETURNING id",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.inventoryId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "writtenOff ? 1 : 0",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.inventoryId, writtenOff ? 1 : 0]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 2,
+    "placeholderCount": 2,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 197,
+    "queryId": "assetController_015",
+    "extractedFile": "015_resolveAssetIncident.sql"
+  },
+  {
+    "functionName": "resolveAssetIncident",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.inventory_assets SET status=$2, condition=$3, maintenance_note=NULL,\n         last_inspected_at=CASE WHEN $2='available' THEN now() ELSE last_inspected_at END,\n         last_inspected_by=CASE WHEN $2='available' THEN $4 ELSE last_inspected_by END, updated_at=now() WHERE id=$1",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.assetId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "writtenOff ? \"retired\" : \"available\"",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "writtenOff ? \"retired\" : \"good\"",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "req.user.id",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.assetId, writtenOff ? \"retired\" : \"available\", writtenOff ? \"retired\" : \"good\", req.user.id]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 202,
+    "queryId": "assetController_016",
+    "extractedFile": "016_resolveAssetIncident.sql"
+  },
+  {
+    "functionName": "resolveAssetIncident",
+    "databaseClient": "client",
+    "queryType": "UPDATE",
+    "sql": "UPDATE public.serialized_asset_incidents SET status=$2, resolved_by=$3, resolved_at=now(), resolution_note=$4\n        WHERE id=$1 RETURNING *",
+    "dynamicSQL": false,
+    "parameters": [
+      {
+        "position": 1,
+        "expression": "req.params.incidentId",
+        "resolved": true
+      },
+      {
+        "position": 2,
+        "expression": "resolution",
+        "resolved": true
+      },
+      {
+        "position": 3,
+        "expression": "req.user.id",
+        "resolved": true
+      },
+      {
+        "position": 4,
+        "expression": "note",
+        "resolved": true
+      }
+    ],
+    "parameterArgument": "[req.params.incidentId, resolution, req.user.id, note]",
+    "parameterResolution": "RESOLVED",
+    "parameterStatus": "RESOLVED",
+    "parameterCount": 4,
+    "placeholderCount": 4,
+    "parameterReason": null,
+    "extractionStatus": "READY",
+    "configObject": false,
+    "sourceFile": "F:\\project\\cthm-stockroom\\server\\controllers\\assetController.js",
+    "sourceLine": 208,
+    "queryId": "assetController_017",
+    "extractedFile": "017_resolveAssetIncident.sql"
+  }
+]
