@@ -20,7 +20,7 @@ const {
 const { writeAuditLog } = require("../utils/auditLog");
 const { notifyDepartmentRole, notifyRoles, notifyUser } = require("../utils/notifications");
 const { loadInventoryCommitment, usableInventoryQuantity } = require("../utils/inventoryCommitments");
-const { parseAssetQr, verifyClaimTicket } = require("../utils/qrCredential");
+const { parseAssetQr, verifyClaimTicket, verifyReturnTicket } = require("../utils/qrCredential");
 const { processExpiredRequests } = require("./overdueController");
 const { createTransactionReceipt } = require("../utils/transactionReceipt");
 const { archiveBorrowingDocument } = require("../utils/borrowingDocumentArchive");
@@ -64,9 +64,10 @@ const STATUS_TRANSITIONS = Object.freeze({
 
 async function loadTransactionSignature(client, userId) {
   const result = await client.query(`SELECT profile.full_name,
-      COALESCE(custodian.image_data, admin.image_data) AS image_data,
-      COALESCE(custodian.mime_type, admin.mime_type) AS mime_type,
-      COALESCE(custodian.image_hash, admin.image_hash) AS image_hash
+      -- The signature of the current role: a former custodian now acting as admin signs as admin.
+      CASE WHEN profile.role='admin' THEN admin.image_data ELSE custodian.image_data END AS image_data,
+      CASE WHEN profile.role='admin' THEN admin.mime_type ELSE custodian.mime_type END AS mime_type,
+      CASE WHEN profile.role='admin' THEN admin.image_hash ELSE custodian.image_hash END AS image_hash
     FROM public.profiles profile
     LEFT JOIN public.custodian_signatures custodian ON custodian.custodian_user_id=profile.user_id
     LEFT JOIN public.admin_signatures admin ON admin.admin_user_id=profile.user_id
@@ -211,10 +212,11 @@ function normalizeReturn(body) {
         : Number.NaN;
 
   return {
+    // "qr_return" only when the client says so (and it must then carry a return ticket).
     transactionSource:
-      source.transactionSource === "manual_return"
-        ? "manual_return"
-        : "qr_return",
+      source.transactionSource === "qr_return"
+        ? "qr_return"
+        : "manual_return",
 
     remarks:
       typeof source.remarks === "string"
@@ -1234,6 +1236,7 @@ async function updateBorrowRequestStatus(req, res, next) {
     let releaseDateKey = null;
     let releaseReturnDate = null;
     let releasingSignature = null;
+    let manualReleaseReason = null;
 
     if (nextStatus === "Borrowed") {
       if (!["staff", "admin"].includes(req.user.role)) {
@@ -1269,6 +1272,24 @@ async function updateBorrowRequestStatus(req, res, next) {
           message:
             "Confirm the borrower's identity before releasing items.",
         });
+      }
+
+      // Releasing without the borrower's QR is allowed (forgotten or damaged card), but must say why.
+      if (transactionSource === "manual") {
+        manualReleaseReason = String(req.body?.manualReason ?? "").trim();
+        if (manualReleaseReason.length < 5 || manualReleaseReason.length > 500) {
+          await client.query("ROLLBACK");
+
+          await auditTransactionAttempt(null, req.user, "claim_attempt", requestId, {
+            transactionMethod: "manual",
+          }, { code: "MANUAL_REASON_REQUIRED" });
+
+          return res.status(422).json({
+            error: "MANUAL_REASON_REQUIRED",
+            message:
+              "Explain why the items are released without the borrower's QR (5 to 500 characters).",
+          });
+        }
       }
 
       if (transactionSource === "qr") {
@@ -2038,8 +2059,21 @@ async function updateBorrowRequestStatus(req, res, next) {
         staffName: req.user.full_name,
         borrowerId: request.user_id,
         departmentId: request.department_id,
+        manualReason: manualReleaseReason,
       },
     });
+
+    // The Custodian Head sees every release made without the borrower's QR.
+    if (manualReleaseReason) {
+      await notifyRoles(client, ["admin"], {
+        type: "manual_release",
+        title: "Items released without QR",
+        message: `BR-${String(requestId).padStart(3, "0")} was released by ${req.user.full_name} without the borrower's QR. Reason: ${manualReleaseReason}`,
+        relatedPath: "/admin/requests",
+        entityType: "borrowing_request",
+        entityId: requestId,
+      });
+    }
 
     await notifyUser(client, request.user_id, {
       type: `borrowing_${String(
@@ -2083,6 +2117,8 @@ async function updateBorrowRequestStatus(req, res, next) {
               requestId,
               receiptType: "claim",
               createdBy: req.user.id,
+              transactionMethod: manualReleaseReason ? "manual" : "qr",
+              manualReason: manualReleaseReason,
             }
           )
         : null;
@@ -2197,6 +2233,22 @@ async function processBorrowingReturn(req, res, next) {
       }, { code: "REQUEST_NOT_BORROWED" });
 
       return res.status(409).json({ error: "REQUEST_NOT_BORROWED", message: "Only borrowed requests can be returned." });
+    }
+    if (returnData.transactionSource === "qr_return") {
+      // A QR return must follow a scan of this borrower's current QR by this staff member.
+      let ticket = null;
+      try { ticket = verifyReturnTicket(req.body?.returnToken, { staffId: req.user.id }); }
+      catch (error) { if (error.code !== "QR_NOT_CONFIGURED") throw error; }
+      const borrower = ticket && String(ticket.userId) === String(request.user_id)
+        ? (await client.query("SELECT qr_version,qr_status,qr_revoked_at FROM public.profiles WHERE user_id=$1", [request.user_id])).rows[0]
+        : null;
+      if (!borrower || borrower.qr_version !== ticket.qrVersion || borrower.qr_status !== "active" || borrower.qr_revoked_at) {
+        await client.query("ROLLBACK");
+        await auditTransactionAttempt(null, req.user, "return_attempt", requestId, {
+          transactionMethod: "qr_return", ticketValid: Boolean(ticket),
+        }, { code: "VERIFIED_QR_REQUIRED" });
+        return res.status(403).json({ error: "VERIFIED_QR_REQUIRED", message: "Scan the borrower's current QR again, or record this as a manual return." });
+      }
     }
     const receivingSignature = await loadTransactionSignature(client, req.user.id);
     if (!receivingSignature?.image_data) {
@@ -2475,7 +2527,8 @@ async function processBorrowingReturn(req, res, next) {
       relatedPath: "/my-requests", entityType: "borrowing_request", entityId: requestId,
     });
 
-    const receipt = await createTransactionReceipt(client, { requestId, receiptType: "return", returnId: returnResult.rows[0].id, createdBy: req.user.id });
+    const receipt = await createTransactionReceipt(client, { requestId, receiptType: "return", returnId: returnResult.rows[0].id, createdBy: req.user.id,
+      transactionMethod: returnData.transactionSource === "qr_return" ? "qr" : "manual" });
     await writeAuditLog(client, req.user, {
       action: "transaction_receipt_created",
       entityType: "transaction_receipt",

@@ -2088,6 +2088,32 @@
     accent-color: var(--qr-gold);
 }
 
+/* Reason required when releasing without the borrower's QR. */
+.manual-release-reason {
+    display: grid;
+    gap: 6px;
+    margin-top: 12px;
+    color: var(--qr-text);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.manual-release-reason textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid var(--qr-border);
+    border-radius: 6px;
+    font: inherit;
+    font-weight: 400;
+    resize: vertical;
+}
+
+.manual-release-reason small {
+    font-weight: 400;
+    opacity: 0.75;
+}
+
 
 /* =========================================================
    RELEASE BUTTON

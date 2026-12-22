@@ -39,7 +39,9 @@ export default function ScanQr() {
    * manual = manually select/search transaction
    * qr     = QR scanning workflow
    */
-  const [transactionMethod, setTransactionMethod] = useState("manual");
+  // Scanning the borrower's QR is the normal path; manual is the fallback and needs a reason.
+  const [transactionMethod, setTransactionMethod] = useState("qr");
+  const [manualReason, setManualReason] = useState("");
 
   /*
    * Transaction action:
@@ -72,6 +74,7 @@ export default function ScanQr() {
   const clearResult = useCallback(() => {
     setResult(null);
     setVerified(false);
+    setManualReason("");
     setReturnRequest(null);
     setReturnForm(null);
     setAssetTokens([]);
@@ -1023,6 +1026,11 @@ export default function ScanQr() {
 
               transactionSource: transactionMethod,
 
+              manualReason:
+                transactionMethod === "manual"
+                  ? manualReason.trim()
+                  : undefined,
+
               assetTokens:
                 assetTokens.map(
                   (entry) => entry.token
@@ -1042,6 +1050,7 @@ export default function ScanQr() {
 
       setResult(null);
       setVerified(false);
+      setManualReason("");
       setAssetTokens([]);
 
       if (transactionMethod === "manual") {
@@ -1304,6 +1313,12 @@ export default function ScanQr() {
         transactionMethod === "manual"
           ? "manual_return"
           : "qr_return",
+
+      // Proof from the QR lookup that this borrower's card was scanned.
+      returnToken:
+        transactionMethod === "manual"
+          ? undefined
+          : result?.returnToken,
 
         items: returnForm.items.map(
           (item) => {
@@ -2385,12 +2400,37 @@ export default function ScanQr() {
                 their school ID.
               </label>
 
+              {transactionMethod === "manual" && (
+                <label className="manual-release-reason">
+                  Why release without the borrower&apos;s QR?
+                  <textarea
+                    rows={2}
+                    required
+                    minLength={5}
+                    maxLength={500}
+                    value={manualReason}
+                    onChange={(event) =>
+                      setManualReason(
+                        event.target.value
+                      )
+                    }
+                    placeholder="For example: student forgot their QR card; identity checked with school ID."
+                  />
+                  <small>
+                    Recorded on the receipt and
+                    sent to the Custodian Head.
+                  </small>
+                </label>
+              )}
+
               <button
                 type="button"
                 className="release-button"
                 disabled={
                   !verified ||
                   busy ||
+                  (transactionMethod === "manual" &&
+                    manualReason.trim().length < 5) ||
                   result.request.items.some(
                     (item) =>
                       item.trackingType ===

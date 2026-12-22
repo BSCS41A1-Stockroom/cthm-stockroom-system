@@ -123,7 +123,7 @@ router.post("/", async (req, res) => {
       });
     }
 
-    // IMPORTANT: generator is async, so it MUST be awaited.
+    // The generator is synchronous; awaiting it is harmless and keeps this safe if it becomes async.
     const docxBuffer = await generateBorrowerForm(
       payload
     );

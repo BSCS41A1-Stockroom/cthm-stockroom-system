@@ -4,7 +4,7 @@ const crypto = require("node:crypto");
 const pool = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLog");
 const { notifyUser } = require("../utils/notifications");
-const { createAccountQr, createClaimTicket, parseAccountQr } = require("../utils/qrCredential");
+const { createAccountQr, createClaimTicket, createReturnTicket, parseAccountQr } = require("../utils/qrCredential");
 const { queries: qrReturnQueries } = require("../utils/qrReturnQueries");
 
 const PAIR_TOKEN_PATTERN = /^pair\.v1\.([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.([A-Za-z0-9_-]{43})$/i;
@@ -28,9 +28,28 @@ async function findActiveProfileFromQr(token, database = pool) {
   );
   const profile = result.rows[0];
   if (!profile || profile.qr_version !== parsed.version || profile.qr_revoked_at || profile.qr_status !== "active" || !profile.is_active) {
-    const error = new Error("This QR code is not issued, revoked, outdated, or belongs to an inactive account."); error.code = "QR_NOT_ACTIVE"; throw error;
+    const error = new Error("This QR code is not issued, revoked, outdated, or belongs to an inactive account."); error.code = "QR_NOT_ACTIVE";
+    error.userId = profile?.user_id ?? null; throw error;
   }
   return profile;
+}
+
+// Failed scans are audited too, so repeated use of a revoked, replaced or forged card shows up.
+// Never let the audit write hide the real answer.
+async function auditFailedScan(user, error, metadata) {
+  if (!["INVALID_QR", "QR_NOT_ACTIVE"].includes(error?.code)) return;
+  await writeAuditLog(pool, user, { action: "account_qr_lookup_failed", entityType: "user_profile", entityId: error.userId ?? null,
+    metadata: { ...metadata, code: error.code } }).catch(() => {});
+}
+
+function returnResponse(profile, requests, staffId) {
+  return {
+    mode: "return",
+    borrower: { fullName: profile.full_name, studentId: profile.student_id, role: profile.role },
+    requests,
+    // 15 minutes: filling in a return (conditions, notes, serialized assets) takes longer than a claim.
+    returnToken: createReturnTicket({ userId: profile.user_id, staffId, qrVersion: profile.qr_version, expiresAt: Date.now() + 15 * 60 * 1000 }),
+  };
 }
 
 async function findReadyRequest(userId, database = pool, departmentId = null) {
@@ -175,12 +194,13 @@ async function lookupReadyRequest(req, res, next) {
     if (mode === "return") {
       const requests = await findBorrowedRequests(profile.user_id, pool, req.user.role === "staff" ? req.user.department_id : null);
       await writeAuditLog(pool, req.user, { action: "return_qr_lookup_succeeded", entityType: "user_profile", entityId: profile.user_id });
-      return res.json({ mode: "return", borrower: { fullName: profile.full_name, studentId: profile.student_id, role: profile.role }, requests });
+      return res.json(returnResponse(profile, requests, req.user.id));
     }
     const request = await findReadyRequest(profile.user_id, pool, req.user.role === "staff" ? req.user.department_id : null);
     await writeAuditLog(pool, req.user, { action: "account_qr_lookup_succeeded", entityType: "user_profile", entityId: profile.user_id });
     return res.json(claimResponse(profile, request, req.user.id));
   } catch (error) {
+    await auditFailedScan(req.user, error, { mode, source: "scanner" });
     if (error.code === "QR_NOT_CONFIGURED") return res.status(503).json({ error: error.code, message: error.message });
     const statuses = { INVALID_QR: 400, QR_NOT_ACTIVE: 404, NO_READY_REQUEST: 404, NO_ACTIVE_BORROWING: 404, MULTIPLE_READY_REQUESTS: 409, CLAIM_NOT_YET_OPEN: 409 };
     if (statuses[error.code]) return res.status(statuses[error.code]).json({ error: error.code, message: error.message });
@@ -225,8 +245,10 @@ async function submitPairedScan(req, res, next) {
       return res.status(409).json({ error: "PAIRING_ALREADY_USED", message: "This pairing has already received a scan." });
     }
     const profile = await findActiveProfileFromQr(req.body?.accountToken, client);
-    if (session.scan_mode === "return") await findBorrowedRequests(profile.user_id, client);
-    else await findReadyRequest(profile.user_id, client);
+    // Same department limit as the direct lookup: a custodian only sees their own department's work.
+    const departmentId = req.user.role === "staff" ? req.user.department_id : null;
+    if (session.scan_mode === "return") await findBorrowedRequests(profile.user_id, client, departmentId);
+    else await findReadyRequest(profile.user_id, client, departmentId);
     await client.query(
       `UPDATE public.qr_scanner_sessions SET status='scanned', scanned_user_id=$2,
               scan_sequence=scan_sequence+1, updated_at=now() WHERE id=$1`, [pair.id, profile.user_id]
@@ -236,6 +258,7 @@ async function submitPairedScan(req, res, next) {
     return res.json({ message: "QR scanned successfully. Continue on the paired PC." });
   } catch (error) {
     await client.query("ROLLBACK");
+    await auditFailedScan(req.user, error, { source: "paired_phone", pairingSessionId: pair.id });
     const statuses = { INVALID_QR: 400, QR_NOT_ACTIVE: 404, NO_READY_REQUEST: 404, NO_ACTIVE_BORROWING: 404, MULTIPLE_READY_REQUESTS: 409, CLAIM_NOT_YET_OPEN: 409 };
     if (error.code === "QR_NOT_CONFIGURED") return res.status(503).json({ error: error.code, message: error.message });
     if (statuses[error.code]) return res.status(statuses[error.code]).json({ error: error.code, message: error.message });
@@ -272,11 +295,12 @@ async function getPairingResult(req, res, next) {
     if (session.status === "closed" || new Date(session.expires_at).getTime() <= Date.now()) return res.status(410).json({ error: "PAIRING_EXPIRED", message: "Scanner pairing expired." });
     if (session.status !== "scanned" || !session.scanned_user_id) return res.json({ status: session.status, expiresAt: session.expires_at });
     if (!session.is_active || session.qr_status !== "active" || session.qr_revoked_at) return res.status(404).json({ error: "ACCOUNT_INACTIVE", message: "The scanned account or its QR is no longer active." });
+    const departmentId = req.user.role === "staff" ? req.user.department_id : null;
     if (session.scan_mode === "return") {
-      const requests = await findBorrowedRequests(session.scanned_user_id);
-      return res.json({ mode: "return", borrower: { fullName: session.full_name, studentId: session.student_id, role: session.role }, requests });
+      const requests = await findBorrowedRequests(session.scanned_user_id, pool, departmentId);
+      return res.json(returnResponse({ user_id: session.scanned_user_id, full_name: session.full_name, student_id: session.student_id, role: session.role, qr_version: session.qr_version }, requests, req.user.id));
     }
-    const request = await findReadyRequest(session.scanned_user_id);
+    const request = await findReadyRequest(session.scanned_user_id, pool, departmentId);
     return res.json(claimResponse({ user_id: session.scanned_user_id, full_name: session.full_name, student_id: session.student_id, role: session.role, qr_version: session.qr_version }, request, req.user.id));
   } catch (error) {
     const statuses = { NO_READY_REQUEST: 404, NO_ACTIVE_BORROWING: 404, MULTIPLE_READY_REQUESTS: 409, CLAIM_NOT_YET_OPEN: 409 };

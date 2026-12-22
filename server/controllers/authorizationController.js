@@ -54,12 +54,22 @@ async function getMySignature(req, res, next) {
 async function saveMySignature(req, res, next) {
   const signature = decodeSignature(req.body?.image);
   if (!signature) return res.status(422).json({ error: "INVALID_SIGNATURE", message: "Upload a valid PNG or JPEG signature no larger than 256 KB." });
+  // Audited like the student, custodian and Custodian Head signatures.
+  const client = await pool.connect();
   try {
-    await pool.query(`INSERT INTO public.professor_signatures (professor_user_id,image_data,mime_type,image_hash,updated_at)
+    await client.query("BEGIN");
+    const previous = await client.query(`SELECT image_hash,updated_at FROM public.professor_signatures WHERE professor_user_id=$1 FOR UPDATE`, [req.user.id]);
+    await client.query(`INSERT INTO public.professor_signatures (professor_user_id,image_data,mime_type,image_hash,updated_at)
       VALUES ($1,$2,$3,$4,now()) ON CONFLICT (professor_user_id) DO UPDATE SET image_data=excluded.image_data,mime_type=excluded.mime_type,image_hash=excluded.image_hash,updated_at=now()`,
       [req.user.id, signature.data, signature.mimeType, signature.imageHash]);
+    await writeAuditLog(client, req.user, { action: previous.rowCount ? "professor_signature_replaced" : "professor_signature_created",
+      entityType: "professor_signature", entityId: req.user.id,
+      oldValues: previous.rowCount ? { imageHash: previous.rows[0].image_hash, updatedAt: previous.rows[0].updated_at } : null,
+      newValues: { imageHash: signature.imageHash } });
+    await client.query("COMMIT");
     return res.json({ configured: true, imageHash: signature.imageHash });
-  } catch (error) { return next(error); }
+  } catch (error) { await client.query("ROLLBACK"); return next(error); }
+  finally { client.release(); }
 }
 
 async function getMyStudentSignature(req, res, next) {
