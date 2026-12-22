@@ -102,6 +102,20 @@ assert(
 );
 
 
+console.log("\nTEST 1b: Purpose length");
+
+assert(
+  validateBorrowingRequestShape({ ...validRequest, purpose: "p".repeat(500) }).length === 0,
+  "A 500-character purpose is accepted"
+);
+
+assert(
+  validateBorrowingRequestShape({ ...validRequest, purpose: "p".repeat(501) })
+    .some((error) => error.code === "PURPOSE_TOO_LONG"),
+  "A 501-character purpose is refused"
+);
+
+
 /* ============================================================
    TEST 2
    INVALID DATE

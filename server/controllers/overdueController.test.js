@@ -156,7 +156,8 @@ test("creates daily student and staff overdue notices and audits first detection
   assert.equal(notice.values[3][1], "BR-013 for null is 1 day overdue.");
   assert.equal(notice.values[4], "2026-08-29");
   assert.match(notice.sql, /WHERE request\.user_id IS NOT NULL/);
-  assert.match(notice.sql, /profile\.role IN \('professor', 'admin'\) AND profile\.is_active = true/);
+  assert.match(notice.sql, /profile\.role = 'staff' AND profile\.department_id = borrowing\.department_id/);
+  assert.match(notice.sql, /profile\.role = 'professor' AND profile\.user_id = borrowing\.assigned_professor_user_id/);
   assert.match(notice.sql, /ON CONFLICT \(notification_key\).*DO NOTHING/s);
 
   // Only requests seen for the first time get cases and audit rows (14 was detected before).

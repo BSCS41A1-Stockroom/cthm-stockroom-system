@@ -547,6 +547,44 @@ function validatePolicyConstraints({
   });
 }
 
+// Rules from migration 014 (one waiting request per account; the live database never got its
+// unique index, so it is enforced here) and from the department stockroom model (a request only
+// takes items kept in its own department's rooms; rooms with no department are shared).
+async function checkRequestRules(client, request, userId) {
+  if (userId) {
+    // Same lock loadValidationContext takes, so two submissions by one student run one at a time.
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`user:${userId}`]);
+    const waiting = await client.query(
+      `SELECT id FROM public.borrow_requests
+        WHERE user_id=$1::uuid AND status IN ('Pending','Validated','Approved')
+        ORDER BY created_at,id LIMIT 1`, [userId]);
+    if (waiting.rowCount) {
+      return {
+        code: "ACTIVE_REQUEST_EXISTS",
+        message: `You already have request BR-${String(waiting.rows[0].id).padStart(3, "0")} waiting for review or claim. Withdraw it, or claim it first, before submitting another.`,
+      };
+    }
+  }
+  const departmentId = String(request.departmentId ?? "");
+  const inventoryIds = [...new Set(request.items.map((item) => String(item.inventoryId)).filter(Boolean))];
+  if (/^[1-9]\d*$/.test(departmentId) && inventoryIds.length) {
+    const foreign = await client.query(
+      `SELECT inventory.id,inventory.item_name FROM public.inventory
+         JOIN public.laboratory_rooms room ON room.id=inventory.room_id
+        WHERE inventory.id::text = ANY($1::text[])
+          AND room.department_id IS NOT NULL AND room.department_id <> $2::bigint
+        ORDER BY inventory.id LIMIT 1`, [inventoryIds, departmentId]);
+    if (foreign.rowCount) {
+      return {
+        code: "ITEM_OUTSIDE_DEPARTMENT",
+        inventoryId: String(foreign.rows[0].id),
+        message: `${foreign.rows[0].item_name} is kept by another department's stockroom and cannot be requested here.`,
+      };
+    }
+  }
+  return null;
+}
+
 async function loadValidationContext(client, request, userId = null) {
   const inventoryIds = [...new Set(request.items.map((item) => String(item.inventoryId)).filter(Boolean))];
   if (inventoryIds.length === 0) return {
@@ -767,6 +805,11 @@ async function withValidation(body, persist, databasePool = pool, validationOpti
         checkedConstraints: ["calendar_closure"],
         reasons: [{ code: "CALENDAR_DATE_CLOSED", message: `The borrowing or return date falls on ${closedDate.title}. Choose an open date.` }],
       } };
+    }
+    const rulesError = await checkRequestRules(client, request, validationOptions.userId ?? null);
+    if (rulesError) {
+      await client.query("ROLLBACK");
+      return { request, validation: { valid: false, status: "Rejected", reasons: [rulesError], assignment: null, checkedConstraints: [], conflicts: [] } };
     }
     const context = await loadValidationContext(client, request, validationOptions.userId ?? null);
     const cspValidation = validateBorrowingRequest({ request, ...context });
@@ -1155,17 +1198,18 @@ async function updateBorrowRequestStatus(req, res, next) {
       }
     }
 
+    // Every rejection needs a reason the student can read, whoever rejects.
+    const rejectionReason = String(req.body?.reason ?? "").trim();
     if (
       nextStatus === "Rejected" &&
-      req.user.role === "professor" &&
-      String(req.body?.reason ?? "").trim().length < 5
+      (rejectionReason.length < 5 || rejectionReason.length > 500)
     ) {
       await client.query("ROLLBACK");
 
       return res.status(422).json({
         error: "REJECTION_REASON_REQUIRED",
         message:
-          "Provide a rejection reason of at least 5 characters.",
+          "Provide a rejection reason between 5 and 500 characters.",
       });
     }
 
@@ -1348,6 +1392,22 @@ async function updateBorrowRequestStatus(req, res, next) {
         return res.status(409).json(
           claimWindowError
         );
+      }
+
+      // Items go out on or after the borrow date, never before it (Manila calendar day).
+      const borrowDateKey = String(request.borrow_date ?? "").slice(0, 10);
+      if (borrowDateKey > releaseDateKey) {
+        await client.query("ROLLBACK");
+
+        await auditTransactionAttempt(null, req.user, "claim_attempt", requestId, {
+          borrowDate: borrowDateKey,
+          todayDate: releaseDateKey,
+        }, { code: "CLAIM_NOT_YET_OPEN" });
+
+        return res.status(409).json({
+          error: "CLAIM_NOT_YET_OPEN",
+          message: `This request is for ${borrowDateKey}. Items can be released from that day.`,
+        });
       }
 
       releasingSignature =
@@ -1941,6 +2001,7 @@ async function updateBorrowRequestStatus(req, res, next) {
       },
       newValues: {
         status: nextStatus,
+        reason: nextStatus === "Rejected" ? rejectionReason : undefined,
         transactionSource:
           nextStatus === "Borrowed"
             ? (
@@ -2007,7 +2068,7 @@ async function updateBorrowRequestStatus(req, res, next) {
               "0"
             )} is now ${String(
               nextStatus
-            ).toLowerCase()}.`,
+            ).toLowerCase()}.${nextStatus === "Rejected" ? ` Reason: ${rejectionReason}` : ""}`,
 
       relatedPath: "/my-requests",
       entityType: "borrowing_request",

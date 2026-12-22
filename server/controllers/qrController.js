@@ -36,6 +36,7 @@ async function findActiveProfileFromQr(token, database = pool) {
 async function findReadyRequest(userId, database = pool, departmentId = null) {
   const requests = await database.query(
     `SELECT request.id, request.borrow_date, request.return_date, request.purpose,
+            ((now() AT TIME ZONE 'Asia/Manila')::date)::text AS today_date,
             json_agg(json_build_object('inventoryId', item.inventory_id, 'name', inventory.item_name, 'quantity', item.quantity, 'trackingType', inventory.tracking_type) ORDER BY item.inventory_id) AS items
        FROM public.borrow_requests request
        JOIN public.borrow_request_items item ON item.request_id=request.id
@@ -47,7 +48,11 @@ async function findReadyRequest(userId, database = pool, departmentId = null) {
   );
   if (!requests.rowCount) { const error = new Error("This account has no approved request ready for claim."); error.code = "NO_READY_REQUEST"; throw error; }
   if (requests.rowCount > 1) { const error = new Error("Multiple ready requests were found. Resolve the account records before release."); error.code = "MULTIPLE_READY_REQUESTS"; throw error; }
-  return requests.rows[0];
+  // Items go out on or after the borrow date, never before it (Manila calendar day).
+  const { today_date: today, borrow_date: borrowValue, ...ready } = requests.rows[0];
+  const borrowDate = String(borrowValue ?? "").slice(0, 10);
+  if (today && borrowDate > today) { const error = new Error(`This request is for ${borrowDate}. Items can be released from that day.`); error.code = "CLAIM_NOT_YET_OPEN"; throw error; }
+  return { ...ready, borrow_date: borrowValue };
 }
 
 async function findBorrowedRequests(userId, database = pool, departmentId = null) {
@@ -177,7 +182,7 @@ async function lookupReadyRequest(req, res, next) {
     return res.json(claimResponse(profile, request, req.user.id));
   } catch (error) {
     if (error.code === "QR_NOT_CONFIGURED") return res.status(503).json({ error: error.code, message: error.message });
-    const statuses = { INVALID_QR: 400, QR_NOT_ACTIVE: 404, NO_READY_REQUEST: 404, NO_ACTIVE_BORROWING: 404, MULTIPLE_READY_REQUESTS: 409 };
+    const statuses = { INVALID_QR: 400, QR_NOT_ACTIVE: 404, NO_READY_REQUEST: 404, NO_ACTIVE_BORROWING: 404, MULTIPLE_READY_REQUESTS: 409, CLAIM_NOT_YET_OPEN: 409 };
     if (statuses[error.code]) return res.status(statuses[error.code]).json({ error: error.code, message: error.message });
     return next(error);
   }
@@ -231,7 +236,7 @@ async function submitPairedScan(req, res, next) {
     return res.json({ message: "QR scanned successfully. Continue on the paired PC." });
   } catch (error) {
     await client.query("ROLLBACK");
-    const statuses = { INVALID_QR: 400, QR_NOT_ACTIVE: 404, NO_READY_REQUEST: 404, NO_ACTIVE_BORROWING: 404, MULTIPLE_READY_REQUESTS: 409 };
+    const statuses = { INVALID_QR: 400, QR_NOT_ACTIVE: 404, NO_READY_REQUEST: 404, NO_ACTIVE_BORROWING: 404, MULTIPLE_READY_REQUESTS: 409, CLAIM_NOT_YET_OPEN: 409 };
     if (error.code === "QR_NOT_CONFIGURED") return res.status(503).json({ error: error.code, message: error.message });
     if (statuses[error.code]) return res.status(statuses[error.code]).json({ error: error.code, message: error.message });
     return next(error);
@@ -274,7 +279,7 @@ async function getPairingResult(req, res, next) {
     const request = await findReadyRequest(session.scanned_user_id);
     return res.json(claimResponse({ user_id: session.scanned_user_id, full_name: session.full_name, student_id: session.student_id, role: session.role, qr_version: session.qr_version }, request, req.user.id));
   } catch (error) {
-    const statuses = { NO_READY_REQUEST: 404, NO_ACTIVE_BORROWING: 404, MULTIPLE_READY_REQUESTS: 409 };
+    const statuses = { NO_READY_REQUEST: 404, NO_ACTIVE_BORROWING: 404, MULTIPLE_READY_REQUESTS: 409, CLAIM_NOT_YET_OPEN: 409 };
     if (error.code === "QR_NOT_CONFIGURED") return res.status(503).json({ error: error.code, message: error.message });
     if (statuses[error.code]) return res.status(statuses[error.code]).json({ error: error.code, message: error.message });
     return next(error);

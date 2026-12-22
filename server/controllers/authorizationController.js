@@ -347,6 +347,13 @@ async function authorizeRequest(req, res, next) {
     if (row.status !== "awaiting" || row.request_status !== "Pending") { await client.query("ROLLBACK"); return res.status(409).json({ error: "ALREADY_REVIEWED", message: "This request is no longer awaiting professor authorization." }); }
     const reviewClosure = await findClosure(client, row, row.department_id);
     if (reviewClosure) { await client.query("ROLLBACK"); return res.status(409).json({ error: "CALENDAR_DATE_CLOSED", message: `This request is affected by ${reviewClosure.title}. Arrange a new date before authorization.` }); }
+    // The professor must still teach the request's section (legacy requests without a section are exempt).
+    const teaching = await client.query(`SELECT request.section_id IS NULL OR EXISTS (
+        SELECT 1 FROM public.professor_section_assignments assignment
+          JOIN public.academic_sections section ON section.id=assignment.section_id AND section.is_active=true
+         WHERE assignment.section_id=request.section_id AND assignment.professor_user_id=$2 AND assignment.is_active=true) AS assigned
+      FROM public.borrow_requests request WHERE request.id=$1`, [row.request_id, req.user.id]);
+    if (!teaching.rows[0]?.assigned) { await client.query("ROLLBACK"); return res.status(409).json({ error: "ASSIGNMENT_ENDED", message: "You no longer have an active teaching assignment for this request's section, so it cannot be authorized. The department custodian can cancel it." }); }
     if (!row.image_data) { await client.query("ROLLBACK"); return res.status(409).json({ error: "SIGNATURE_REQUIRED", message: "Save your signature in Signature Settings before authorizing this request." }); }
     const items = await client.query(`SELECT item.inventory_id,inventory.item_name,item.quantity FROM public.borrow_request_items item JOIN public.inventory inventory ON inventory.id=item.inventory_id WHERE item.request_id=$1 ORDER BY item.inventory_id`, [row.request_id]);
     const authorizedAt = new Date().toISOString();

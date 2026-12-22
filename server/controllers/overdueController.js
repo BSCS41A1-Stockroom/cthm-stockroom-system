@@ -50,8 +50,9 @@ async function processOverdueBorrowings(databasePool = pool) {
       const dayLabel = (request) => `${request.days_overdue} day${request.days_overdue === 1 ? "" : "s"}`;
       const ids = requests.map((request) => String(request.id));
 
-      // Student notice (when the request has an account) and one notice per active
-      // professor and admin, for every overdue request, in one INSERT.
+      // Student notice (when the request has an account) and one notice per person who can act
+      // on it: the assigned professor, the custodians of the request's department, and the
+      // Custodian Head (admin), for every overdue request, in one INSERT.
       const notices = await client.query(
         `WITH request AS (
            SELECT * FROM unnest($1::bigint[], $2::uuid[], $3::text[], $4::text[]) WITH ORDINALITY
@@ -63,10 +64,14 @@ async function processOverdueBorrowings(databasePool = pool) {
             WHERE request.user_id IS NOT NULL
            UNION ALL
            SELECT request.ord, 1, request.id, profile.user_id, 'staff',
-                  'Overdue borrowing detected', request.staff_message, '/admin/requests'
+                  'Overdue borrowing detected', request.staff_message,
+                  CASE WHEN profile.role = 'professor' THEN '/professor/requests' ELSE '/admin/requests' END
              FROM request
-            CROSS JOIN public.profiles profile
-            WHERE profile.role IN ('professor', 'admin') AND profile.is_active = true
+             JOIN public.borrow_requests borrowing ON borrowing.id = request.id
+             JOIN public.profiles profile ON profile.is_active = true
+              AND (profile.role = 'admin'
+                OR (profile.role = 'staff' AND profile.department_id = borrowing.department_id)
+                OR (profile.role = 'professor' AND profile.user_id = borrowing.assigned_professor_user_id))
          )
          INSERT INTO public.notifications
            (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)

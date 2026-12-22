@@ -875,6 +875,54 @@ async function updateUser(
             }
         }
 
+        // Do not strand requests: a professor's waiting requests need that professor (teaching the
+        // section) to authorize them, and a department's professor-authorized requests need one of
+        // its custodians to verify them. Cancel or finish that work first.
+        const stillProfessor = user.role === "professor" && user.isActive;
+        if (current.role === "professor" && current.is_active) {
+            const waiting = await client.query(
+                `SELECT id FROM public.borrow_requests
+                  WHERE assigned_professor_user_id = $1 AND status = 'Pending'
+                    AND ($2::boolean = false OR (section_id IS NOT NULL AND NOT (section_id = ANY($3::bigint[]))))
+                  ORDER BY id`,
+                [req.params.id, stillProfessor, user.sectionIds]
+            );
+            if (waiting.rowCount) {
+                await client.query("ROLLBACK");
+                return res.status(409).json({
+                    error: "PROFESSOR_HAS_PENDING_REQUESTS",
+                    message: `This professor still has ${waiting.rowCount} request(s) waiting for their authorization (${waiting.rows.map((row) => `BR-${String(row.id).padStart(3, "0")}`).join(", ")}). Cancel those requests or wait until they are reviewed before deactivating the account, changing its role, or removing the section.`,
+                });
+            }
+        }
+        if (
+            current.role === "staff" && current.is_active && current.department_id
+            && (user.role !== "staff" || !user.isActive || String(user.departmentId) !== String(current.department_id))
+        ) {
+            const otherStaff = await client.query(
+                `SELECT 1 FROM public.profiles
+                  WHERE role = 'staff' AND is_active = true AND department_id = $1 AND user_id <> $2
+                  LIMIT 1`,
+                [current.department_id, req.params.id]
+            );
+            if (!otherStaff.rowCount) {
+                const unverified = await client.query(
+                    `SELECT count(*)::int AS waiting FROM public.borrow_requests request
+                      WHERE request.department_id = $1 AND request.status = 'Validated'
+                        AND NOT EXISTS (SELECT 1 FROM public.borrow_request_custodian_authorizations custodian
+                                         WHERE custodian.request_id = request.id AND custodian.verified_at IS NOT NULL)`,
+                    [current.department_id]
+                );
+                if (unverified.rows[0].waiting) {
+                    await client.query("ROLLBACK");
+                    return res.status(409).json({
+                        error: "LAST_CUSTODIAN",
+                        message: `This is the department's only active custodian and ${unverified.rows[0].waiting} request(s) are waiting for custodian verification. Add another custodian to the department, or cancel those requests, first.`,
+                    });
+                }
+            }
+        }
+
         const result =
             await client.query(
                 `
