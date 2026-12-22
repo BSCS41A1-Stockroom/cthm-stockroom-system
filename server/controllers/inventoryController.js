@@ -613,6 +613,14 @@ async function deleteInventory(req, res, next) {
 
     await client.query("ROLLBACK");
 
+    // Other records (reconciliations, inspections, unavailability) still point at this item.
+    if (error?.code === "23503") {
+      return res.status(409).json({
+        error: "INVENTORY_HAS_HISTORY",
+        message: "This item is still referenced by stock records and cannot be deleted. Mark the item unavailable instead.",
+      });
+    }
+
     return next(error);
 
   } finally {

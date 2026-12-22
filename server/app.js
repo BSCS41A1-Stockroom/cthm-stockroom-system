@@ -67,7 +67,20 @@ app.use("/api/document-archives", documentArchiveRoutes);
 app.use("/api/calendar-closures", closureRoutes);
 
 app.use((error, req, res, next) => {
+  // Bad request bodies are the client's fault: answer like any other validation error.
+  if (error?.type === "entity.too.large") {
+    return res.status(413).json({ error: "REQUEST_TOO_LARGE", message: "The request is too large." });
+  }
+  if (error?.type === "entity.parse.failed") {
+    return res.status(400).json({ error: "INVALID_JSON", message: "The request body is not valid JSON." });
+  }
+
   console.error(error);
+
+  // A number the database cannot read or hold (a non-numeric or 20-digit ID) is bad input, not a server fault.
+  if (["22P02", "22003"].includes(String(error?.code ?? ""))) {
+    return res.status(400).json({ error: "INVALID_INPUT", message: "A value in the request is not valid." });
+  }
 
   if (["42P01", "42703"].includes(String(error?.code ?? ""))) {
     return res.status(503).json({

@@ -45,7 +45,12 @@ async function reportSummary(req, res, next) {
     return res.status(422).json({ error: "INVALID_REPORT_RANGE", reasons: range.errors });
   }
 
-  const parameters = [range.from, range.to, ["staff", "department_head"].includes(req.user?.role) ? req.user.department_id : null];
+  // Only the Custodian Head sees every department; everyone else is limited to their own.
+  const departmentScoped = req.user?.role !== "admin";
+  if (departmentScoped && !req.user?.department_id) {
+    return res.status(403).json({ error: "DEPARTMENT_REQUIRED", message: "Your account has no department, so there is no report to show." });
+  }
+  const parameters = [range.from, range.to, departmentScoped ? req.user.department_id : null];
   try {
     // SQL lives in utils/reportSummaryQueries.js (original and benchmarked forms, migration 051).
     const [summaryResult, statusResult, monthlyResult, itemsResult, recentResult, upcomingResult] = await Promise.all([

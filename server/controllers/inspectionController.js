@@ -67,7 +67,8 @@ async function recordInspection(req, res, next) {
       const changed = await client.query(`UPDATE public.inventory SET breakage=breakage+1, updated_at=now() WHERE id=$1 RETURNING id`, [req.params.inventoryId]);
       if (!changed.rowCount) throw new Error("Serialized inspection counters are inconsistent.");
     }
-    const nextDateSql = asset.inspection_interval_days ? `(now() AT TIME ZONE 'Asia/Manila')::date+$7::integer` : "NULL";
+    // date + NULL integer is NULL, so an asset with no interval gets no next date while the query still uses all 7 values.
+    const nextDateSql = `(now() AT TIME ZONE 'Asia/Manila')::date+$7::integer`;
     const updated = await client.query(`UPDATE public.inventory_assets SET status=$3, condition=$4, maintenance_note=$5, last_inspected_at=now(), last_inspected_by=$6, next_inspection_date=${nextDateSql}, updated_at=now() WHERE id=$1 AND inventory_id=$2 RETURNING *`, [req.params.assetId, req.params.inventoryId, damaged ? "maintenance" : "available", input.result, damaged ? input.notes : null, req.user.id, asset.inspection_interval_days]);
     const nextInspectionDate = updated.rows[0].next_inspection_date;
     const inspection = await client.query(`INSERT INTO public.asset_inspections (asset_id,inventory_id,result,notes,inspected_by,next_inspection_date) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`, [req.params.assetId, req.params.inventoryId, input.result, input.notes, req.user.id, nextInspectionDate]);

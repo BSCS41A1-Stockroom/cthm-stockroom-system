@@ -224,7 +224,7 @@ async function verifyCustodianRequest(req, res, next) {
     if (row.status !== "Validated") { await client.query("ROLLBACK"); return res.status(409).json({ error: "REQUEST_NOT_VALIDATED", message: "Only professor-authorized requests can be verified." }); }
     if (row.verified_at) { await client.query("ROLLBACK"); return res.status(409).json({ error: "ALREADY_VERIFIED", message: "This request has already been verified." }); }
     if (!row.current_signature) { await client.query("ROLLBACK"); return res.status(409).json({ error: "SIGNATURE_REQUIRED", message: "Save your Custodian Signature before verifying requests." }); }
-    await client.query(`INSERT INTO public.borrow_request_custodian_authorizations
+    const verified = await client.query(`INSERT INTO public.borrow_request_custodian_authorizations
       (request_id,verified_by,verified_name,verified_signature_image,verified_signature_mime_type,verified_signature_hash,verified_at,updated_at)
       VALUES ($1,$2,$3,$4,$5,$6,now(),now()) ON CONFLICT (request_id) DO UPDATE SET
       verified_by=excluded.verified_by,verified_name=excluded.verified_name,
@@ -232,6 +232,9 @@ async function verifyCustodianRequest(req, res, next) {
       verified_signature_hash=excluded.verified_signature_hash,verified_at=excluded.verified_at,updated_at=now()
       WHERE borrow_request_custodian_authorizations.verified_at IS NULL`,
       [row.id,req.user.id,row.current_staff_name,row.current_signature,row.current_signature_mime,row.current_signature_hash]);
+    // A concurrent verify that committed while this one waited on the row lock leaves the
+    // INSERT a no-op; stop here so the form, audit entry and notices are written once.
+    if (!verified.rowCount) { await client.query("ROLLBACK"); return res.status(409).json({ error: "ALREADY_VERIFIED", message: "This request has already been verified." }); }
     await archiveBorrowingDocument(client,{requestId:row.id,state:"staff_verified",actorId:req.user.id});
     await writeAuditLog(client,req.user,{ action:"borrowing_custodian_verified",entityType:"borrowing_request",entityId:row.id,
       newValues:{ verifiedBy:row.current_staff_name,signatureHash:row.current_signature_hash } });
@@ -400,6 +403,18 @@ async function rejectAuthorizationRequest(req, res, next) {
       WHERE request_id=$1`, [row.request_id, req.user.id, row.full_name, reason]);
     await client.query(`UPDATE public.borrow_requests
       SET status='Rejected',updated_at=now() WHERE id=$1`, [row.request_id]);
+    // Give the reserved units back and clear the calendar hold, as a cancellation does.
+    const items = await client.query(
+      "SELECT inventory_id,quantity FROM public.borrow_request_items WHERE request_id=$1 ORDER BY inventory_id FOR UPDATE",
+      [row.request_id]);
+    for (const item of items.rows) {
+      const released = await client.query(
+        `UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1,updated_at=now()
+          WHERE id=$2 AND reserved_quantity >= $1 RETURNING id`,
+        [Number(item.quantity), item.inventory_id]);
+      if (!released.rowCount) throw new Error(`Inventory counters are inconsistent for item '${item.inventory_id}'.`);
+    }
+    await client.query("DELETE FROM public.calendar_events WHERE borrow_request_id=$1", [row.request_id]);
     await writeAuditLog(client, req.user, { action: "borrowing_professor_rejected", entityType: "borrowing_request", entityId: row.request_id,
       newValues: { reason } });
     await notifyUser(client, row.user_id, { type: "request_rejected", title: "Borrowing request rejected",

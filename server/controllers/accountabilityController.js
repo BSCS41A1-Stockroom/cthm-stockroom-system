@@ -50,9 +50,11 @@ async function listCases(req, res, next) {
          JOIN public.borrow_requests request ON request.id=accountability.request_id
         WHERE (NOT $1::boolean OR accountability.user_id=$2::uuid)
           AND ($3::boolean=false OR request.department_id=$4::bigint)
+          AND ($5::boolean=false OR request.assigned_professor_user_id=$2::uuid)
         ORDER BY CASE WHEN accountability.status IN ('open','under_review') THEN 0 ELSE 1 END,
                  accountability.created_at DESC,accountability.id DESC`,
-      [studentOnly, req.user.id, req.user.role === "staff", req.user.department_id]
+      // Custodians and department heads see their department; professors see requests assigned to them.
+      [studentOnly, req.user.id, ["staff", "department_head"].includes(req.user.role), req.user.department_id ?? null, req.user.role === "professor"]
     );
     return res.json({ cases: result.rows });
   } catch (error) { return next(error); }
@@ -79,7 +81,7 @@ async function updateCase(req, res, next) {
     }
     const updated = await client.query(
       `UPDATE public.accountability_cases SET status=$2,resolution_type=$3,resolution_note=$4,amount=$5,
-              resolved_by=CASE WHEN $6 THEN $7 ELSE NULL END,resolved_at=CASE WHEN $6 THEN now() ELSE NULL END,updated_at=now()
+              resolved_by=CASE WHEN $6::boolean THEN $7::uuid ELSE NULL END,resolved_at=CASE WHEN $6::boolean THEN now() ELSE NULL END,updated_at=now()
         WHERE id=$1 RETURNING *`,
       [req.params.id,input.status,closing ? input.resolutionType : null,closing ? input.resolutionNote : null,closing && input.resolutionType === "payment_recorded" ? input.amount : null,closing,req.user.id]
     );

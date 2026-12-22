@@ -1014,11 +1014,11 @@ async function cancelBorrowRequest(req, res, next) {
       type: `borrowing_${nextStatus.toLowerCase()}`,
       title: `Borrowing request ${nextStatus.toLowerCase()}`,
       message: `BR-${String(requestId).padStart(3, "0")} was ${nextStatus.toLowerCase()}. Reason: ${reason}`,
-      relatedPath: withdrawal ? "/my-requests" : "/requests",
+      relatedPath: "/admin/requests",
       entityType: "borrowing_request", entityId: requestId,
     };
     if (!withdrawal) await notifyUser(client, request.user_id, { ...notice, relatedPath: "/my-requests" });
-    if (request.status === "Pending") await notifyUser(client, request.assigned_professor_user_id, notice);
+    if (request.status === "Pending") await notifyUser(client, request.assigned_professor_user_id, { ...notice, relatedPath: "/professor/requests" });
     if (request.status === "Validated") {
       await notifyDepartmentRole(client, request.department_id, "staff", notice);
       await notifyRoles(client, ["admin"], notice);
