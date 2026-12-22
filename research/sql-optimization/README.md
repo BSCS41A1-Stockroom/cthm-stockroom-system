@@ -1,6 +1,29 @@
 # SQL optimization: implementation and benchmark log
 
-## Latest evidence — November 5, 2026
+## Round 2 — December 22, 2026
+
+Five more queries optimized and measured on the local benchmark PostgreSQL 17.11 (Supabase-matched settings, autocommit). Every workload is a 2 × 2 grid {original, optimized SQL} × {live indexes, + migration 050} on the same data, with results compared row by row before timing (152 of 156 cells compared and identical; the 4 others timed out at 60 s with the live indexes).
+
+| Query (call site) | Change | Result at 100,000 requests |
+| --- | --- | --- |
+| Borrowing list (`borrowController.listBorrowRequests`) | `utils/borrowRequestListQueries.js` optimized + 3 indexes | student 19.7×, professor 211× (29.8 s → 141 ms), staff/admin from > 60 s to 0.59 s / 4.4 s; rewrite alone with indexes 1.06–9.2× |
+| Notifications (`notificationController.listNotifications`) | `utils/notificationQueries.js`: window count → scalar count | admin 84× / 12.6× (rewrite, C ÷ D); small lists ~0.04 ms slower |
+| Audit log (`auditController.listAuditLogs`) | `utils/auditLogQueries.js` (+ search form) + 1 index | page 1 14.7×, page 200 19.7×, action filter 56×; text search unchanged |
+| Deadline reminders (`overdueController.processUpcomingDeadlines`) | index only; app keeps the original SQL | 311× (9.1 s → 29 ms); the rewrite was 9–11% slower with the index and is not used |
+| Commitments (`borrowController.loadValidationContext`) | `perCandidateIndexed`: no `inventory_id::text` cast, ids cleaned by `canonicalInventoryIds` | vs Dec 8: no-match 40–43×, one item 1.3–4.1×, 10-item whole month 0.71–0.94× (slower; parallel-worker trade-off) |
+
+Migration `server/migrations/050_query_performance_indexes.sql` (4 `CREATE INDEX IF NOT EXISTS`) is **not applied to the live database**; applying it needs approval. Method change: both harnesses now time in autocommit, because inside an explicit transaction the previous statement's portal clean-up (~5 ms after a heavy query) was charged to the next statement.
+
+Tests on 22 Dec: `npm test` 192 passed; `test:sql:app`, `test:sql:permanent`, `test:sql`, `test:sql:peak` passed on the local benchmark database. Not done: Supabase confirmation run, concurrency, write overhead of the new indexes, end-to-end API run against the live database.
+
+Raw reports (locally ignored, `research/sql-results/`):
+- `app-queries-2026-12-22T11-07-53-781Z-dca5df.json` — SHA-256 `d045183367898439807f619591edaa7ba4b7add0ef986549d76c9c635afa81ac`
+- `permanent-2026-12-22T11-04-19-074Z-059356.json` — SHA-256 `79776632b8c9e0509b62ce3e30179a28ba7e99a47f05bf27f04a414c180b6b1a`
+- Rejected first commitments design: `permanent-2026-12-22T10-26-07-164Z-9170a4.json` — SHA-256 `f1d1b867a40768a14df4904c6c405440215999fbedb80d2f53c1f208e992c6cc`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round2-Report-2026-12-22.docx` (SHA-256 `7e3d9d03de4b8c8cdefaeedaa48ba494a56f9bd8fdf162f5ea122919aeaa2d90`), `LMO-SQL-Optimization-Round2-Data-2026-12-22.xlsx` (SHA-256 `db96da7285fc3d1f3f30e9de60d7ece4fa7403d55d781544db418d9688fcafad`); build scripts and the presentation demo (`demo/live-demo.sql`) in `report-build-2026-12-22/`.
+
+## Evidence — November 5, 2026
 
 Connection to the disposable Supabase test project now works. `npm run test:sql` passed its PostgreSQL equivalence test (1 passed, 0 failed, 0 skipped). This verifies the implemented fixture cases, not all possible data or concurrent behavior.
 

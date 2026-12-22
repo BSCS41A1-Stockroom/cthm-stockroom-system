@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const pool = require("../config/db");
+const { queries: deadlineReminderQueries } = require("../utils/deadlineReminderQueries");
 const { writeAuditLog } = require("../utils/auditLog");
 
 function authorizedCronRequest(authorization, secret = process.env.CRON_SECRET) {
@@ -132,31 +133,10 @@ async function processUpcomingDeadlines(databasePool = pool) {
     }
 
     const upcomingResult = await client.query(
-      `SELECT request.id, request.user_id, due.event_date::text AS due_date,
-              (due.event_date - (now() AT TIME ZONE 'Asia/Manila')::date)::integer AS days_remaining,
-              outstanding.units_outstanding
-         FROM public.borrow_requests request
-         JOIN public.calendar_events due
-           ON due.borrow_request_id = request.id AND due.event_type = 'return_due'
-         JOIN LATERAL (
-           SELECT COALESCE(SUM(items.quantity - COALESCE(returned.accounted, 0)), 0)::integer AS units_outstanding
-             FROM public.borrow_request_items items
-             LEFT JOIN (
-               SELECT request_id, inventory_id,
-                      SUM(good_quantity + damaged_quantity + missing_quantity)::integer AS accounted
-                 FROM public.borrowing_return_items
-                GROUP BY request_id, inventory_id
-             ) returned ON returned.request_id = items.request_id
-                       AND returned.inventory_id = items.inventory_id
-            WHERE items.request_id = request.id
-         ) outstanding ON true
-        WHERE request.status = 'Borrowed'
-          AND request.user_id IS NOT NULL
-          AND due.event_date BETWEEN (now() AT TIME ZONE 'Asia/Manila')::date
-                                 AND (now() AT TIME ZONE 'Asia/Manila')::date + 3
-          AND outstanding.units_outstanding > 0
-        ORDER BY request.id
-        FOR UPDATE OF request`
+      // Original SQL on purpose: once migration 050 adds the (request_id, inventory_id) item
+      // index, PostgreSQL already reads return history per request item here, and the
+      // hand-written rewrite (deadlineReminderQueries.optimized) was not faster (2026-12-22).
+      deadlineReminderQueries.baseline
     );
 
     let notificationsCreated = 0;

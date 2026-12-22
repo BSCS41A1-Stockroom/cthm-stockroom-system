@@ -60,13 +60,34 @@ LEFT JOIN LATERAL (
 ${predicate}
 GROUP BY bri.inventory_id`;
 
-const queries = Object.freeze({ baseline, candidateRestricted, perCandidate });
+// perCandidateIndexed (2026-12-22): perCandidate with an index-usable item filter.
+// "bri.inventory_id::text = ANY($1::text[])" casts every row's column, so PostgreSQL
+// cannot use the (inventory_id, request_id) index and reads the whole item table.
+// The replacement casts the requested ids once instead of every row. With node-pg's
+// unnamed statements PostgreSQL plans each call with the actual ids, folds the cast to a
+// constant bigint array and uses per-value statistics (a hot item still gets a scan).
+// "::bigint[]" fails on text such as "abc", so callers must pass ids through
+// canonicalInventoryIds (commitmentParameters does). That never changes a result: text
+// equals bigint::text only for the canonical decimal form of a bigint (optional "-", no
+// leading zeros or spaces, in range), so the values it drops could never match.
+const castFilter = 'bri.inventory_id::text = ANY($1::text[])';
+const indexedFilter = 'bri.inventory_id = ANY($1::text[]::bigint[])';
+if (perCandidate.split(castFilter).length !== 2) throw new Error('commitmentQueries: item filter not found exactly once');
+const perCandidateIndexed = perCandidate.replace(castFilter, () => indexedFilter);
+
+const queries = Object.freeze({ baseline, candidateRestricted, perCandidate, perCandidateIndexed });
 function queryFor(strategy = 'baseline') {
   if (!Object.hasOwn(queries, strategy)) throw new TypeError('Unknown commitment query strategy');
   return queries[strategy];
 }
+const CANONICAL_BIGINT = /^(0|-?[1-9][0-9]{0,18})$/;
+const BIGINT_MIN = -(2n ** 63n), BIGINT_MAX = 2n ** 63n - 1n;
+function canonicalInventoryIds(inventoryIds) {
+  return inventoryIds.filter((id) => typeof id === 'string' && CANONICAL_BIGINT.test(id)
+    && BigInt(id) >= BIGINT_MIN && BigInt(id) <= BIGINT_MAX);
+}
 function commitmentParameters(inventoryIds, request) {
-  return [inventoryIds, ['Pending', 'Validated', 'Approved'], request.returnDate,
+  return [canonicalInventoryIds(inventoryIds), ['Pending', 'Validated', 'Approved'], request.returnDate,
     request.borrowDate, request.startTime, request.endTime];
 }
-module.exports = { queries, queryFor, commitmentParameters };
+module.exports = { queries, queryFor, commitmentParameters, canonicalInventoryIds };

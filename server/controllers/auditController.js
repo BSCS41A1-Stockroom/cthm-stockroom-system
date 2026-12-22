@@ -1,6 +1,7 @@
 "use strict";
 
 const pool = require("../config/db");
+const { auditQueryFor } = require("../utils/auditLogQueries");
 
 const PAGE_SIZE = 25;
 const ACTION_PATTERN = /^[a-z0-9_]{1,80}$/;
@@ -18,17 +19,7 @@ async function listAuditLogs(req, res, next) {
   const values = [filters.action, filters.entityType, filters.search, PAGE_SIZE, (filters.page - 1) * PAGE_SIZE];
   try {
     const result = await pool.query(
-      `SELECT id, actor_user_id, actor_email, actor_name, actor_role, action,
-              entity_type, entity_id, old_values, new_values, metadata, created_at,
-              count(*) over()::integer AS total_count
-         FROM public.audit_logs
-        WHERE ($1 = '' OR action = $1)
-          AND ($2 = '' OR entity_type = $2)
-          AND ($3 = '' OR actor_name ILIKE '%' || $3 || '%'
-               OR actor_email ILIKE '%' || $3 || '%'
-               OR entity_id ILIKE '%' || $3 || '%')
-        ORDER BY created_at DESC, id DESC
-        LIMIT $4 OFFSET $5`,
+      auditQueryFor(values) /* optimized 2026-12-22; original: queries.baseline in utils/auditLogQueries.js */,
       values
     );
     return res.json({
