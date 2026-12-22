@@ -1,5 +1,54 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 6 — December 23, 2026: the daily overdue job
+
+The Vercel cron (`GET /api/jobs/overdue`, 00:00 UTC) sent its writes one statement per request inside a locking transaction. `processOverdueBorrowings` (in `server/controllers/overdueController.js`) sent 3 statements per overdue request (student notice, staff notices, update). On first detection it also sent a case insert, one audit INSERT per case, and a detected-audit row. `processUpcomingDeadlines` sent 1 INSERT per reminder. Both now send a fixed number of statements: the overdue step 7 (6 when everything was detected before), reminders 5.
+
+- The messages and keys are still built in JavaScript and passed as arrays (`unnest(...) WITH ORDINALITY`).
+- One `INSERT … SELECT` writes the student and staff notices (cross join with active professors and admins).
+- One statement writes the cases with `LEFT JOIN LATERAL` return sums, and a data-modifying CTE writes their audit rows plus the detected rows in the original order.
+- `UPDATE … WHERE id = ANY($1)` marks the requests.
+
+The original is kept byte for byte in `server/benchmarks/overdueJobBaseline.js`. No migration is needed.
+
+Harness `benchmarks/overdueJob.js` (`npm run benchmark:sql:job`, support in `overdueJobSupport.js`):
+- It calls the job functions as the controller does, through a one-connection pool wrapper. The wrapper counts statements, re-points `public.`, and turns COMMIT into an in-transaction snapshot followed by ROLLBACK, so every run starts from the same rows.
+- Design: {original, set-based} × {live indexes, + 050–052} × N = 10, 100, 1,000 overdue requests × {first detection, next day, same-day rerun}, on 100,000 synthetic requests with 41 active professors and admins. Reminders are measured once per index state.
+- Written rows and return values were identical in every workload before timing.
+
+| N | State | Statements | Live indexes A → B, A ÷ B | + 050–052 C ÷ D | Modelled at 31.5 ms RTT |
+| --- | --- | --- | --- | --- | --- |
+| 10 | first detection | 66 → 7 | 107 ms → 28.7 ms, 3.74× (CI 3.62–4.04) | 3.54× (CI 3.32–3.74) | 2.19 s → 249 ms |
+| 10 | next day | 34 → 6 | 47.3 ms → 13.1 ms, 3.60× (CI 3.38–4.28) | 3.53× (CI 3.39–3.66) | 1.12 s → 202 ms |
+| 10 | same-day rerun | 34 → 6 | 32.0 ms → 6.2 ms, 5.18× (CI 4.88–5.28) | 5.04× (CI 4.89–5.29) | 1.10 s → 195 ms |
+| 100 | first detection | 670 → 7 | 960 ms → 81.7 ms, 11.7× (CI 10.86–12.58) | 7.21× (CI 6.93–7.37) | 22.07 s → 302 ms |
+| 100 | next day | 304 → 6 | 437 ms → 63.7 ms, 6.85× (CI 6.16–7.50) | 6.53× (CI 6.16–6.93) | 10.01 s → 253 ms |
+| 100 | same-day rerun | 304 → 6 | 332 ms → 28.1 ms, 11.8× (CI 11.15–12.55) | 11.7× (CI 10.87–12.04) | 9.91 s → 217 ms |
+| 1,000 | first detection | 6,775 → 7 | 9.06 s → 936 ms, 9.68× (3 runs, no CI) | 4.97× (CI 3.81–5.82) | 222.52 s → 1.16 s |
+| 1,000 | next day | 3,004 → 6 | 3.91 s → 949 ms, 4.12× (CI 3.46–4.97) | 4.25× (CI 3.49–4.65) | 98.56 s → 1.14 s |
+| 1,000 | same-day rerun | 3,004 → 6 | 2.71 s → 220 ms, 12.3× (CI 11.91–12.64) | 12.3× (CI 11.62–13.08) | 97.36 s → 409 ms |
+| 3,060 reminders | first run | 3,064 → 5 | 10.59 s → 9.92 s, 1.07× (3 runs, no CI) | 7.81× (CI 7.21–8.13) | 107.12 s → 10.08 s |
+
+- Faster with 95% confidence in 19/19 comparisons that have an interval; slower in 0. Runs over 5 s get only 3 timed runs, so no interval.
+- Ratios below 1: none.
+- Without 050, the original's per-request case insert reads all of `borrow_request_items` (live has no `request_id` index). That is why its lead is larger under the live indexes.
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip.
+- From this PC to the live Supabase pooler (ap-southeast-1), `SELECT 1` takes a median of 31.5 ms (p95 37.0 ms, 60 runs, read-only).
+- The Vercel function's region is set in the dashboard, not the repo, so the production round trip is unknown.
+- Statement counts are exact: the original sends 4 + 3N, plus 2N + cases on the first day.
+
+**Found by the equivalence test:** an item listed twice on one request (the live schema allows it) made the first rewrite create the case from the other row. The cases are now ordered by `inventory_id, item.id`, which matches the original's item-id read order.
+
+Tests on 23 Dec:
+- Server `npm test`: 211 passed (unit tests rewritten for arrays, fixed statement counts, no writes when idle).
+- `test:sql:job`: both index states, edge cases (no student account, 1 day, returned items, existing case, duplicate item, no items, notice already sent, reminders today and ahead), first/next day/rerun/reminders/idle, identical rows. It caught 7 of 8 deliberate mutations; the 8th (dropping `GREATEST(...,1)`) is an equivalent mutant.
+- Live database, read-only: no triggers on the job's tables; 1 overdue request and 7 active professors and admins on 23 Dec.
+
+Raw report (locally ignored, `research/sql-results/`): `overdue-job-2026-12-22T16-53-47-539Z-068283.json` — SHA-256 `0150dde38117183c90a3e11c85761e0d9783ef072f3bec47f7dfc518970c1cbf`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round6-Report-2026-12-23.docx` (SHA-256 `5fe39730e7109f368285c138841f0bcc1ccc1b2c5a245ff37e0c1faa93e864d5`), `LMO-SQL-Optimization-Round6-Data-2026-12-23.xlsx` (SHA-256 `dc91dcf0b1ab3d6fad20463ec2a7b89e87c4c16edfc372de7b84e25f31e7909d`); build scripts, the round-trip measurement and the presentation demo (`demo/live-demo.js`, tested output alongside) in `report-build-2026-12-23-round6/`.
+
 ## Round 5 — December 22–23, 2026: row-level security on the browser's Supabase reads
 
 The browser reads `calendar_events` (student and admin Calendar), `inventory` (Borrowing, admin Inventory, Hero, LowStockAlerts), `laboratory_rooms` (admin Calendar) and `profiles` (AuthContext) directly through supabase-js, so every row passes the table's SELECT policy. The live policies call the SECURITY DEFINER helpers `current_user_role()`, `current_user_department_id()` and `current_user_is_active()` directly; PostgreSQL cannot inline them, so they (and their `profiles` lookup) run once per row checked. Migration `server/migrations/053_rls_initplan_policies.sql` rewrites the calendar, inventory and rooms policies with each call as `(select …)` (an InitPlan, once per query); the rules are otherwise the live text exactly. The student and admin calendars also stopped reading every event: they send `.gte("event_date", from)` with `from = eventWindowStart(...)` (earliest of month-grid start, selected week start, today), with a stale-load guard.

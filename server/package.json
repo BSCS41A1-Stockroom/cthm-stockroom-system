@@ -24,7 +24,9 @@
     "benchmark:sql:peak": "node benchmarks/peakDemand.js",
     "test:sql:app": "node --test --test-isolation=none integration/appQueries.test.js",
     "test:sql:rls": "node --test --test-isolation=none integration/rlsPolicies.test.js",
+    "test:sql:job": "node --test --test-isolation=none integration/overdueJob.test.js",
     "benchmark:sql:app": "node benchmarks/appQueries.js",
-    "benchmark:sql:report-page": "node benchmarks/reportSummaryPage.js"
+    "benchmark:sql:report-page": "node benchmarks/reportSummaryPage.js",
+    "benchmark:sql:job": "node benchmarks/overdueJob.js"
   }
 }
