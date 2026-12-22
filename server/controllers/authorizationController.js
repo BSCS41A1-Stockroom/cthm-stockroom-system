@@ -7,6 +7,7 @@ const { notifyDepartmentRole, notifyRoles, notifyUser } = require("../utils/noti
 const generateBorrowerForm = require("../generateBorrowerForm");
 const { archiveBorrowingDocument } = require("../utils/borrowingDocumentArchive");
 const { findClosure } = require("../utils/calendarClosures");
+const { releaseReservedItems } = require("../utils/reservations");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const IMAGE = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/;
@@ -424,13 +425,7 @@ async function rejectAuthorizationRequest(req, res, next) {
     const items = await client.query(
       "SELECT inventory_id,quantity FROM public.borrow_request_items WHERE request_id=$1 ORDER BY inventory_id FOR UPDATE",
       [row.request_id]);
-    for (const item of items.rows) {
-      const released = await client.query(
-        `UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1,updated_at=now()
-          WHERE id=$2 AND reserved_quantity >= $1 RETURNING id`,
-        [Number(item.quantity), item.inventory_id]);
-      if (!released.rowCount) throw new Error(`Inventory counters are inconsistent for item '${item.inventory_id}'.`);
-    }
+    await releaseReservedItems(client, items.rows, (id) => `Inventory counters are inconsistent for item '${id}'.`);
     await client.query("DELETE FROM public.calendar_events WHERE borrow_request_id=$1", [row.request_id]);
     await writeAuditLog(client, req.user, { action: "borrowing_professor_rejected", entityType: "borrowing_request", entityId: row.request_id,
       newValues: { reason } });

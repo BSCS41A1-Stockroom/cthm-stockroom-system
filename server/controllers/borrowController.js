@@ -19,7 +19,8 @@ const {
 } = require("../algorithms/conflictDetection");
 const { writeAuditLog } = require("../utils/auditLog");
 const { notifyDepartmentRole, notifyRoles, notifyUser } = require("../utils/notifications");
-const { loadInventoryCommitment, usableInventoryQuantity } = require("../utils/inventoryCommitments");
+const { loadInventoryCommitments, usableInventoryQuantity } = require("../utils/inventoryCommitments");
+const { releaseReservedItems } = require("../utils/reservations");
 const { parseAssetQr, verifyClaimTicket, verifyReturnTicket } = require("../utils/qrCredential");
 const { processExpiredRequests } = require("./overdueController");
 const { createTransactionReceipt } = require("../utils/transactionReceipt");
@@ -756,6 +757,214 @@ async function reserveRequestItems(client, requestId, items) {
   );
 }
 
+// Round 8 (2026-12-23): the inventory side of a staff status change (a release, or a rejection
+// that gives the reserved units back). The original loop (benchmarks/handoverBaseline.js) sent,
+// per item, a row lock, at release the item's commitment query, and a counter UPDATE: 2 or 3
+// statements an item. Two or more items now take:
+//   1. the row locks in one statement, in inventory id order as before;
+//   2. at release, every item's commitment in one statement (loadInventoryCommitments; the same
+//      numbers as the per-item query, and read after the locks, as before);
+//   3. the per-item checks, in item order, with the same responses; serialized assets are written
+//      per asset, unchanged; the counter guard (no count below zero) is checked here on the locked
+//      rows, item by item, so an inconsistent item still stops the loop where it did;
+//   4. one UPDATE of all the counters (each row is already locked).
+// One item runs the original three statements. Returns null, or { status, body } for a refusal;
+// the caller rolls back and sends it.
+async function applyStatusInventory(client, {
+  requestId, request, nextStatus, items, scannedAssets, consumedAssetIds, releaseReturnDate, userId,
+}) {
+  const ids = [...new Set(items.map((item) => String(item.inventory_id)))];
+  const lockedById = new Map();
+  if (ids.length === 1) {
+    const locked = await client.query(
+      `SELECT *
+         FROM inventory
+        WHERE id = $1
+        FOR UPDATE`,
+      [items[0].inventory_id]
+    );
+    if (locked.rowCount) lockedById.set(ids[0], locked.rows[0]);
+  } else if (ids.length) {
+    const locked = await client.query(
+      `SELECT *
+         FROM inventory
+        WHERE id = ANY($1::bigint[])
+        ORDER BY id
+        FOR UPDATE`,
+      [ids]
+    );
+    for (const row of locked.rows) lockedById.set(String(row.id), row);
+  }
+
+  // As before, an item whose row is gone stops the loop before its commitment is used.
+  const commitments = nextStatus === "Borrowed"
+    ? await loadInventoryCommitments(client, ids.filter((id) => lockedById.has(id)), requestId)
+    : new Map();
+
+  const counters = new Map();
+  for (const item of items) {
+    const id = String(item.inventory_id);
+    const lockedRow = lockedById.get(id);
+    if (!lockedRow) {
+      throw new Error(
+        `Inventory item '${item.inventory_id}' no longer exists.`
+      );
+    }
+
+    if (nextStatus === "Borrowed") {
+      const commitment = commitments.get(id);
+      const required = commitment.borrowed + Number(item.quantity);
+
+      if (!commitment.valid || !Number.isSafeInteger(required)) {
+        return { status: 409, body: {
+          error: "INVALID_COMMITMENT_DATA",
+          message:
+            "Existing borrowing commitments are inconsistent. The release was not processed.",
+        } };
+      }
+
+      if (usableInventoryQuantity(lockedRow) < required) {
+        return { status: 409, body: {
+          error: "INSUFFICIENT_INVENTORY_AT_RELEASE",
+          message:
+            `Inventory item '${item.inventory_id}' no longer has enough physical units for release.`,
+        } };
+      }
+
+      if (lockedRow.tracking_type === "serialized") {
+        const matchingAssets = scannedAssets.filter(
+          (asset) => String(asset.inventory_id) === String(item.inventory_id)
+        );
+
+        if (matchingAssets.length !== Number(item.quantity)) {
+          return { status: 409, body: {
+            error: "SERIALIZED_ASSET_COUNT_MISMATCH",
+            message:
+              `Scan exactly ${item.quantity} serialized asset(s) for '${lockedRow.item_name}'.`,
+          } };
+        }
+
+        const unavailable = matchingAssets.find(
+          (asset) =>
+            asset.status !== "available" ||
+            !["good", "fair"].includes(asset.condition) ||
+            (
+              asset.next_inspection_date &&
+              String(asset.next_inspection_date).slice(0, 10) <= releaseReturnDate
+            )
+        );
+
+        if (unavailable) {
+          return { status: 409, body: {
+            error: "ASSET_NOT_AVAILABLE",
+            message:
+              `${unavailable.asset_number} is borrowed, under maintenance, retired, due for inspection, or not in releasable condition.`,
+          } };
+        }
+
+        for (const asset of matchingAssets) {
+          consumedAssetIds.add(String(asset.id));
+
+          await client.query(
+            `INSERT INTO public.borrowing_asset_assignments
+              (
+                request_id,
+                inventory_id,
+                asset_id,
+                released_by
+              )
+             VALUES ($1,$2,$3,$4)`,
+            [requestId, item.inventory_id, asset.id, userId]
+          );
+
+          const assigned = await client.query(
+            `UPDATE public.inventory_assets
+                SET status='borrowed',
+                    current_borrow_request_id=$1,
+                    current_borrower_user_id=$2,
+                    updated_at=now()
+              WHERE id=$3
+                AND status='available'
+                AND (
+                  next_inspection_date IS NULL
+                  OR next_inspection_date > $4::date
+                )
+           RETURNING id`,
+            [requestId, request.user_id, asset.id, releaseReturnDate]
+          );
+
+          if (!assigned.rowCount) {
+            throw new Error(
+              `Serialized asset '${asset.asset_number}' changed while it was being released.`
+            );
+          }
+        }
+      }
+    }
+
+    // The original UPDATE's guard, on the locked row and the changes before it.
+    const delta = inventoryDeltas(request.status, nextStatus, Number(item.quantity));
+    const counter = counters.get(id) ?? {
+      reserved: Number(lockedRow.reserved_quantity),
+      borrowed: Number(lockedRow.borrowed_quantity),
+      deltaReserved: 0,
+      deltaBorrowed: 0,
+    };
+    if (counter.reserved + delta.reserved < 0 || counter.borrowed + delta.borrowed < 0) {
+      throw new Error(
+        `Inventory counters are inconsistent for item '${item.inventory_id}'.`
+      );
+    }
+    counter.reserved += delta.reserved;
+    counter.borrowed += delta.borrowed;
+    counter.deltaReserved += delta.reserved;
+    counter.deltaBorrowed += delta.borrowed;
+    counters.set(id, counter);
+  }
+
+  const changes = [...counters.entries()];
+  if (changes.length === 1) {
+    const [[id, counter]] = changes;
+    const inventoryResult = await client.query(
+      `UPDATE inventory
+          SET reserved_quantity =
+                reserved_quantity + $1,
+              borrowed_quantity =
+                borrowed_quantity + $2,
+              updated_at = now()
+        WHERE id = $3
+          AND reserved_quantity + $1 >= 0
+          AND borrowed_quantity + $2 >= 0
+      RETURNING id`,
+      [counter.deltaReserved, counter.deltaBorrowed, id]
+    );
+    if (!inventoryResult.rowCount) {
+      throw new Error(`Inventory counters are inconsistent for item '${id}'.`);
+    }
+  } else if (changes.length) {
+    const inventoryResult = await client.query(
+      `UPDATE inventory
+          SET reserved_quantity = inventory.reserved_quantity + change.reserved,
+              borrowed_quantity = inventory.borrowed_quantity + change.borrowed,
+              updated_at = now()
+         FROM unnest($1::bigint[], $2::integer[], $3::integer[]) AS change(id, reserved, borrowed)
+        WHERE inventory.id = change.id
+          AND inventory.reserved_quantity + change.reserved >= 0
+          AND inventory.borrowed_quantity + change.borrowed >= 0
+      RETURNING inventory.id`,
+      [
+        changes.map(([id]) => id),
+        changes.map(([, counter]) => counter.deltaReserved),
+        changes.map(([, counter]) => counter.deltaBorrowed),
+      ]
+    );
+    if (inventoryResult.rowCount !== changes.length) {
+      throw new Error("Inventory counters are inconsistent for this request.");
+    }
+  }
+  return null;
+}
+
 async function withValidation(body, persist, databasePool = pool, validationOptions = {}) {
   const request = normalizeRequest(body);
   const shapeErrors = validateBorrowingRequestShape(request);
@@ -1026,14 +1235,7 @@ async function cancelBorrowRequest(req, res, next) {
       "SELECT inventory_id,quantity FROM public.borrow_request_items WHERE request_id=$1 ORDER BY inventory_id FOR UPDATE",
       [requestId]
     );
-    for (const item of items.rows) {
-      const released = await client.query(
-        `UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1,updated_at=now()
-          WHERE id=$2 AND reserved_quantity >= $1 RETURNING id`,
-        [Number(item.quantity), item.inventory_id]
-      );
-      if (!released.rowCount) throw new Error(`Inventory counters are inconsistent for item '${item.inventory_id}'.`);
-    }
+    await releaseReservedItems(client, items.rows, (id) => `Inventory counters are inconsistent for item '${id}'.`);
 
     const nextStatus = withdrawal ? "Withdrawn" : "Cancelled";
     const reason = reasonInput || "Withdrawn by student.";
@@ -1559,195 +1761,12 @@ async function updateBorrowRequestStatus(req, res, next) {
       }
     }
 
-    for (const item of itemsResult.rows) {
-      const lockedInventory = await client.query(
-        `SELECT *
-           FROM inventory
-          WHERE id = $1
-          FOR UPDATE`,
-        [item.inventory_id]
-      );
-
-      if (!lockedInventory.rowCount) {
-        throw new Error(
-          `Inventory item '${item.inventory_id}' no longer exists.`
-        );
-      }
-
-      if (nextStatus === "Borrowed") {
-        const commitment =
-          await loadInventoryCommitment(
-            client,
-            item.inventory_id,
-            requestId
-          );
-
-        const required =
-          commitment.borrowed +
-          Number(item.quantity);
-
-        if (
-          !commitment.valid ||
-          !Number.isSafeInteger(required)
-        ) {
-          await client.query("ROLLBACK");
-
-          return res.status(409).json({
-            error: "INVALID_COMMITMENT_DATA",
-            message:
-              "Existing borrowing commitments are inconsistent. The release was not processed.",
-          });
-        }
-
-        if (
-          usableInventoryQuantity(
-            lockedInventory.rows[0]
-          ) < required
-        ) {
-          await client.query("ROLLBACK");
-
-          return res.status(409).json({
-            error:
-              "INSUFFICIENT_INVENTORY_AT_RELEASE",
-            message:
-              `Inventory item '${item.inventory_id}' no longer has enough physical units for release.`,
-          });
-        }
-
-        if (
-          lockedInventory.rows[0].tracking_type ===
-          "serialized"
-        ) {
-          const matchingAssets =
-            scannedAssets.filter(
-              (asset) =>
-                String(asset.inventory_id) ===
-                String(item.inventory_id)
-            );
-
-          if (
-            matchingAssets.length !==
-            Number(item.quantity)
-          ) {
-            await client.query("ROLLBACK");
-
-            return res.status(409).json({
-              error:
-                "SERIALIZED_ASSET_COUNT_MISMATCH",
-              message:
-                `Scan exactly ${item.quantity} serialized asset(s) for '${lockedInventory.rows[0].item_name}'.`,
-            });
-          }
-
-          const unavailable =
-            matchingAssets.find(
-              (asset) =>
-                asset.status !== "available" ||
-                !["good", "fair"].includes(
-                  asset.condition
-                ) ||
-                (
-                  asset.next_inspection_date &&
-                  String(
-                    asset.next_inspection_date
-                  ).slice(0, 10) <=
-                    releaseReturnDate
-                )
-            );
-
-          if (unavailable) {
-            await client.query("ROLLBACK");
-
-            return res.status(409).json({
-              error: "ASSET_NOT_AVAILABLE",
-              message:
-                `${unavailable.asset_number} is borrowed, under maintenance, retired, due for inspection, or not in releasable condition.`,
-            });
-          }
-
-          for (const asset of matchingAssets) {
-            consumedAssetIds.add(
-              String(asset.id)
-            );
-
-            await client.query(
-              `INSERT INTO public.borrowing_asset_assignments
-                (
-                  request_id,
-                  inventory_id,
-                  asset_id,
-                  released_by
-                )
-               VALUES ($1,$2,$3,$4)`,
-              [
-                requestId,
-                item.inventory_id,
-                asset.id,
-                req.user.id,
-              ]
-            );
-
-            const assigned =
-              await client.query(
-                `UPDATE public.inventory_assets
-                    SET status='borrowed',
-                        current_borrow_request_id=$1,
-                        current_borrower_user_id=$2,
-                        updated_at=now()
-                  WHERE id=$3
-                    AND status='available'
-                    AND (
-                      next_inspection_date IS NULL
-                      OR next_inspection_date > $4::date
-                    )
-               RETURNING id`,
-                [
-                  requestId,
-                  request.user_id,
-                  asset.id,
-                  releaseReturnDate,
-                ]
-              );
-
-            if (!assigned.rowCount) {
-              throw new Error(
-                `Serialized asset '${asset.asset_number}' changed while it was being released.`
-              );
-            }
-          }
-        }
-      }
-
-      const delta = inventoryDeltas(
-        request.status,
-        nextStatus,
-        Number(item.quantity)
-      );
-
-      const inventoryResult =
-        await client.query(
-          `UPDATE inventory
-              SET reserved_quantity =
-                    reserved_quantity + $1,
-                  borrowed_quantity =
-                    borrowed_quantity + $2,
-                  updated_at = now()
-            WHERE id = $3
-              AND reserved_quantity + $1 >= 0
-              AND borrowed_quantity + $2 >= 0
-          RETURNING id`,
-          [
-            delta.reserved,
-            delta.borrowed,
-            item.inventory_id,
-          ]
-        );
-
-      if (!inventoryResult.rowCount) {
-        throw new Error(
-          `Inventory counters are inconsistent for item '${item.inventory_id}'.`
-        );
-      }
+    const inventoryRefusal = await applyStatusInventory(client, {
+      requestId, request, nextStatus, items: itemsResult.rows, scannedAssets, consumedAssetIds, releaseReturnDate, userId: req.user.id,
+    });
+    if (inventoryRefusal) {
+      await client.query("ROLLBACK");
+      return res.status(inventoryRefusal.status).json(inventoryRefusal.body);
     }
 
     const updatedResult = await client.query(
@@ -2625,13 +2644,7 @@ async function rescheduleBorrowRequest(req, res, next) {
             !== JSON.stringify(original.items.map((item) => [String(item.inventoryId), Number(item.quantity)]))) {
           throw Object.assign(new Error("Request items changed. Refresh and try again."), { status: 409 });
         }
-        for (const item of items.rows) {
-          const released = await client.query(
-            `UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1,updated_at=now()
-              WHERE id=$2 AND reserved_quantity >= $1 RETURNING id`, [item.quantity, item.inventory_id]
-          );
-          if (!released.rowCount) throw new Error("Inventory reservation is inconsistent.");
-        }
+        await releaseReservedItems(client, items.rows, () => "Inventory reservation is inconsistent.");
         await client.query(
           `UPDATE public.borrow_requests SET status='Withdrawn',cancelled_by=$2,cancelled_at=now(),
              cancellation_reason=$3,cancellation_type='withdrawn',updated_at=now() WHERE id=$1`,
@@ -2662,6 +2675,7 @@ async function rescheduleBorrowRequest(req, res, next) {
 // ... cancellation and other functions remain the same ...
 
 module.exports = {
+  applyStatusInventory,
   authenticatedStudentRequest,
   cancelBorrowRequest,
   createBorrowRequest,

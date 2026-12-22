@@ -1,5 +1,68 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 8 — December 23, 2026: handing items over and giving reservations back
+
+The actions after a submission worked one item at a time, each statement a round trip inside a transaction holding row locks:
+- A staff status change (`applyStatusInventory`, taken out of `updateBorrowRequestStatus` in `server/controllers/borrowController.js`) locked each inventory row, ran the commitment query for it at release, and updated its counters: 3K statements at release, 2K at a rejection. It now locks all rows in one `SELECT … WHERE id = ANY($1) ORDER BY id FOR UPDATE`, reads all commitments in one query, runs the same per-item checks in JavaScript in the same order, and writes all counters in one `UPDATE … FROM unnest(...)`: 3 and 2 statements. Serialized assets are still written per asset.
+- The commitment query (the event-based peak-demand thesis query, rounds 1–2) has a multi-item form, `byInventory` in `server/utils/peakDemandQueries.js`: `= ANY($1)`, `PARTITION BY inventory_id`, and a zero row for an item without bookings. `loadInventoryCommitments` (`server/utils/inventoryCommitments.js`) uses it for two or more items.
+  A plain join was slower than the separate queries from 3 items in a first, discarded run (commitment check 0.61×, release 0.73× at K = 3): the planner under-estimated active requests (about 9,600 estimated against 31,000) and hashed all of them. Each line now looks its request up by primary key in a `CROSS JOIN LATERAL (… OFFSET 0)`, the single-item query's plan; the plain join stays faster only from about 10 items (exploratory 15-run comparison: 10 items 34.1 against 38.1 ms), which no live request reaches.
+- Giving reservations back (cancellation, withdrawal, professor rejection, reschedule, nightly expiry) sent one UPDATE per item from four copies of the same loop. `releaseReservedItems` (`server/utils/reservations.js`) now sends one statement: a MATERIALIZED CTE locks the rows `ORDER BY id FOR UPDATE`, then one UPDATE; the error names the same first short item.
+- One item keeps the original statements everywhere.
+
+Lock order is kept: every new multi-row statement locks in inventory id order before writing (a bare `UPDATE … FROM` locks in plan order). READ COMMITTED re-checks a row changed by a committed concurrent transaction, so such a change is counted. Both are tested with two sessions.
+
+The originals are kept in `server/benchmarks/handoverBaseline.js` (the release loop byte for byte from 05ef765). No migration is needed.
+
+Harness `benchmarks/handover.js` (`npm run benchmark:sql:handover`, support in `handoverSupport.js`):
+- It builds the request inside a rolled-back transaction (untimed), calls each piece of code as the app does on one pooled connection, and counts statements.
+- The live inventory triggers are reproduced.
+- Before timing, the answers and every row written were identical in every workload.
+
+| Code | Size | Statements | Live indexes A → B, A ÷ B | + 050–052 C ÷ D | Modelled at 32.2 ms RTT |
+| --- | --- | --- | --- | --- | --- |
+| staff release | K = 1 | 3 → 3 | 7.688 → 7.548 ms, 1.02× (CI 0.95–1.05) | 1.00× (CI 0.90–1.14) | 104 ms → 104 ms |
+| staff release | K = 2 | 6 → 3 | 13.419 → 11.347 ms, 1.18× (CI 1.12–1.26) | 1.20× (CI 1.15–1.26) | 207 ms → 108 ms |
+| staff release | K = 3 | 9 → 3 | 17.754 → 14.586 ms, 1.22× (CI 1.15–1.28) | 1.33× (CI 1.21–1.38) | 308 ms → 111 ms |
+| staff release | K = 10 | 30 → 3 | 54.070 → 35.326 ms, 1.53× (CI 1.42–1.58) | 1.40× (CI 1.32–1.46) | 1.02 s → 132 ms |
+| staff rejection | K = 1 | 2 → 2 | 0.534 → 0.620 ms, 0.86× (CI 0.80–1.00) | 1.01× (CI 0.92–1.04) | 64.9 ms → 65.0 ms |
+| staff rejection | K = 2 | 4 → 2 | 0.969 → 0.634 ms, 1.53× (CI 1.41–1.65) | 1.56× (CI 1.46–1.66) | 130 ms → 65.0 ms |
+| staff rejection | K = 3 | 6 → 2 | 1.354 → 0.632 ms, 2.14× (CI 2.02–2.24) | 2.12× (CI 2.01–2.23) | 195 ms → 65.0 ms |
+| staff rejection | K = 10 | 20 → 2 | 4.128 → 0.765 ms, 5.40× (CI 5.21–5.79) | 6.00× (CI 5.57–6.42) | 648 ms → 65.2 ms |
+| give reservations back | K = 1 | 1 → 1 | 0.293 → 0.314 ms, 0.93× (CI 0.83–1.21) | 0.98× (CI 0.94–1.04) | 32.5 ms → 32.5 ms |
+| give reservations back | K = 2 | 2 → 1 | 0.511 → 0.517 ms, 0.99× (CI 0.89–1.08) | 1.03× (CI 0.98–1.11) | 64.9 ms → 32.7 ms |
+| give reservations back | K = 3 | 3 → 1 | 0.726 → 0.523 ms, 1.39× (CI 1.28–1.46) | 1.44× (CI 1.31–1.50) | 97.3 ms → 32.7 ms |
+| give reservations back | K = 10 | 10 → 1 | 2.136 → 0.666 ms, 3.21× (CI 2.96–3.45) | 4.00× (CI 3.66–4.25) | 324 ms → 32.9 ms |
+| commitment check | K = 1 | 1 → 1 | 6.658 → 6.784 ms, 0.98× (CI 0.93–1.03) | 0.93× (CI 0.87–1.04) | 38.9 ms → 39.0 ms |
+| commitment check | K = 2 | 2 → 1 | 12.220 → 10.704 ms, 1.14× (CI 1.08–1.20) | 1.20× (CI 1.09–1.33) | 76.6 ms → 42.9 ms |
+| commitment check | K = 3 | 3 → 1 | 17.736 → 14.306 ms, 1.24× (CI 1.19–1.37) | 1.21× (CI 1.17–1.25) | 114 ms → 46.5 ms |
+| commitment check | K = 10 | 10 → 1 | 55.246 → 42.252 ms, 1.31× (CI 1.18–1.36) | 1.36× (CI 1.30–1.43) | 377 ms → 74.5 ms |
+
+- Faster with 95% confidence in 22/32 comparisons; slower in 0. K = 1 sends the same statements in both versions.
+
+**Whole actions (statements counted by driving the real server over HTTP at 05ef765 and after, local copy of the live schema, fictional data):**
+- A release saves 3(K − 1), a staff rejection 2(K − 1), a cancellation, withdrawal or professor rejection K − 1, the nightly job K − 1 per expired request. A 2-item release goes 31 → 28; the job with three expired requests of 1, 2 and 3 items goes 37 → 34.
+- Live, read-only on 23 Dec: 26 requests with items (1 Borrowed × 2; 5 Expired × 1; 2 Expired × 2; 2 Rejected × 1; 1 Rejected × 2; 10 Returned × 1; 5 Returned × 2); none has more than 2 items; no serialized assets. Averaged over the 16 released requests a release saves 1.12 statements, about 36.2 ms at the measured round trip (model). Small today; it grows per item.
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip.
+- From this PC to the live Supabase pooler, `SELECT 1` takes a median of 32.2 ms (p95 37.6 ms, 60 runs, read-only, 2026-12-22 20:30 UTC).
+- The Vercel function's region is not in the repository, so the production round trip is unknown.
+
+Tests on 23 Dec:
+- Server `npm test`: 221 passed.
+- `test:sql:handover`: 9 passed, both index states, covering:
+  - the multi-item commitment query against the single-item one for every item, including malformed bookings and a backwards date range;
+  - status changes for 1, 2 and 10 items, a repeated item, serialized and bulk items together, every refusal on the second item, short counters;
+  - giving back 1, 2 and 10 items, one or two short items, a missing row;
+  - two sessions: lock order (lowest id held and moved to the end of the heap) and a concurrent committed change kept.
+- It caught 15 of 15 deliberate mutations; the no-op control passed.
+- The process harness (263 checks over every role) passes against the changed server.
+
+Not timed: lock waiting, COMMIT, serialized assets. Not changed: returns (`processBorrowingReturn`) still write per item; the global closure lock (round 7 finding).
+
+Raw report (locally ignored, `research/sql-results/`): `handover-2026-12-22T20-02-15-167Z-3b4850.json` — SHA-256 `93a48bf82dcb7f849ca19f117d234bfb7408c2ce52d70e7e3d1b1d4f439f3412`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round8-Report-2026-12-23.docx` (SHA-256 `e8912572942f0eaf0fcdde7673dfba17f5f180db6c2127ed8e7b22cafd6f5885`), `LMO-SQL-Optimization-Round8-Data-2026-12-23.xlsx` (SHA-256 `16b2bbdd0736c7a7bae9b6644b5237129a2f5039cad4e05d1f96ad9c9864383a`). Build scripts, statement counts, the round-trip measurement and the presentation demo (`demo/live-demo.js`, tested output alongside) are in `report-build-2026-12-23-round8/`.
+
 ## Round 7 — December 23, 2026: the borrowing write path
 
 The actions people wait for sent part of their work one statement per row, each a round trip inside a transaction that holds locks:

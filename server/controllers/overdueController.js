@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 const pool = require("../config/db");
 const { queries: deadlineReminderQueries } = require("../utils/deadlineReminderQueries");
 const { writeAuditLog } = require("../utils/auditLog");
+const { releaseReservedItems } = require("../utils/reservations");
 
 function authorizedCronRequest(authorization, secret = process.env.CRON_SECRET) {
   if (!secret || typeof authorization !== "string" || !authorization.startsWith("Bearer ")) return false;
@@ -232,13 +233,7 @@ async function processExpiredRequests(databasePool = pool) {
       const items = await client.query(
         `SELECT inventory_id, quantity FROM public.borrow_request_items WHERE request_id=$1 ORDER BY inventory_id FOR UPDATE`, [request.id]
       );
-      for (const item of items.rows) {
-        const adjusted = await client.query(
-          `UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1, updated_at=now()
-            WHERE id=$2 AND reserved_quantity >= $1 RETURNING id`, [item.quantity, item.inventory_id]
-        );
-        if (!adjusted.rowCount) throw new Error(`Inventory reservation is inconsistent for expired request '${request.id}'.`);
-      }
+      await releaseReservedItems(client, items.rows, () => `Inventory reservation is inconsistent for expired request '${request.id}'.`);
       await client.query(`UPDATE public.borrow_requests SET status='Expired', updated_at=now() WHERE id=$1`, [request.id]);
       await client.query(`DELETE FROM public.calendar_events WHERE borrow_request_id=$1`, [request.id]);
       if (request.user_id) {

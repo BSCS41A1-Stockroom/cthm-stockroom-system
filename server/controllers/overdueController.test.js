@@ -12,7 +12,8 @@ test("expires every stale unfulfilled request and releases reservations atomical
       if (sql.includes("pg_try_advisory_xact_lock")) return { rows: [{ acquired: true }] };
       if (sql.includes("WHERE status IN ('Pending','Validated','Approved')")) return { rowCount: 1, rows: [{ id: 8, user_id: "student-user", status: "Pending" }] };
       if (sql.includes("FROM public.borrow_request_items")) return { rowCount: 2, rows: [{ inventory_id: 2, quantity: 3 }, { inventory_id: 4, quantity: 1 }] };
-      if (sql.includes("UPDATE public.inventory")) return { rowCount: 1, rows: [{ id: values[1] }] };
+      // Both items are given back in one statement (utils/reservations.js), which returns the ids it changed.
+      if (sql.includes("UPDATE public.inventory")) return { rowCount: values[0].length, rows: values[0].map((id) => ({ id: String(id) })) };
       if (sql.includes("INSERT INTO public.notifications")) return { rowCount: 1, rows: [{ id: 10 }] };
       return { rowCount: 1, rows: [] };
     },
@@ -21,7 +22,9 @@ test("expires every stale unfulfilled request and releases reservations atomical
   assert.deepEqual(await processExpiredClaims({ connect: async () => client }), {
     processed: 1, notificationsCreated: 1, skipped: false,
   });
-  assert.equal(calls.filter((call) => call.sql.includes("UPDATE public.inventory")).length, 2);
+  const released = calls.filter((call) => call.sql.includes("UPDATE public.inventory"));
+  assert.equal(released.length, 1);
+  assert.deepEqual(released[0].values, [[2, 4], [3, 1]]);
   assert.ok(calls.some((call) => call.sql.includes("SET status='Expired'")));
   assert.ok(calls.some((call) => call.values?.includes("borrowing_request_expired")));
   assert.ok(calls.some((call) => call.sql === "COMMIT"));
