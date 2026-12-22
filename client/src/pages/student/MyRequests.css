@@ -386,6 +386,16 @@
   scrollbar-color: #C8C1B6 transparent;
 }
 
+/* Borrowing.css styles an unscoped .table-wrap as a fixed-height
+   scroll box (34vh, 320px on phones, overflow-x hidden !important).
+   All CSS ships in one bundle, so it also boxed this list in and
+   hid most requests. This list grows with its content instead. */
+.student-requests-page .table-wrap {
+  height: auto;
+  overflow-x: auto !important;
+  overflow-y: visible;
+}
+
 
 /* =========================================================
    REQUESTS TABLE
@@ -1248,7 +1258,7 @@
 /* Mobile request cards avoid forcing students to pan across a desktop table. */
 @media (max-width: 700px) {
   .student-requests-page .table-wrap {
-    overflow: visible;
+    overflow: visible !important;
     border: 0;
     background: transparent;
   }
