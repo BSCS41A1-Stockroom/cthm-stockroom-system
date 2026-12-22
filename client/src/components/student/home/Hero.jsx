@@ -35,9 +35,11 @@ export default function Hero() {
         const inventory = inventoryResult.data || [];
         const requests = requestResult.requests || [];
         const tomorrow = manilaDate(1);
+        // The API sends lowercase statuses ("pending", "validated", "approved", "borrowed", ...).
+        const statusOf = (request) => String(request.status ?? "").toLowerCase();
         setStats({
-          active: requests.filter((request) => ["Pending", "Approved", "Borrowed"].includes(request.status)).length,
-          dueTomorrow: requests.filter((request) => request.status === "Borrowed" && request.returnDate === tomorrow).length,
+          active: requests.filter((request) => ["pending", "validated", "approved", "borrowed"].includes(statusOf(request))).length,
+          dueTomorrow: requests.filter((request) => statusOf(request) === "borrowed" && request.returnDate === tomorrow).length,
           available: inventory.reduce((sum, item) => sum + inventoryTotals(item).available, 0),
         });
         setDataStatus("LIVE DATA");

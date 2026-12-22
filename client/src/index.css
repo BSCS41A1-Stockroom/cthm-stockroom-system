@@ -9,175 +9,10 @@ body {
   background: #f5f6fa;
 }
 
-.layout {
-  display: flex;
-  min-height: 100vh;
-}
-
-/* ===========================
-   SIDEBAR
-=========================== */
-
-.sidebar {
-  width: 260px;
-  background: #0f172a;
-  color: white;
-  overflow: hidden;
-  transition: width .35s ease, transform .35s ease;
-}
-
-.sidebar.collapsed {
-  width: 80px;
-}
-
-.sidebar-header {
-  height: 70px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-.sidebar nav {
-  display: flex;
-  flex-direction: column;
-  padding: 15px;
-}
-
-.sidebar nav a {
-  color: white;
-  text-decoration: none;
-  padding: 14px;
-  margin-bottom: 8px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  transition: all .25s ease;
-}
-
-.sidebar nav a:hover,
-.sidebar nav a.active {
-  background: #2563eb;
-  transform: translateX(4px);
-}
-
-/* ===========================
-   MAIN
-=========================== */
-
-.main-content{
-
-    flex:1;
-
-    min-width:0;
-
-    overflow-x:hidden;
-
-}
-
-.topbar{
-    height:70px;
-    background:#0f172a;
-    color:white;
-
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-
-    padding:0 25px;
-
-    box-shadow:0 2px 8px rgba(0,0,0,.15);
-
-    position:sticky;
-    top:0;
-    z-index:1100;
-}
-
-.topbar h2,
-.topbar .user{
-    color:white;
-}
-
-.menu-btn{
-    width:44px;
-    height:44px;
-
-    border:none;
-    background:transparent;
-    cursor:pointer;
-
-    display:flex;
-    flex-direction:column;
-    justify-content:center;
-    align-items:center;
-
-    gap:6px;
-
-    transition:transform .25s ease;
-}
-
-.menu-btn span{
-    width:26px;
-    height:3px;
-
-    background:white;
-    border-radius:50px;
-
-    transition:all .35s cubic-bezier(.68,-0.55,.27,1.55);
-}
-
-.menu-btn:hover{
-    transform:scale(1.08);
-}
-
-.menu-btn:active{
-    transform:scale(.92);
-}
-
-.menu-btn.desktop.active span:nth-child(1){
-    transform:
-        translateY(9px)
-        rotate(45deg);
-}
-
-.menu-btn.desktop.active span:nth-child(2){
-    opacity:0;
-}
-
-.menu-btn.desktop.active span:nth-child(3){
-    transform:
-        translateY(-9px)
-        rotate(-45deg);
-}
-
-.menu-btn.mobile.active span:nth-child(1){
-    transform:
-        translateY(9px)
-        rotate(45deg);
-}
-
-.menu-btn.mobile.active span:nth-child(2){
-    opacity:0;
-}
-
-.menu-btn.mobile.active span:nth-child(3){
-    transform:
-        translateY(-9px)
-        rotate(-45deg);
-}
-
-.menu-btn span{
-  
-    box-shadow:0 0 6px rgba(255,255,255,.15);
-}
-
-.page-content{
-
-    padding:30px;
-
-    overflow-x:hidden;
-
-}
+/* Layout, sidebar, topbar and page-content styles live in styles/common.css
+   (student/professor) and styles/admin.css (admin). The old starter-template
+   rules that used to be here overrode them (260px sidebar over a 245px offset,
+   a navy sticky topbar that hid the navy title), so they were removed. */
 
 /* ===========================
    OVERLAY
@@ -193,27 +28,6 @@ body {
 
 @media (max-width:768px){
 
-  .sidebar{
-    position: fixed;
-    top: 0;
-    left: 0;
-    height: 100%;
-    z-index: 1001;
-
-    width:260px;
-
-    transform: translateX(-100%);
-  }
-
-  .sidebar.show{
-    transform: translateX(0);
-  }
-
-  /* Sa mobile, huwag i-collapse */
-  .sidebar.collapsed{
-    width:260px;
-  }
-
   .overlay{
     display:block;
     position:fixed;
@@ -227,7 +41,7 @@ body {
 .role-switch{
     border:none;
     background:transparent;
-    color:white;
+    color:inherit;
     cursor:pointer;
     font-size:15px;
     font-weight:600;
@@ -237,7 +51,7 @@ body {
 }
 
 .role-switch:hover{
-    background:rgba(255,255,255,.12);
+    background:rgba(23,38,60,.06);
 }
 
 .student-topbar-actions{
@@ -358,4 +172,35 @@ body {
   input[type="datetime-local"] {
     min-width: 0;
   }
+}
+
+/* Wide admin tables scroll sideways inside their wrapper. Keep the row
+   actions (always the last column) pinned to the right edge so the buttons
+   stay visible on phones and narrower desktop windows. (Inventory is left out:
+   its four action buttons are wider than half a phone screen.) */
+.users-table-wrap table th:last-child,
+.users-table-wrap table td:last-child,
+.requests-table th:last-child,
+.requests-table td:last-child,
+.audit-table th:last-child,
+.audit-table td:last-child,
+.accountability-table th:last-child,
+.accountability-table td:last-child {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  box-shadow: -10px 0 12px -12px rgba(16, 27, 45, 0.35);
+}
+
+.audit-table td:last-child,
+.accountability-table td:last-child {
+  background: #fff;
+}
+
+.audit-table tbody tr:hover td:last-child {
+  background: #fcfbf8;
+}
+
+.accountability-table tbody tr:hover td:last-child {
+  background: var(--account-hover, #fbfaf7);
 }

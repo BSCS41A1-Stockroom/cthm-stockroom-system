@@ -123,6 +123,14 @@
   align-items: start;
 }
 
+/* Stack the QR card above the security tips when there is no room for the
+   300px side column (otherwise the main QR card collapsed to ~16px on phones). */
+@media (max-width: 900px) {
+  .qr-account-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .qr-card {
   background: var(--qr-white);
 
