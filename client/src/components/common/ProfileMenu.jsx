@@ -4,6 +4,12 @@ import { createPortal } from "react-dom";
 import { FaUserShield } from "react-icons/fa";
 import { useAuth } from "../../auth/useAuth";
 
+// Initials are drawn locally: the old avatar image sent each admin's name to an outside service.
+function initials(name) {
+  const letters = name.trim().split(/\s+/).filter(Boolean).map((part) => part[0]);
+  return (letters.length > 1 ? letters[0] + letters[letters.length - 1] : letters[0] || "?").toUpperCase();
+}
+
 export default function ProfileMenu({ variant = "student" }) {
   const { user, profile, signOut } = useAuth();
   const [open, setOpen] = useState(false);
@@ -56,7 +62,7 @@ export default function ProfileMenu({ variant = "student" }) {
     <div className={`profile-menu profile-menu-${variant}`} ref={menuRef}>
       <button type="button" className={variant === "admin" ? "admin-profile" : "role-switch"}
         onClick={() => setOpen((value) => !value)} aria-haspopup="menu" aria-expanded={open} title="Open account menu">
-        {variant === "admin" && <img src={`https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=2563eb&color=fff`} alt="" />}
+        {variant === "admin" && <span className="profile-avatar" aria-hidden="true">{initials(name)}</span>}
         <span className="profile-trigger-text"><strong>{name}</strong><small>{role}</small></span>
       </button>
       {open && (

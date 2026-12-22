@@ -8,7 +8,11 @@ const crypto = require("crypto");
 const { execFile } = require("child_process");
 const { promisify } = require("util");
 
+const { authenticate } = require("../middleware/auth");
+
 const router = express.Router();
+// Building the form (and the LibreOffice preview) costs server time: signed-in users only.
+router.use(authenticate);
 const generateBorrowerForm = require("../generateBorrowerForm");
 
 const execFileAsync = promisify(execFile);
@@ -157,7 +161,6 @@ router.post("/", async (req, res) => {
     return res.status(500).json({
       message:
         "Failed to generate Borrower's Form.",
-      error: error.message,
     });
   }
 });
@@ -220,7 +223,6 @@ router.post("/preview", async (req, res) => {
     return res.status(500).json({
       message:
         "Failed to create the official Borrower's Form preview.",
-      error: error.message,
     });
   }
 });

@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { datesBetween, findClosure, suggestClosure } = require("./calendarClosures");
+const { datesBetween, findClosure, lockClosureDates, suggestClosure } = require("./calendarClosures");
 
 test("recognizes a dated walang pasok announcement but still requires review", () => {
   const result = suggestClosure("WALANG PASOK: September 23-24, 2026 due to typhoon.");
@@ -65,7 +65,23 @@ test("checks the full request interval against closure candidates", async () => 
     return { rows: [], rowCount: 0 };
   } };
   assert.equal(await findClosure(client, ["2026-09-23", "2026-09-25"], 2), null);
-  assert.equal(calls.length, 5);
-  assert.match(calls[4].sql, /start_date <= \$2::date/);
-  assert.deepEqual(calls[4].values, ["2026-09-23", "2026-09-25", 2]);
+  // Round 7: every lock in one statement, then the closure check as its own statement.
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].sql, /pg_advisory_xact_lock\(hashtextextended\(lock_key, 0\)\)/);
+  assert.match(calls[0].sql, /unnest\(\$1::text\[\]\)/);
+  assert.match(calls[1].sql, /start_date <= \$2::date/);
+  assert.deepEqual(calls[1].values, ["2026-09-23", "2026-09-25", 2]);
+});
+
+test("locks the same keys in the same order as one lock statement per key", async () => {
+  const calls = [];
+  const client = { query: async (sql, values) => { calls.push({ sql, values }); return { rows: [{ locked: 4 }], rowCount: 1 }; } };
+  await lockClosureDates(client, "2026-09-23", "2026-09-25");
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].values, [[
+    "calendar-closures:global", "calendar-closure:2026-09-23", "calendar-closure:2026-09-24", "calendar-closure:2026-09-25",
+  ]]);
+  // An invalid range still takes the global lock, as before.
+  await lockClosureDates(client, "2026-02-30", "2026-03-01");
+  assert.deepEqual(calls[1].values, [["calendar-closures:global"]]);
 });

@@ -168,11 +168,12 @@ function getDescription(item) {
 export default function Accountability() {
   const { profile } = useAuth();
 
-  const staff = ["professor", "admin"].includes(
+  const staff = ["professor", "staff", "admin"].includes(
     profile?.role
   );
 
-  const admin = profile?.role === "admin";
+  // Custodians may review and close cases in their department (the server enforces the scope).
+  const admin = ["staff", "admin"].includes(profile?.role);
 
   const [cases, setCases] = useState([]);
   const [loading, setLoading] = useState(true);

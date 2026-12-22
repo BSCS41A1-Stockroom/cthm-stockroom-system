@@ -669,6 +669,53 @@ async function loadValidationContext(client, request, userId = null) {
   };
 }
 
+// Round 7 (2026-12-23): the request's items in one INSERT and their reservations in one
+// UPDATE, instead of an INSERT and an UPDATE per item. The original per-item loop is kept in
+// benchmarks/borrowWritePathBaseline.js. loadValidationContext has already locked these
+// inventory rows FOR UPDATE in id order, so the single UPDATE adds no new lock ordering. Items
+// keep their order (WITH ORDINALITY); a repeated inventory id is summed, exactly as two
+// per-item updates added it twice. A request of one item (most requests) keeps the original's
+// two single-row statements: batching saves no round trip there, and the plain statements are
+// cheaper for the server to plan (measured 0.46 against 0.64 ms locally).
+async function reserveRequestItems(client, requestId, items) {
+  if (!items.length) return;
+  if (items.length === 1) {
+    const [item] = items;
+    await client.query(
+      `INSERT INTO borrow_request_items (request_id, inventory_id, quantity)
+       VALUES ($1, $2, $3)`,
+      [requestId, item.inventoryId, item.quantity]
+    );
+    await client.query(
+      `UPDATE inventory
+          SET reserved_quantity = reserved_quantity + $1,
+              updated_at = now()
+        WHERE id = $2`,
+      [item.quantity, item.inventoryId]
+    );
+    return;
+  }
+  const inventoryIds = items.map((item) => item.inventoryId);
+  const quantities = items.map((item) => item.quantity);
+  await client.query(
+    `INSERT INTO borrow_request_items (request_id, inventory_id, quantity)
+     SELECT $1::bigint, item.inventory_id, item.quantity
+       FROM unnest($2::bigint[], $3::integer[]) WITH ORDINALITY AS item(inventory_id, quantity, ord)
+      ORDER BY item.ord`,
+    [requestId, inventoryIds, quantities]
+  );
+  await client.query(
+    `UPDATE inventory
+        SET reserved_quantity = reserved_quantity + item.quantity,
+            updated_at = now()
+       FROM (SELECT inventory_id, sum(quantity)::integer AS quantity
+               FROM unnest($1::bigint[], $2::integer[]) AS item(inventory_id, quantity)
+              GROUP BY inventory_id) item
+      WHERE inventory.id = item.inventory_id`,
+    [inventoryIds, quantities]
+  );
+}
+
 async function withValidation(body, persist, databasePool = pool, validationOptions = {}) {
   const request = normalizeRequest(body);
   const shapeErrors = validateBorrowingRequestShape(request);
@@ -830,21 +877,7 @@ async function withValidation(body, persist, databasePool = pool, validationOpti
     );
     savedRequest.authorization_token = authorizationResult.rows[0].review_token;
 
-    for (const item of request.items) {
-      await client.query(
-        `INSERT INTO borrow_request_items (request_id, inventory_id, quantity)
-         VALUES ($1, $2, $3)`,
-        [savedRequest.id, item.inventoryId, item.quantity]
-      );
-
-      await client.query(
-        `UPDATE inventory
-            SET reserved_quantity = reserved_quantity + $1,
-                updated_at = now()
-          WHERE id = $2`,
-        [item.quantity, item.inventoryId]
-      );
-    }
+    await reserveRequestItems(client, savedRequest.id, request.items);
 
     await writeAuditLog(client, validationOptions.actor, {
       action: "borrowing_submitted",
@@ -981,11 +1014,11 @@ async function cancelBorrowRequest(req, res, next) {
       type: `borrowing_${nextStatus.toLowerCase()}`,
       title: `Borrowing request ${nextStatus.toLowerCase()}`,
       message: `BR-${String(requestId).padStart(3, "0")} was ${nextStatus.toLowerCase()}. Reason: ${reason}`,
-      relatedPath: withdrawal ? "/my-requests" : "/requests",
+      relatedPath: "/admin/requests",
       entityType: "borrowing_request", entityId: requestId,
     };
     if (!withdrawal) await notifyUser(client, request.user_id, { ...notice, relatedPath: "/my-requests" });
-    if (request.status === "Pending") await notifyUser(client, request.assigned_professor_user_id, notice);
+    if (request.status === "Pending") await notifyUser(client, request.assigned_professor_user_id, { ...notice, relatedPath: "/professor/requests" });
     if (request.status === "Validated") {
       await notifyDepartmentRole(client, request.department_id, "staff", notice);
       await notifyRoles(client, ["admin"], notice);
@@ -2527,6 +2560,7 @@ module.exports = {
   normalizeRequest,
   normalizeReturn,
   processBorrowingReturn,
+  reserveRequestItems,
   returnErrors,
   serializeBorrowRequest,
   validatePolicyConstraints,

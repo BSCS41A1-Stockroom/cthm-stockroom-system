@@ -37,6 +37,8 @@ export default function Requests() {
   const deferredSearch = useDeferredValue(search);
   const [statusFilter, setStatusFilter] = useState("All");
   const [view, setView] = useState("queue");
+  // The Custodian Head and department heads have no work queue of their own: they see the whole list.
+  const overseer = ["admin", "department_head"].includes(profile?.role);
   const [selected, setSelected] = useState(null);
   const [returnRequest, setReturnRequest] = useState(null);
   const [returnForm, setReturnForm] = useState({ items: [], remarks: "" });
@@ -177,7 +179,7 @@ export default function Requests() {
 
   const filtered = useMemo(() => {
     const query = deferredSearch.trim().toLowerCase();
-    const viewRequests = profile?.role === "admin" || view === "all"
+    const viewRequests = overseer || view === "all"
       ? requests
       : requests.filter((request) => isInRoleQueue(request, profile?.role));
     return viewRequests.filter((r) => {
@@ -191,7 +193,7 @@ export default function Requests() {
 
       return matchesSearch && matchesStatus;
     });
-  }, [requests, deferredSearch, statusFilter, view, profile?.role]);
+  }, [requests, deferredSearch, statusFilter, view, profile?.role, overseer]);
 
   const totalPages = Math.ceil(filtered.length / ITEMS_PER_PAGE);
 
@@ -293,7 +295,7 @@ export default function Requests() {
 
           <div className="requests-title">
               <h2>Borrow Requests</h2>
-              <p>{profile?.role === "staff" ? "Verify requests and track items ready for release or return." : "Manage all departments and give final Custodian Head approval to staff-verified requests."}</p>
+              <p>{profile?.role === "staff" ? "Verify requests and track items ready for release or return." : profile?.role === "department_head" ? "Follow your department's borrowing requests. The Custodian Head gives final approval." : "Manage all departments and give final Custodian Head approval to staff-verified requests."}</p>
           </div>
 
           <div className="requests-count">
@@ -302,7 +304,7 @@ export default function Requests() {
 
       </div>
 
-      {profile?.role !== "admin" && <div className="request-view-tabs" role="tablist" aria-label="Request views">
+      {!overseer && <div className="request-view-tabs" role="tablist" aria-label="Request views">
         <button type="button" role="tab" aria-selected={view === "queue"} className={view === "queue" ? "active" : ""} onClick={() => { setView("queue"); setPage(1); }}>My Work Queue <span>{queueCount}</span></button>
         <button type="button" role="tab" aria-selected={view === "all"} className={view === "all" ? "active" : ""} onClick={() => { setView("all"); setPage(1); }}>All Department Requests <span>{requests.length}</span></button>
       </div>}
@@ -368,7 +370,7 @@ export default function Requests() {
 
             {!loading && paginated.length === 0 && (
               <tr>
-                <td colSpan={8} className="requests-empty">{view === "queue" && profile?.role !== "admin" ? "No requests currently require your action." : "No borrowing requests found."}</td>
+                <td colSpan={8} className="requests-empty">{view === "queue" && !overseer ? "No requests currently require your action." : "No borrowing requests found."}</td>
               </tr>
             )}
 
@@ -556,7 +558,7 @@ export default function Requests() {
             </div>
 
             <BorrowingTimeline request={selected} />
-            <DocumentArchive requestId={selected.id} />
+            <DocumentArchive requestId={selected.databaseId} />
 
             <div className="modal-actions">
 

@@ -1,0 +1,490 @@
+/* =========================================================
+   CTHM STOCK ROOM — POLISH & MOTION LAYER
+   ---------------------------------------------------------
+   Loaded last (main.jsx imports it after App), so at equal
+   specificity it refines the page stylesheets without
+   rewriting them. It only adds:
+     - a shared type stack, focus rings and motion tokens
+     - hover / press feedback for buttons, links and cards
+     - row hover for tables, focus glow for form fields
+     - enter animations for pages, modals and menus
+   Movement uses the individual `translate` / `scale`
+   properties, never `transform`, so it composes with any
+   transform a component already uses for positioning.
+   Enter animations use fill-mode `backwards`, so nothing
+   keeps a transform or opacity after it finishes (a lasting
+   transform would trap position:fixed modals inside it).
+   Everything is switched off under prefers-reduced-motion.
+   ========================================================= */
+
+:root {
+    --ui-font: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system,
+        BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+
+    --ui-navy: #17263c;
+    --ui-gold: #b69b62;
+    --ui-gold-soft: rgba(182, 155, 98, 0.22);
+    --ui-row-hover: #faf7f0;
+
+    --ui-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --ui-ease-press: cubic-bezier(0.4, 0, 0.2, 1);
+    --ui-fast: 140ms;
+    --ui-base: 220ms;
+    --ui-slow: 420ms;
+
+    --ui-shadow-rest: 0 1px 2px rgba(16, 27, 45, 0.04), 0 4px 14px rgba(16, 27, 45, 0.05);
+    --ui-shadow-hover: 0 2px 4px rgba(16, 27, 45, 0.05), 0 14px 32px rgba(16, 27, 45, 0.11);
+    --ui-shadow-button: 0 6px 16px rgba(16, 27, 45, 0.16);
+}
+
+
+/* =========================================================
+   1. TYPE
+   ========================================================= */
+
+/* index.css sets Arial on `*`; this later rule of equal
+   specificity swaps in the platform UI face. Rules that name
+   their own family (the serif page titles) still win. */
+* {
+    font-family: var(--ui-font);
+}
+
+body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+}
+
+::selection {
+    background: rgba(182, 155, 98, 0.28);
+    color: inherit;
+}
+
+/* Figures line up in tables and stat tiles. */
+table,
+[class*="stat"] strong,
+[class*="number"],
+[class*="-value"] {
+    font-variant-numeric: tabular-nums;
+}
+
+
+/* =========================================================
+   2. SCROLLBARS (desktop pointers only)
+   ========================================================= */
+
+@media (pointer: fine) {
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: rgba(23, 38, 60, 0.22) transparent;
+    }
+}
+
+
+/* =========================================================
+   3. FOCUS — visible for keyboard users only
+   ========================================================= */
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+    outline: 2px solid var(--ui-gold) !important;
+    outline-offset: 2px !important;
+}
+
+.sidebar-nav-link:focus-visible,
+.admin-sidebar nav a:focus-visible {
+    outline-offset: -3px !important;
+}
+
+
+/* =========================================================
+   4. BUTTONS — lift on hover, settle on press
+   ========================================================= */
+
+button,
+a[class*="btn"],
+a[class*="button"],
+[role="button"] {
+    transition:
+        background-color var(--ui-base) var(--ui-ease),
+        border-color var(--ui-base) var(--ui-ease),
+        color var(--ui-base) var(--ui-ease),
+        box-shadow var(--ui-base) var(--ui-ease),
+        opacity var(--ui-base) var(--ui-ease),
+        translate var(--ui-base) var(--ui-ease),
+        scale var(--ui-fast) var(--ui-ease-press);
+}
+
+:is(button, a[class*="btn"], a[class*="button"]):not(:disabled):not([aria-disabled="true"]):not(.sidebar-nav-link):hover {
+    translate: 0 -1px;
+}
+
+:is(button, a[class*="btn"], a[class*="button"]):not(:disabled):not([aria-disabled="true"]):not(.sidebar-nav-link):active {
+    translate: 0 0;
+    scale: 0.97;
+    transition-duration: 60ms;
+}
+
+/* Filled call-to-action buttons also gain a soft shadow. */
+:is(.save-btn, .approve-btn, .submit-btn-main, .qr-primary-btn, .btn-primary-light,
+    .release-button, .authorize-button, .borrow-action-btn, .add-btn,
+    [class*="primary"]):not(:disabled):hover {
+    box-shadow: var(--ui-shadow-button);
+}
+
+button:disabled,
+button[aria-disabled="true"] {
+    cursor: not-allowed;
+}
+
+/* Arrow and chevron icons inside a button or link slide
+   toward where the control leads. */
+:is(button, a) svg:last-child:not(:first-child) {
+    transition: translate var(--ui-base) var(--ui-ease);
+}
+
+:is(button, a):hover svg:last-child:not(:first-child) {
+    translate: 3px 0;
+}
+
+
+/* =========================================================
+   5. CARDS
+   Static cards deepen their shadow; cards that are links
+   or buttons also lift, so movement means "clickable".
+   ========================================================= */
+
+:is(.admin-card, .stat-card, .feature-card, .announcement-card,
+    .professor-stat-card, .professor-dashboard-card, .professor-quick-action,
+    .professor-request-card, .accountability-summary-card, .qr-card,
+    .report-table-card, .profile-security-card, .claim-card, .sidebar-card,
+    .inventory-card-detail) {
+    transition:
+        box-shadow var(--ui-slow) var(--ui-ease),
+        border-color var(--ui-slow) var(--ui-ease),
+        translate var(--ui-slow) var(--ui-ease);
+}
+
+:is(.admin-card, .stat-card, .professor-dashboard-card, .accountability-summary-card,
+    .report-table-card, .profile-security-card, .claim-card, .sidebar-card,
+    .qr-card):hover {
+    box-shadow: var(--ui-shadow-hover);
+}
+
+:is(.feature-card, .announcement-card, .professor-stat-card, .professor-quick-action,
+    .professor-request-card, a[class*="card"], button[class*="card"]):hover {
+    translate: 0 -3px;
+    box-shadow: var(--ui-shadow-hover);
+    border-color: rgba(182, 155, 98, 0.45);
+}
+
+/* Card icons get a small, springy nudge. */
+:is(.feature-card, .professor-stat-card, .professor-quick-action, .accountability-summary-card,
+    .stat-card) :is(.feature-icon, .professor-stat-icon, .accountability-summary-icon, svg:first-child) {
+    transition: scale var(--ui-base) var(--ui-ease), rotate var(--ui-base) var(--ui-ease);
+}
+
+:is(.feature-card, .professor-stat-card, .professor-quick-action, .accountability-summary-card):hover
+    :is(.feature-icon, .professor-stat-icon, .accountability-summary-icon) {
+    scale: 1.08;
+    rotate: -4deg;
+}
+
+
+/* =========================================================
+   6. TABLES — row highlight with a gold edge
+   ========================================================= */
+
+tbody tr {
+    transition: background-color var(--ui-fast) var(--ui-ease);
+}
+
+tbody tr > td:first-child {
+    transition: box-shadow var(--ui-base) var(--ui-ease);
+}
+
+tbody tr:hover > td {
+    background-color: var(--ui-row-hover);
+}
+
+tbody tr:hover > td:first-child {
+    box-shadow: inset 3px 0 0 var(--ui-gold);
+}
+
+/* List rows outside tables. */
+:is(.low-stock-item, .borrow-item, .notification-item, .detail-row) {
+    transition: background-color var(--ui-fast) var(--ui-ease), padding-left var(--ui-base) var(--ui-ease);
+}
+
+
+/* =========================================================
+   7. FORM FIELDS — calm hover, gold focus glow
+   ========================================================= */
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+select,
+textarea {
+    transition:
+        border-color var(--ui-base) var(--ui-ease),
+        box-shadow var(--ui-base) var(--ui-ease),
+        background-color var(--ui-base) var(--ui-ease);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(:disabled):hover,
+select:not(:disabled):hover,
+textarea:not(:disabled):hover {
+    border-color: rgba(23, 38, 60, 0.32);
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    border-color: var(--ui-gold) !important;
+    box-shadow: 0 0 0 3px var(--ui-gold-soft) !important;
+    outline: none !important;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+    accent-color: var(--ui-navy);
+    cursor: pointer;
+}
+
+
+/* =========================================================
+   8. SIDEBAR NAVIGATION
+   The design keeps links background-free. Motion lives in a
+   gold edge that grows in from the middle, a gold icon and a
+   label that steps right.
+   ========================================================= */
+
+.sidebar-nav-link::before,
+.admin-sidebar nav a::before {
+    content: "" !important;
+    position: absolute !important;
+    left: 0 !important;
+    top: 8px !important;
+    bottom: 8px !important;
+    width: 3px !important;
+    background: var(--ui-gold) !important;
+    border-radius: 0 2px 2px 0 !important;
+    opacity: 0 !important;
+    scale: 1 0;
+    transition:
+        scale var(--ui-base) var(--ui-ease),
+        opacity var(--ui-base) var(--ui-ease) !important;
+}
+
+.sidebar-nav-link:hover::before,
+.admin-sidebar nav a:hover::before {
+    opacity: 0.55 !important;
+    scale: 1 0.6;
+}
+
+.sidebar-nav-link.active::before,
+.admin-sidebar nav a.active::before {
+    opacity: 1 !important;
+    scale: 1 1;
+}
+
+.sidebar-nav-label,
+.admin-sidebar nav a span {
+    transition:
+        opacity 0.16s ease,
+        translate var(--ui-base) var(--ui-ease) !important;
+}
+
+.sidebar-nav-link:hover .sidebar-nav-label,
+.admin-sidebar nav a:hover span {
+    translate: 3px 0;
+}
+
+.sidebar-nav-link .sidebar-nav-icon svg,
+.admin-sidebar nav a svg {
+    transition: color var(--ui-base) var(--ui-ease), scale var(--ui-base) var(--ui-ease) !important;
+}
+
+.sidebar-nav-link:hover .sidebar-nav-icon svg,
+.sidebar-nav-link.active .sidebar-nav-icon svg {
+    color: var(--ui-gold);
+}
+
+.sidebar-nav-link:hover .sidebar-nav-icon svg,
+.admin-sidebar nav a:hover svg {
+    scale: 1.1;
+}
+
+
+/* =========================================================
+   9. TOPBAR
+   ========================================================= */
+
+/* No backdrop-filter here: it would make the topbar the containing
+   block for the sign-out dialog, which is position:fixed inside it. */
+
+/* The notification bell gives a short ring on hover. */
+:is(.topbar-right, .admin-topbar-right) button:hover > svg:only-child {
+    animation: ui-bell-ring 600ms var(--ui-ease) backwards;
+}
+
+@keyframes ui-bell-ring {
+    0% { rotate: 0deg; }
+    20% { rotate: 14deg; }
+    40% { rotate: -10deg; }
+    60% { rotate: 6deg; }
+    80% { rotate: -3deg; }
+    100% { rotate: 0deg; }
+}
+
+
+/* =========================================================
+   10. ENTER ANIMATIONS
+   ========================================================= */
+
+@keyframes ui-rise {
+    from {
+        opacity: 0;
+        translate: 0 10px;
+    }
+}
+
+@keyframes ui-fade {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes ui-pop {
+    from {
+        opacity: 0;
+        translate: 0 12px;
+        scale: 0.97;
+    }
+}
+
+@keyframes ui-drop {
+    from {
+        opacity: 0;
+        translate: 0 -6px;
+        scale: 0.98;
+    }
+}
+
+/* Page sections rise in, lightly staggered, on every route. */
+:is(.page-content, .admin-page) > * > * {
+    animation: ui-rise var(--ui-slow) var(--ui-ease) backwards;
+}
+
+:is(.page-content, .admin-page) > * > :nth-child(2) { animation-delay: 40ms; }
+:is(.page-content, .admin-page) > * > :nth-child(3) { animation-delay: 80ms; }
+:is(.page-content, .admin-page) > * > :nth-child(4) { animation-delay: 120ms; }
+:is(.page-content, .admin-page) > * > :nth-child(5) { animation-delay: 160ms; }
+:is(.page-content, .admin-page) > * > :nth-child(n + 6) { animation-delay: 200ms; }
+
+/* Modal backdrops fade; the dialog inside pops up. */
+:is(.modal-overlay, .table-modal-overlay, .signout-confirm-overlay, .receipt-overlay,
+    [class$="-overlay"]:not(.sidebar-overlay)) {
+    animation: ui-fade var(--ui-base) ease-out backwards;
+}
+
+:is(.modal-overlay, .table-modal-overlay, .signout-confirm-overlay, .receipt-overlay,
+    [class$="-overlay"]:not(.sidebar-overlay)) > * {
+    animation: ui-pop 320ms var(--ui-ease) 30ms backwards;
+}
+
+/* Menus and dropdowns drop in from their trigger. */
+:is(.profile-dropdown, [class*="notification-panel"], [class*="notifications-panel"],
+    [class*="dropdown-menu"]) {
+    animation: ui-drop 200ms var(--ui-ease) backwards;
+    transform-origin: top right;
+}
+
+
+/* =========================================================
+   11. SMALL VISUAL FIXES
+   ========================================================= */
+
+/* Admin avatar: locally drawn initials in the house colours
+   (replaces a bright-blue image from an outside service). */
+.profile-avatar {
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(182, 155, 98, 0.55);
+    background: var(--ui-navy);
+    color: #d4c49f;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    transition: box-shadow var(--ui-base) var(--ui-ease), scale var(--ui-base) var(--ui-ease);
+}
+
+.admin-profile:hover .profile-avatar {
+    box-shadow: 0 0 0 3px var(--ui-gold-soft);
+    scale: 1.05;
+}
+
+@media (max-width: 768px) {
+    .profile-avatar {
+        width: 36px;
+        height: 36px;
+    }
+}
+
+/* Phones: the closed student/professor sidebar sits just off
+   screen, but its shadow used to bleed a grey haze down the
+   left edge of every page. Only the open drawer casts one. */
+@media (max-width: 900px) {
+    .sidebar:not(.sidebar--open) {
+        box-shadow: none !important;
+    }
+}
+
+/* Login: softer corners to match the cards inside the app,
+   and the card rises in on load. */
+.login-card {
+    border-radius: 14px;
+    animation: ui-pop 520ms var(--ui-ease) backwards;
+}
+
+.login-card :is(input, button) {
+    border-radius: 8px;
+}
+
+
+/* =========================================================
+   12. REDUCED MOTION
+   ========================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-delay: 0ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+
+    * {
+        translate: none !important;
+        scale: none !important;
+        rotate: none !important;
+    }
+
+    .sidebar-nav-link::before,
+    .admin-sidebar nav a::before {
+        scale: 1 1 !important;
+    }
+
+    .sidebar-nav-link:not(.active):hover::before,
+    .admin-sidebar nav a:not(.active):hover::before {
+        opacity: 0 !important;
+    }
+}
