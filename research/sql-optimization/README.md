@@ -1,5 +1,73 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 10 — December 23, 2026: the lazy expiry and an action's notices
+
+Work that many actions repeat, whatever the request:
+- **Lazy expiry.** Five handlers in `server/controllers/borrowController.js` (request list, form check, submission, status change, reschedule) called `processExpiredRequests` first: BEGIN, try-lock, `SELECT … FOR UPDATE`, COMMIT — 4 statements even when nothing has expired (almost always).
+  - They now call `expireDueRequests` (`server/controllers/overdueController.js`). It asks one read-only question first and runs the unchanged original only when a request is due: 4 → 1 statement in the usual case, +1 when a request is due.
+  - The question is `LEAST(min(borrow_date) per active status) < today (Manila)`: each `min()` reads one entry of the live `borrow_requests_status_dates_idx`.
+  - The nightly job still calls `processExpiredRequests`.
+- **Notices.** `notifyAll` (`server/utils/notifications.js`) sends two or more notices of one action as one `INSERT … SELECT` over a JSON array read into typed columns (`jsonb_to_recordset … WITH ORDINALITY`), ordered by the notice's position.
+  - It finds the same recipients with the same conditions (active profiles; role; department and role) and skips the same missing targets.
+  - It checks every entry before sending anything. One notice keeps its original statement.
+  - Changed: professor authorization 3 → 1, staff verification 2 → 1, submission 2 → 1, cancellation of a validated request 3 → 1, release without the QR 2 → 1.
+
+**Finding: `EXISTS` was the wrong probe.** The first version asked `SELECT EXISTS (… status IN (…) AND borrow_date < today)`.
+- The planner expects a match and plans a sequential scan that stops at the first one. When nothing is due (the usual case) it reads the whole table.
+- At 100,000 requests: 15.8 ms and 2,223 pages, against 0.02 ms for the original's own SELECT (index).
+- The `min()` form reads 9 pages (0.055 ms) at any size.
+
+**Second plan lesson (notices):** reading the JSON fields inside the profile scan's filter re-read them for each of 20,000 profiles: 4.000 ms server-side against 3.242 ms for the three original statements; typed columns once per notice: 3.369 ms (planning + execution, median of 35, local).
+- Live (read-only, 26 requests): every form is a few hundredths of a millisecond.
+
+The originals are kept: `processExpiredRequests` is unchanged, and `server/benchmarks/actionOverheadBaseline.js` makes the notice calls the handlers made. No migration is needed.
+
+Harness `benchmarks/actionOverhead.js` (`npm run benchmark:sql:overhead`, support in `actionOverheadSupport.js`):
+- Expiry runs go through a counting pool whose COMMIT becomes ROLLBACK. Notices run inside a rolled-back transaction. One pooled connection.
+- Vacuum: before each workload; between runs only a plain VACUUM after runs that wrote rows. A first full run that ran `VACUUM (ANALYZE)` after every run is not used: the ANALYZE added about 2 ms to the next run's first statement (measured).
+- Before timing, the rows each version would commit or wrote were identical in every workload.
+
+| Code | Case | Statements | Live indexes A → B, A ÷ B | + 050–052 C ÷ D | Modelled at 33.1 ms RTT |
+| --- | --- | --- | --- | --- | --- |
+| lazy expiry | 0 due | 4 → 1 | 0.700 → 0.610 ms, 1.15× (CI 1.05–1.28) | 0.97× (CI 0.95–0.99) | 133 ms → 33.8 ms |
+| lazy expiry | 1 due | 10 → 11 | 17.937 → 18.709 ms, 0.96× (CI 0.92–1.00) | 0.98× (CI 0.88–1.10) | 349 ms → 383 ms |
+| lazy expiry | 10 due | 64 → 65 | 181.763 → 179.903 ms, 1.01× (CI 0.94–1.07) | 1.00× (CI 0.96–1.07) | 2.30 s → 2.33 s |
+| notices | submission | 2 → 1 | 2.830 → 2.793 ms, 1.01× (CI 0.89–1.09) | 0.99× (CI 0.91–1.05) | 69.1 ms → 35.9 ms |
+| notices | professor authorization | 3 → 1 | 4.187 → 4.129 ms, 1.01× (CI 0.95–1.10) | 1.02× (CI 0.89–1.16) | 104 ms → 37.3 ms |
+| notices | staff verification | 2 → 1 | 2.308 → 2.497 ms, 0.92× (CI 0.88–1.01) | 0.97× (CI 0.92–1.03) | 68.6 ms → 35.6 ms |
+| notices | cancellation (validated) | 3 → 1 | 3.876 → 3.817 ms, 1.02× (CI 0.91–1.14) | 1.02× (CI 0.93–1.09) | 103 ms → 37.0 ms |
+
+- Faster with 95% confidence in 1/14 comparisons; slower in 1 (lazy expiry 0 due with 050–052 0.97×).
+- With requests due, round 10 sends one statement more and then does the original's work.
+
+**Whole actions (statements counted by driving the real server over HTTP at 7a568ff and after, local copy of the live schema, fictional data, nothing due):**
+- Each action that runs the expiry check saves 3: form check 3, submission 4 (with its notices), each request list 3, QR release 3, release without QR 4, staff rejection 3.
+- Notices alone: professor authorization 2, verification 1, cancellation of a validated request 2.
+- Approval, return, withdrawal, professor rejection and the nightly job are unchanged (controls).
+- A one-item request from form check to return: 143 → 130 statements, 13 round trips, about 431 ms at the measured round trip (model).
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip.
+- From this PC to the live Supabase pooler, `SELECT 1` takes a median of 33.1 ms (p95 40.9 ms, 60 runs, read-only, 2026-12-22 23:44 UTC).
+- The Vercel function's region is not in the repository, so the production round trip is unknown.
+
+Tests on 23 Dec:
+- Server `npm test`: 227 passed.
+- `test:sql:overhead`: 13 passed, both index states, covering:
+  - nothing due (nothing committed, 4 → 1);
+  - 1, 3 and 10 due, and one due request alone in each active status (same rows, +1);
+  - another session holding the expiry lock;
+  - each action's notices (same rows in id order and as a set);
+  - inactive and missing recipients, one notice (same statement), none;
+  - invalid entries and malformed ids.
+- It caught 19 of 20 deliberate mutations; the no-op control passed. The survivor (notifyAll: no ORDER BY (order left to the plan)) is unobservable: the plan already keeps array order.
+- The process harness (263 checks over every role) passes against the changed server.
+
+Not timed: lock waiting, COMMIT. Not changed: the nightly job's expiry; notices separated by other statements (a return's incident notices, the low-stock trigger). Still waiting for the team's decision: the template's embedded fonts (round 9), rebuilding the round 8 report with full code sections, the global closure lock (round 7).
+
+Raw report (locally ignored, `research/sql-results/`): `action-overhead-2026-12-22T23-37-58-908Z-8d275e.json` — SHA-256 `5a35e9301837a36d1e6d5b7f29c45fbfdc2c31051e69e60786295137b169eb34`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round10-Report-2026-12-23.docx` (SHA-256 `f9378af98b8454ec81dd59f0973440de44fe815bf2066fae5c1142fe95beff4a`), `LMO-SQL-Optimization-Round10-Data-2026-12-23.xlsx` (SHA-256 `3e9ef4c9932ce4f0580cb77184a62da0334ea727c6e0c7bdc6c6e12687c6a11d`). Build scripts, statement counts, the round-trip and probe-plan measurements, and the presentation demo (`demo/live-demo.js`, tested output alongside) are in `report-build-2026-12-23-round10/`.
+
 ## Round 9 — December 23, 2026: return lines and the form archive
 
 Two places still sent more statements than they need:

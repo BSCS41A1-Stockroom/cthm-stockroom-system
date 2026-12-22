@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { authorizedCronRequest, processExpiredClaims, processUpcomingDeadlines, processOverdueBorrowings } = require("./overdueController");
+const { authorizedCronRequest, EXPIRY_DUE_PROBE, expireDueRequests, processExpiredClaims, processUpcomingDeadlines, processOverdueBorrowings } = require("./overdueController");
 
 test("expires every stale unfulfilled request and releases reservations atomically", async () => {
   const calls = [];
@@ -223,4 +223,41 @@ test("rolls back and releases the database client when processing fails", async 
   await assert.rejects(processOverdueBorrowings({ connect: async () => client }), expected);
   assert.ok(calls.includes("ROLLBACK"));
   assert.ok(calls.includes("RELEASE"));
+});
+
+// Round 10 (2026-12-23): the lazy expiry asks first and opens the expiry transaction only when a
+// request is due.
+function expiryPool(due) {
+  const calls = [];
+  const client = {
+    async query(sql) {
+      calls.push(sql);
+      if (sql === EXPIRY_DUE_PROBE) return { rows: [{ due }] };
+      if (sql.includes("pg_try_advisory_xact_lock")) return { rows: [{ acquired: true }] };
+      return { rowCount: 0, rows: [] };
+    },
+    release() { calls.push("RELEASE"); },
+  };
+  return { calls, pool: { connect: async () => client } };
+}
+
+test("lazy expiry sends one statement and no transaction when nothing is due", async () => {
+  const { calls, pool } = expiryPool(false);
+  assert.deepEqual(await expireDueRequests(pool), { processed: 0, notificationsCreated: 0, skipped: false });
+  assert.deepEqual(calls, [EXPIRY_DUE_PROBE, "RELEASE"]);
+});
+
+test("lazy expiry runs the expiry transaction when a request is due", async () => {
+  const { calls, pool } = expiryPool(true);
+  assert.deepEqual(await expireDueRequests(pool), { processed: 0, notificationsCreated: 0, skipped: false });
+  assert.equal(calls[0], EXPIRY_DUE_PROBE);
+  assert.equal(calls[1], "RELEASE", "the probe's connection is returned before the transaction takes one");
+  assert.deepEqual([calls[2], calls.at(-2), calls.at(-1)], ["BEGIN", "COMMIT", "RELEASE"]);
+});
+
+test("lazy expiry returns the probe connection when the probe fails", async () => {
+  const calls = [];
+  const pool = { connect: async () => ({ async query() { throw new Error("probe failed"); }, release() { calls.push("RELEASE"); } }) };
+  await assert.rejects(expireDueRequests(pool), /probe failed/);
+  assert.deepEqual(calls, ["RELEASE"]);
 });

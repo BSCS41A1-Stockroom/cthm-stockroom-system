@@ -3,7 +3,7 @@
 const crypto = require("node:crypto");
 const pool = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLog");
-const { notifyDepartmentRole, notifyRoles, notifyUser } = require("../utils/notifications");
+const { notifyAll, notifyUser } = require("../utils/notifications");
 const generateBorrowerForm = require("../generateBorrowerForm");
 const { archiveBorrowingDocument } = require("../utils/borrowingDocumentArchive");
 const { findClosure } = require("../utils/calendarClosures");
@@ -249,8 +249,8 @@ async function verifyCustodianRequest(req, res, next) {
     await archiveBorrowingDocument(client,{requestId:row.id,state:"staff_verified",actorId:req.user.id});
     await writeAuditLog(client,req.user,{ action:"borrowing_custodian_verified",entityType:"borrowing_request",entityId:row.id,
       newValues:{ verifiedBy:row.current_staff_name,signatureHash:row.current_signature_hash } });
-    await notifyUser(client,row.user_id,{ type:"custodian_verified",title:"Request verified by stockroom",message:`BR-${String(row.id).padStart(3,"0")} is awaiting final Custodian Head approval.`,relatedPath:"/my-requests",entityType:"borrowing_request",entityId:row.id });
-    await notifyRoles(client,["admin"],{ type:"custodian_head_approval_ready",title:"Request ready for final approval",message:`BR-${String(row.id).padStart(3,"0")} was verified by ${row.current_staff_name}.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.id });
+    await notifyAll(client,[{ to:{ user:row.user_id },entry:{ type:"custodian_verified",title:"Request verified by stockroom",message:`BR-${String(row.id).padStart(3,"0")} is awaiting final Custodian Head approval.`,relatedPath:"/my-requests",entityType:"borrowing_request",entityId:row.id } },
+      { to:{ roles:["admin"] },entry:{ type:"custodian_head_approval_ready",title:"Request ready for final approval",message:`BR-${String(row.id).padStart(3,"0")} was verified by ${row.current_staff_name}.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.id } }]);
     await client.query("COMMIT");
     return res.json({ status:"verified",verifiedBy:row.current_staff_name });
   } catch (error) { await client.query("ROLLBACK"); return next(error); } finally { client.release(); }
@@ -380,9 +380,9 @@ async function authorizeRequest(req, res, next) {
     await archiveBorrowingDocument(client,{requestId:row.request_id,state:"professor_authorized",actorId:req.user.id});
     await writeAuditLog(client, req.user, { action: "borrowing_professor_authorized", entityType: "borrowing_request", entityId: row.request_id,
       newValues: { professorName: row.full_name, signatureHash: row.image_hash, documentHash } });
-    await notifyRoles(client,["admin"],{ type:"professor_authorized",title:"Professor authorization completed",message:`BR-${String(row.request_id).padStart(3,"0")} is awaiting department custodian review.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.request_id });
-    await notifyDepartmentRole(client,row.department_id,"staff",{ type:"custodian_review_ready",title:"Request ready for custodian review",message:`BR-${String(row.request_id).padStart(3,"0")} was authorized by ${row.full_name}.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.request_id });
-    await notifyUser(client,row.user_id,{ type:"professor_authorized",title:"Professor authorization completed",message:`Your request BR-${String(row.request_id).padStart(3,"0")} is awaiting custodian verification and approval.`,relatedPath:"/my-requests",entityType:"borrowing_request",entityId:row.request_id });
+    await notifyAll(client,[{ to:{ roles:["admin"] },entry:{ type:"professor_authorized",title:"Professor authorization completed",message:`BR-${String(row.request_id).padStart(3,"0")} is awaiting department custodian review.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.request_id } },
+      { to:{ departmentId:row.department_id,role:"staff" },entry:{ type:"custodian_review_ready",title:"Request ready for custodian review",message:`BR-${String(row.request_id).padStart(3,"0")} was authorized by ${row.full_name}.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.request_id } },
+      { to:{ user:row.user_id },entry:{ type:"professor_authorized",title:"Professor authorization completed",message:`Your request BR-${String(row.request_id).padStart(3,"0")} is awaiting custodian verification and approval.`,relatedPath:"/my-requests",entityType:"borrowing_request",entityId:row.request_id } }]);
     await client.query("COMMIT");
     return res.json({ status: "authorized", requestStatus: "Validated", documentHash });
   } catch (error) { await client.query("ROLLBACK"); return next(error); } finally { client.release(); }

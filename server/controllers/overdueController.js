@@ -256,6 +256,35 @@ async function processExpiredRequests(databasePool = pool) {
   } finally { client.release(); }
 }
 
+// 2026-12-23 (round 10): the lazy expiry that list reads, submissions, validations, status
+// changes and reschedules run first. processExpiredRequests opens its own transaction (BEGIN,
+// try-lock, SELECT ... FOR UPDATE, COMMIT: 4 statements) even when nothing has expired, which is
+// almost always. This asks first, in one read-only statement, and runs the original only when a
+// request is due. The question is the original's condition (an active request whose borrow date
+// is before today in Manila) asked as "is the earliest borrow date of an active status before
+// today": each min() reads one entry of borrow_requests_status_dates_idx (status, borrow_date, ...).
+// An EXISTS over the same condition was measured and rejected: the planner expects a match and
+// chooses a sequential scan that stops at the first one, so when none is due (the usual case) it
+// reads the whole table (100,000 requests: 16 ms against 0.04 ms). When none is due the original
+// would also have found none: it reads the same committed rows. A request that becomes due between
+// the two is expired by the next call, as one that becomes due just after the original's SELECT
+// is. The nightly job keeps calling processExpiredRequests directly.
+const EXPIRY_DUE_PROBE = `SELECT LEAST(
+    (SELECT min(borrow_date) FROM public.borrow_requests WHERE status = 'Pending'),
+    (SELECT min(borrow_date) FROM public.borrow_requests WHERE status = 'Validated'),
+    (SELECT min(borrow_date) FROM public.borrow_requests WHERE status = 'Approved')
+  ) < (now() AT TIME ZONE 'Asia/Manila')::date AS due`;
+
+async function expireDueRequests(databasePool = pool) {
+  // One connection checkout and one statement, as pool.query would send; through connect() so
+  // that the connection is the same kind the original takes.
+  const client = await databasePool.connect();
+  let due;
+  try { due = (await client.query(EXPIRY_DUE_PROBE)).rows[0]?.due === true; } finally { client.release(); }
+  if (!due) return { processed: 0, notificationsCreated: 0, skipped: false };
+  return processExpiredRequests(databasePool);
+}
+
 const processExpiredClaims = processExpiredRequests;
 
 async function processInspectionAlerts(databasePool = pool) {
@@ -309,4 +338,4 @@ async function runOverdueMonitoring(req, res, next) {
   }
 }
 
-module.exports = { authorizedCronRequest, processExpiredClaims, processExpiredRequests, processInspectionAlerts, processUpcomingDeadlines, processOverdueBorrowings, runOverdueMonitoring };
+module.exports = { authorizedCronRequest, EXPIRY_DUE_PROBE, expireDueRequests, processExpiredClaims, processExpiredRequests, processInspectionAlerts, processUpcomingDeadlines, processOverdueBorrowings, runOverdueMonitoring };

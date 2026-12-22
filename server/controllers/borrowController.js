@@ -18,11 +18,11 @@ const {
   detectBorrowingConflicts,
 } = require("../algorithms/conflictDetection");
 const { writeAuditLog } = require("../utils/auditLog");
-const { notifyDepartmentRole, notifyRoles, notifyUser } = require("../utils/notifications");
+const { notifyAll, notifyRoles, notifyUser } = require("../utils/notifications");
 const { loadInventoryCommitments, usableInventoryQuantity } = require("../utils/inventoryCommitments");
 const { releaseReservedItems } = require("../utils/reservations");
 const { parseAssetQr, verifyClaimTicket, verifyReturnTicket } = require("../utils/qrCredential");
-const { processExpiredRequests } = require("./overdueController");
+const { expireDueRequests } = require("./overdueController");
 const { createTransactionReceipt } = require("../utils/transactionReceipt");
 const { archiveBorrowingDocument } = require("../utils/borrowingDocumentArchive");
 const { findClosure } = require("../utils/calendarClosures");
@@ -1139,19 +1139,21 @@ async function withValidation(body, persist, databasePool = pool, validationOpti
       entityId: savedRequest.id,
       newValues: { ...savedRequest, items: request.items },
     });
-    await notifyUser(client, request.assignedProfessorId, {
-      type: "borrowing_submitted",
-      title: "New borrowing request",
-      message: `${savedRequest.student_name} submitted a borrowing request for ${savedRequest.borrow_date}.`,
-      relatedPath: "/professor/requests",
-      entityType: "borrowing_request",
-      entityId: savedRequest.id,
-    });
-    await notifyRoles(client, ["admin"], {
-      type: "borrowing_submitted", title: "New borrowing request",
-      message: `${savedRequest.student_name} submitted a borrowing request for ${savedRequest.borrow_date}.`,
-      relatedPath: "/admin/requests", entityType: "borrowing_request", entityId: savedRequest.id,
-    });
+    await notifyAll(client, [
+      { to: { user: request.assignedProfessorId }, entry: {
+        type: "borrowing_submitted",
+        title: "New borrowing request",
+        message: `${savedRequest.student_name} submitted a borrowing request for ${savedRequest.borrow_date}.`,
+        relatedPath: "/professor/requests",
+        entityType: "borrowing_request",
+        entityId: savedRequest.id,
+      } },
+      { to: { roles: ["admin"] }, entry: {
+        type: "borrowing_submitted", title: "New borrowing request",
+        message: `${savedRequest.student_name} submitted a borrowing request for ${savedRequest.borrow_date}.`,
+        relatedPath: "/admin/requests", entityType: "borrowing_request", entityId: savedRequest.id,
+      } },
+    ]);
 
     await client.query("COMMIT");
     return { request: savedRequest, validation };
@@ -1165,7 +1167,7 @@ async function withValidation(body, persist, databasePool = pool, validationOpti
 
 async function validateBorrowRequest(req, res, next) {
   try {
-    await processExpiredRequests();
+    await expireDueRequests();
     const result = await withValidation(
       authenticatedStudentRequest(req.body, req.user),
       false,
@@ -1180,7 +1182,7 @@ async function validateBorrowRequest(req, res, next) {
 
 async function listBorrowRequests(req, res, next) {
   try {
-    await processExpiredRequests();
+    await expireDueRequests();
     const studentOnly = req.user.role === "student";
     const result = await pool.query(
       borrowListQueries.optimized /* optimized 2026-12-22; original: borrowListQueries.baseline */,
@@ -1264,12 +1266,12 @@ async function cancelBorrowRequest(req, res, next) {
       relatedPath: "/admin/requests",
       entityType: "borrowing_request", entityId: requestId,
     };
-    if (!withdrawal) await notifyUser(client, request.user_id, { ...notice, relatedPath: "/my-requests" });
-    if (request.status === "Pending") await notifyUser(client, request.assigned_professor_user_id, { ...notice, relatedPath: "/professor/requests" });
-    if (request.status === "Validated") {
-      await notifyDepartmentRole(client, request.department_id, "staff", notice);
-      await notifyRoles(client, ["admin"], notice);
-    }
+    await notifyAll(client, [
+      ...(!withdrawal ? [{ to: { user: request.user_id }, entry: { ...notice, relatedPath: "/my-requests" } }] : []),
+      ...(request.status === "Pending" ? [{ to: { user: request.assigned_professor_user_id }, entry: { ...notice, relatedPath: "/professor/requests" } }] : []),
+      ...(request.status === "Validated" ? [{ to: { departmentId: request.department_id, role: "staff" }, entry: notice },
+        { to: { roles: ["admin"] }, entry: notice }] : []),
+    ]);
 
     await client.query("COMMIT");
     return res.json({ request: updated.rows[0] });
@@ -1296,7 +1298,7 @@ async function updateBorrowRequestStatus(req, res, next) {
   }
 
   try {
-    await processExpiredRequests();
+    await expireDueRequests();
   } catch (error) {
     return next(error);
   }
@@ -2083,18 +2085,17 @@ async function updateBorrowRequestStatus(req, res, next) {
     });
 
     // The Custodian Head sees every release made without the borrower's QR.
-    if (manualReleaseReason) {
-      await notifyRoles(client, ["admin"], {
-        type: "manual_release",
-        title: "Items released without QR",
-        message: `BR-${String(requestId).padStart(3, "0")} was released by ${req.user.full_name} without the borrower's QR. Reason: ${manualReleaseReason}`,
-        relatedPath: "/admin/requests",
-        entityType: "borrowing_request",
-        entityId: requestId,
-      });
-    }
+    // Round 10: that notice and the borrower's go in one statement (notifyAll).
+    const manualReleaseNotice = manualReleaseReason ? [{ to: { roles: ["admin"] }, entry: {
+      type: "manual_release",
+      title: "Items released without QR",
+      message: `BR-${String(requestId).padStart(3, "0")} was released by ${req.user.full_name} without the borrower's QR. Reason: ${manualReleaseReason}`,
+      relatedPath: "/admin/requests",
+      entityType: "borrowing_request",
+      entityId: requestId,
+    } }] : [];
 
-    await notifyUser(client, request.user_id, {
+    await notifyAll(client, [...manualReleaseNotice, { to: { user: request.user_id }, entry: {
       type: `borrowing_${String(
         nextStatus
       ).toLowerCase()}`,
@@ -2126,7 +2127,7 @@ async function updateBorrowRequestStatus(req, res, next) {
       relatedPath: "/my-requests",
       entityType: "borrowing_request",
       entityId: requestId,
-    });
+    } }]);
 
     const receipt =
       nextStatus === "Borrowed"
@@ -2624,7 +2625,7 @@ async function processBorrowingReturn(req, res, next) {
 
 async function createBorrowRequest(req, res, next) {
   try {
-    await processExpiredRequests();
+    await expireDueRequests();
     const result = await withValidation(
       authenticatedStudentRequest(req.body, req.user),
       true,
@@ -2651,7 +2652,7 @@ async function rescheduleBorrowRequest(req, res, next) {
     return res.status(422).json({ message: "Confirm that your saved signature may be applied to the replacement request." });
   }
   try {
-    await processExpiredRequests();
+    await expireDueRequests();
     const source = await pool.query(
       `SELECT br.*, COALESCE(json_agg(json_build_object('inventoryId', item.inventory_id, 'quantity', item.quantity)
         ORDER BY item.inventory_id) FILTER (WHERE item.inventory_id IS NOT NULL), '[]'::json) AS items
