@@ -24,7 +24,12 @@ async function main(){
  const repetitions=number(process.env.SQL_BENCHMARK_REPETITIONS,30,2,1000);
  const warmups=number(process.env.SQL_BENCHMARK_WARMUPS,5,0,100);
  const planRepetitions=number(process.env.SQL_BENCHMARK_PLAN_REPETITIONS,5,1,30);
- const names=Object.keys(queries),rng=random(20261105);
+ // Optional subset, e.g. SQL_BENCHMARK_STRATEGIES=baseline,perCandidate,perCandidateIndexed.
+ // The equivalence gate still checks every strategy; baseline is always timed.
+ const wanted=(process.env.SQL_BENCHMARK_STRATEGIES||'').split(',').map(v=>v.trim()).filter(Boolean);
+ for(const name of wanted)if(!Object.hasOwn(queries,name))throw new TypeError('Unknown strategy '+name);
+ const autocommit=process.env.SQL_BENCHMARK_AUTOCOMMIT==='yes';
+ const names=Object.keys(queries).filter(name=>!wanted.length||name==='baseline'||wanted.includes(name)),rng=random(20261105);
  const directory=path.resolve(__dirname,'../../research/sql-results');fs.mkdirSync(directory,{recursive:true});
  const file=path.join(directory,`permanent-${new Date().toISOString().replace(/[:.]/g,'-')}-${crypto.randomBytes(3).toString('hex')}.json`);
  const digest=buffer=>crypto.createHash('sha256').update(buffer).digest('hex');
@@ -33,6 +38,7 @@ async function main(){
   measurement:'client-observed plain query latency; separately repeated instrumented server execution/planning time',
   cachePolicy:'warm; VACUUM ANALYZE before each dataset; no cache eviction or cold-cache claim',
   datasetNote:'Two combined workload profiles; changes between profiles are not isolated causal-factor experiments.',
+  timedStrategies:names,transactionMode:autocommit?'autocommit (one statement per transaction)':'one REPEATABLE READ READ ONLY transaction per dataset',
   queries:Object.fromEntries(names.map(name=>[name,{sql:queries[name],sha256:digest(queries[name])}])),
   harnessHashes:Object.fromEntries(['permanentCommitments.js','permanentCommitmentSupport.js','commitmentSupport.js'].map(name=>[name,digest(fs.readFileSync(path.join(__dirname,name)))])),
   runtime:{node:process.version,platform:process.platform,arch:process.arch,cpu:os.cpus()[0]?.model,hostMemoryBytes:os.totalmem()},
@@ -58,8 +64,12 @@ async function main(){
   for(const size of sizes)for(const seed of seeds)for(const profile of Object.keys(profiles)){
    const dataset={size,seed,...await loadDataset(sandbox,size,seed,profile)};
    report.datasets.push(dataset);save();
-   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');transaction=true;
-   await client.query(`SET LOCAL search_path TO ${identifier}`);
+   // SQL_BENCHMARK_AUTOCOMMIT=yes (2026-12-22): time every statement in its own transaction,
+   // as the app does. Inside one long transaction a statement's unnamed portal is released
+   // only when the next statement starts, so part of its cost lands on the next query.
+   if(autocommit)await client.query(`SET search_path TO ${identifier}`);
+   else{await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');transaction=true;
+   await client.query(`SET LOCAL search_path TO ${identifier}`);}
    for(const scenario of cases){
     const params=[scenario.ids,['Pending','Validated','Approved'],scenario.end,scenario.start,...scenario.times];
     const entry={size,seed,profile,scenario:scenario.name,params,status:'checking',result:null,equivalent:false,
@@ -88,7 +98,7 @@ async function main(){
     }
     entry.status='completed';save();console.log(`Completed permanent ${size} / seed ${seed} / ${profile} / ${scenario.name}`);
    }
-   await client.query('COMMIT');transaction=false;
+   if(transaction){await client.query('COMMIT');transaction=false;}
   }
   report.status='completed';report.retainedDataset=report.datasets.at(-1);
  }catch(error){

@@ -958,6 +958,12 @@
 
 .accountability-admin-heading {
   margin-bottom: 15px;
+
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .accountability-admin-heading h3 {
@@ -986,6 +992,7 @@
 }
 
 .accountability-form-group select,
+.accountability-form-group input[type="number"],
 .accountability-form-group textarea {
   width: 100%;
 
@@ -1019,6 +1026,7 @@
 }
 
 .accountability-form-group select:focus,
+.accountability-form-group input[type="number"]:focus,
 .accountability-form-group textarea:focus {
   border-color: rgba(182, 155, 98, 0.75);
 
@@ -1249,4 +1257,72 @@
   .accountability-primary-btn {
     min-height: 44px;
   }
+}
+
+/* Payment confirmation checkbox in the close-case form */
+.accountability-form-group.accountability-confirm-check {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.accountability-form-group.accountability-confirm-check input {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.accountability-form-group.accountability-confirm-check > span {
+  color: var(--account-text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.accountability-modal-body > .accountability-form-error {
+  margin-bottom: 14px;
+}
+
+/* Borrowing-access notice for students */
+.accountability-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+
+  margin: 0 0 18px;
+  padding: 12px 14px;
+
+  border: 1px solid var(--account-border);
+  border-radius: 6px;
+
+  background: var(--account-white);
+  color: var(--account-text);
+
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.accountability-notice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #58735d;
+}
+
+.accountability-notice strong {
+  display: block;
+  color: var(--account-navy);
+}
+
+.accountability-notice p {
+  margin: 2px 0 0;
+}
+
+.accountability-notice.blocked {
+  border-color: #ead2d2;
+  background: var(--account-danger-bg);
+}
+
+.accountability-notice.blocked svg {
+  color: #9a4f4f;
 }

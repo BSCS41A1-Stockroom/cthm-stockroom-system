@@ -1495,6 +1495,14 @@
 }
 
 
+/* Available days are plain white cells, so the legend shows an outlined white dot. */
+
+.legend-dot.available {
+    background: var(--calendar-white);
+    box-shadow: inset 0 0 0 1px var(--calendar-taupe);
+}
+
+
 /* Preserve event colors */
 
 .mini-dot.activity,

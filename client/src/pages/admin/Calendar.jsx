@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import "../../styles/calendar.css";
 import { supabase } from "../../lib/supabase";
@@ -14,6 +14,7 @@ import ActivityModal from "../../components/admin/Calendar/ActivityModal";
 import DeleteModal from "../../components/admin/Calendar/DeleteModal";
 import ClosureManager from "../../components/admin/Calendar/ClosureManager";
 import { closureEvents } from "../../utils/closureEvents";
+import { eventWindowStart } from "../../utils/calendarUtils";
 import { useAuth } from "../../auth/useAuth";
 
 function mapEvent(event, roomNames) {
@@ -67,7 +68,13 @@ export default function Calendar() {
         useState("");
 
 
+    // Load only events from the first date the views can show (see eventWindowStart), not every
+    // event ever recorded. Only the newest load may update the page.
+    const from = eventWindowStart(currentYear, currentMonth, selectedDate);
+    const latestLoad = useRef(0);
+
     const loadCalendar = useCallback(async () => {
+        const load = ++latestLoad.current;
         try {
 
         const [eventsResult, roomsResult, closuresResponse] =
@@ -75,6 +82,7 @@ export default function Calendar() {
                 supabase
                     .from("calendar_events")
                     .select("*")
+                    .gte("event_date", from)
                     .order("event_date"),
 
                 supabase
@@ -84,6 +92,8 @@ export default function Calendar() {
                     .order("name"),
                 authenticatedFetch("/api/calendar-closures"),
             ]);
+
+        if (load !== latestLoad.current) return;
 
         const closuresBody = await closuresResponse.json();
 
@@ -123,10 +133,10 @@ export default function Calendar() {
         );
 
         } catch (loadError) {
-            setError(loadError.message || "Unable to load calendar.");
+            if (load === latestLoad.current) setError(loadError.message || "Unable to load calendar.");
         }
 
-    }, []);
+    }, [from]);
 
 
     useEffect(() => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import "../../styles/calendar.css";
 
@@ -12,6 +12,7 @@ import ScheduleView from "../../components/student/calendar/ScheduleView";
 import { supabase } from "../../lib/supabase";
 import { authenticatedFetch } from "../../lib/api";
 import { closureEvents } from "../../utils/closureEvents";
+import { eventWindowStart } from "../../utils/calendarUtils";
 
 export default function Calendar() {
 
@@ -27,12 +28,19 @@ export default function Calendar() {
 
   const [events, setEvents] = useState([]);
 
+  // Load only events from the first date the views can show (see eventWindowStart), not every
+  // event ever recorded. Only the newest load may update the page.
+  const from = eventWindowStart(currentYear, currentMonth, selectedDate);
+  const latestLoad = useRef(0);
+
   const loadEvents = useCallback(async () => {
+    const load = ++latestLoad.current;
     try {
       const [eventsResult, closureResponse] = await Promise.all([
-        supabase.from("calendar_events").select("*").order("event_date"),
+        supabase.from("calendar_events").select("*").gte("event_date", from).order("event_date"),
         authenticatedFetch("/api/calendar-closures"),
       ]);
+      if (load !== latestLoad.current) return;
       if (eventsResult.error) throw eventsResult.error;
       const closureBody = await closureResponse.json();
       if (!closureResponse.ok) throw new Error(closureBody.message || "Unable to load closures.");
@@ -46,7 +54,7 @@ export default function Calendar() {
         description: event.description || "",
       })), ...closureEvents(closureBody.closures)]);
     } catch (error) { console.error("Unable to load calendar:", error); }
-  }, []);
+  }, [from]);
 
   useEffect(() => {
     const timer = window.setTimeout(loadEvents, 0);

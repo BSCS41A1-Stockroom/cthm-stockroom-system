@@ -94,6 +94,16 @@ export default function CalendarGrid({
   );
 }
 
+  // Trailing blank cells so the last week row is complete
+  for (let i = 0; cells.length % 7 !== 0; i++) {
+    cells.push(
+      <div
+        key={`trailing-${i}`}
+        className="calendar-cell empty"
+      />
+    );
+  }
+
   return (
     <div className="calendar-container">
 

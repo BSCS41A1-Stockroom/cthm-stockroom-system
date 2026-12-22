@@ -4,6 +4,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {openPermanent,loadDataset,removeTestSchema}=require('../benchmarks/permanentCommitmentSupport');
 const {equivalent,canonical}=require('../benchmarks/commitmentSupport');
+const {canonicalInventoryIds,queryFor}=require('../utils/commitmentQueries');
 
 // Independent direct scan for these positive, bounded fixtures. No query-template
 // logic, planner estimates or production overlap helpers are reused.
@@ -51,6 +52,15 @@ test('permanent-table SQL alternatives match an independent scan across seeded m
     [['1','2','3','4','5','6','7','8','9','10'],['Pending','Validated','Approved'],'2026-10-31','2026-10-01',null,null],
     [['9999'],['Pending','Validated','Approved'],'2026-10-31','2026-10-01',null,null],
    ])assert.deepEqual(await equivalent(sandbox.client,params),oracle(requests,items,returns,params),`seed=${seed}, profile=${profile}`);
+   // Dropping ids that are not a bigint's canonical text never changes the original's
+   // result, so the indexed strategy may require canonical ids (commitmentParameters).
+   const raw=['abc','007',' 2','+3','-0','1','5','99999999999999999999','9223372036854775808',''];
+   const rawParams=[raw,['Pending','Validated','Approved'],'2026-10-31','2026-10-01',null,null];
+   const canonicalParams=[canonicalInventoryIds(raw),...rawParams.slice(1)];
+   assert.deepEqual(canonicalParams[0],['1','5']);
+   const original=canonical((await sandbox.client.query(queryFor('baseline'),rawParams)).rows);
+   assert.deepEqual(await equivalent(sandbox.client,canonicalParams),original);
+   assert.deepEqual(original,oracle(requests,items,returns,rawParams));
   }
  }finally{
   try{await removeTestSchema(sandbox);}finally{await sandbox.client.end();}

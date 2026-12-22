@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getUpcomingEvents } from "./calendarUtils.js";
+import { eventWindowStart, getUpcomingEvents } from "./calendarUtils.js";
 
 test("upcoming events exclude past dates and list the nearest events first", () => {
   const events = [
@@ -15,4 +15,19 @@ test("upcoming events exclude past dates and list the nearest events first", () 
     [4, 5, 3]
   );
   assert.equal(events[0].id, 1);
+});
+
+test("the calendars load events from the earliest date any of their views can show", () => {
+  const today = new Date(2026, 11, 22); // Tuesday 22 December 2026
+  // Month grid: December 2026 starts on a Tuesday, so the grid starts on Sunday 29 November.
+  assert.equal(eventWindowStart(2026, 11, today, today), "2026-11-29");
+  // November 2026 starts on a Sunday: no days of October are shown.
+  assert.equal(eventWindowStart(2026, 10, new Date(2026, 10, 15), today), "2026-11-01");
+  // A future month never starts after today, so the upcoming list stays complete.
+  assert.equal(eventWindowStart(2027, 2, new Date(2027, 2, 10), today), "2026-12-22");
+  // Week and day views follow the selected date, which may be in an earlier month than the grid.
+  assert.equal(eventWindowStart(2026, 11, new Date(2026, 9, 10), today), "2026-10-04");
+  // Across the year boundary: January 2027 starts on a Friday.
+  assert.equal(eventWindowStart(2027, 0, new Date(2026, 11, 1), new Date(2027, 0, 20)), "2026-11-29");
+  assert.equal(eventWindowStart(2027, 0, new Date(2027, 0, 20), new Date(2027, 0, 20)), "2026-12-27");
 });

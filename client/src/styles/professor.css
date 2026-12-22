@@ -902,7 +902,12 @@ button.professor-stat-card:hover {
 
     flex-shrink: 0;
 
+    /* Was 9px text with no padding (a 10px-tall hit area). */
+    min-height: 30px;
+    padding: 0 10px;
+
     border: none;
+    border-radius: 6px;
 
     background: transparent;
 
@@ -910,18 +915,20 @@ button.professor-stat-card:hover {
 
     font-family: inherit;
 
-    font-size: 9px;
+    font-size: 11px;
     font-weight: 700;
 
     cursor: pointer;
 }
 
-.professor-view-all:hover {
+.professor-view-all:hover,
+.professor-view-all:focus-visible {
     color: var(--professor-navy);
+    background: rgba(182, 155, 98, 0.1);
 }
 
 .professor-view-all svg {
-    font-size: 8px;
+    font-size: 9px;
 }
 
 

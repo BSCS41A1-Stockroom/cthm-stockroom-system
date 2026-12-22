@@ -1,6 +1,154 @@
 # SQL optimization: implementation and benchmark log
 
-## Latest evidence — November 5, 2026
+## Round 6 — December 23, 2026: the daily overdue job
+
+The Vercel cron (`GET /api/jobs/overdue`, 00:00 UTC) sent its writes one statement per request inside a locking transaction. `processOverdueBorrowings` (in `server/controllers/overdueController.js`) sent 3 statements per overdue request (student notice, staff notices, update). On first detection it also sent a case insert, one audit INSERT per case, and a detected-audit row. `processUpcomingDeadlines` sent 1 INSERT per reminder. Both now send a fixed number of statements: the overdue step 7 (6 when everything was detected before), reminders 5.
+
+- The messages and keys are still built in JavaScript and passed as arrays (`unnest(...) WITH ORDINALITY`).
+- One `INSERT … SELECT` writes the student and staff notices (cross join with active professors and admins).
+- One statement writes the cases with `LEFT JOIN LATERAL` return sums, and a data-modifying CTE writes their audit rows plus the detected rows in the original order.
+- `UPDATE … WHERE id = ANY($1)` marks the requests.
+
+The original is kept byte for byte in `server/benchmarks/overdueJobBaseline.js`. No migration is needed.
+
+Harness `benchmarks/overdueJob.js` (`npm run benchmark:sql:job`, support in `overdueJobSupport.js`):
+- It calls the job functions as the controller does, through a one-connection pool wrapper. The wrapper counts statements, re-points `public.`, and turns COMMIT into an in-transaction snapshot followed by ROLLBACK, so every run starts from the same rows.
+- Design: {original, set-based} × {live indexes, + 050–052} × N = 10, 100, 1,000 overdue requests × {first detection, next day, same-day rerun}, on 100,000 synthetic requests with 41 active professors and admins. Reminders are measured once per index state.
+- Written rows and return values were identical in every workload before timing.
+
+| N | State | Statements | Live indexes A → B, A ÷ B | + 050–052 C ÷ D | Modelled at 31.5 ms RTT |
+| --- | --- | --- | --- | --- | --- |
+| 10 | first detection | 66 → 7 | 107 ms → 28.7 ms, 3.74× (CI 3.62–4.04) | 3.54× (CI 3.32–3.74) | 2.19 s → 249 ms |
+| 10 | next day | 34 → 6 | 47.3 ms → 13.1 ms, 3.60× (CI 3.38–4.28) | 3.53× (CI 3.39–3.66) | 1.12 s → 202 ms |
+| 10 | same-day rerun | 34 → 6 | 32.0 ms → 6.2 ms, 5.18× (CI 4.88–5.28) | 5.04× (CI 4.89–5.29) | 1.10 s → 195 ms |
+| 100 | first detection | 670 → 7 | 960 ms → 81.7 ms, 11.7× (CI 10.86–12.58) | 7.21× (CI 6.93–7.37) | 22.07 s → 302 ms |
+| 100 | next day | 304 → 6 | 437 ms → 63.7 ms, 6.85× (CI 6.16–7.50) | 6.53× (CI 6.16–6.93) | 10.01 s → 253 ms |
+| 100 | same-day rerun | 304 → 6 | 332 ms → 28.1 ms, 11.8× (CI 11.15–12.55) | 11.7× (CI 10.87–12.04) | 9.91 s → 217 ms |
+| 1,000 | first detection | 6,775 → 7 | 9.06 s → 936 ms, 9.68× (3 runs, no CI) | 4.97× (CI 3.81–5.82) | 222.52 s → 1.16 s |
+| 1,000 | next day | 3,004 → 6 | 3.91 s → 949 ms, 4.12× (CI 3.46–4.97) | 4.25× (CI 3.49–4.65) | 98.56 s → 1.14 s |
+| 1,000 | same-day rerun | 3,004 → 6 | 2.71 s → 220 ms, 12.3× (CI 11.91–12.64) | 12.3× (CI 11.62–13.08) | 97.36 s → 409 ms |
+| 3,060 reminders | first run | 3,064 → 5 | 10.59 s → 9.92 s, 1.07× (3 runs, no CI) | 7.81× (CI 7.21–8.13) | 107.12 s → 10.08 s |
+
+- Faster with 95% confidence in 19/19 comparisons that have an interval; slower in 0. Runs over 5 s get only 3 timed runs, so no interval.
+- Ratios below 1: none.
+- Without 050, the original's per-request case insert reads all of `borrow_request_items` (live has no `request_id` index). That is why its lead is larger under the live indexes.
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip.
+- From this PC to the live Supabase pooler (ap-southeast-1), `SELECT 1` takes a median of 31.5 ms (p95 37.0 ms, 60 runs, read-only).
+- The Vercel function's region is set in the dashboard, not the repo, so the production round trip is unknown.
+- Statement counts are exact: the original sends 4 + 3N, plus 2N + cases on the first day.
+
+**Found by the equivalence test:** an item listed twice on one request (the live schema allows it) made the first rewrite create the case from the other row. The cases are now ordered by `inventory_id, item.id`, which matches the original's item-id read order.
+
+Tests on 23 Dec:
+- Server `npm test`: 211 passed (unit tests rewritten for arrays, fixed statement counts, no writes when idle).
+- `test:sql:job`: both index states, edge cases (no student account, 1 day, returned items, existing case, duplicate item, no items, notice already sent, reminders today and ahead), first/next day/rerun/reminders/idle, identical rows. It caught 7 of 8 deliberate mutations; the 8th (dropping `GREATEST(...,1)`) is an equivalent mutant.
+- Live database, read-only: no triggers on the job's tables; 1 overdue request and 7 active professors and admins on 23 Dec.
+
+Raw report (locally ignored, `research/sql-results/`): `overdue-job-2026-12-22T16-53-47-539Z-068283.json` — SHA-256 `0150dde38117183c90a3e11c85761e0d9783ef072f3bec47f7dfc518970c1cbf`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round6-Report-2026-12-23.docx` (SHA-256 `5fe39730e7109f368285c138841f0bcc1ccc1b2c5a245ff37e0c1faa93e864d5`), `LMO-SQL-Optimization-Round6-Data-2026-12-23.xlsx` (SHA-256 `dc91dcf0b1ab3d6fad20463ec2a7b89e87c4c16edfc372de7b84e25f31e7909d`); build scripts, the round-trip measurement and the presentation demo (`demo/live-demo.js`, tested output alongside) in `report-build-2026-12-23-round6/`.
+
+## Round 5 — December 22–23, 2026: row-level security on the browser's Supabase reads
+
+The browser reads `calendar_events` (student and admin Calendar), `inventory` (Borrowing, admin Inventory, Hero, LowStockAlerts), `laboratory_rooms` (admin Calendar) and `profiles` (AuthContext) directly through supabase-js, so every row passes the table's SELECT policy. The live policies call the SECURITY DEFINER helpers `current_user_role()`, `current_user_department_id()` and `current_user_is_active()` directly; PostgreSQL cannot inline them, so they (and their `profiles` lookup) run once per row checked. Migration `server/migrations/053_rls_initplan_policies.sql` rewrites the calendar, inventory and rooms policies with each call as `(select …)` (an InitPlan, once per query); the rules are otherwise the live text exactly. The student and admin calendars also stopped reading every event: they send `.gte("event_date", from)` with `from = eventWindowStart(...)` (earliest of month-grid start, selected week start, today), with a stale-load guard.
+
+Harness: RLS mode (`benchmarks/postgrestReads.js`, PostgREST-shaped SQL with `json_agg`; `SET ROLE lmo_bench_authenticated` + `request.jwt.claims`; live helpers and `auth.uid()` recreated in the schema; the four live policies stored in `appQuerySupport.js`, identical to live `pg_policies` after normalization). 2 × 2 = {every event, windowed} × {live policies and indexes, + 050–052 indexes and 053}; for inventory, rooms and profile the request is the same in both rows (A ÷ B and C ÷ D are same-SQL noise checks).
+
+| Calendar (100,000 requests, 143,332 events) | Events sent | 053 alone A ÷ C | Window under 053 C ÷ D | Before → after A ÷ D |
+| --- | --- | --- | --- | --- |
+| Student calendar, this month | 12,518 → 2,286 | 17.3× | 3.26× | 56.3× (1.72 s → 30.6 ms), CI 53.49–57.95 |
+| Student calendar, 6 months back | 12,518 → 7,240 | 17.4× | 1.52× | 26.5× (1.73 s → 65.4 ms), CI 25.80–27.10 |
+| Staff calendar, this month | 12,514 → 2,284 | 17.7× | 3.39× | 60.0× (1.72 s → 28.7 ms), CI 57.93–60.73 |
+| Admin calendar, this month | 143,332 → 50,365 | 4.06× | 2.50× | 10.1× (2.26 s → 223 ms), CI 9.92–10.31 |
+| Admin calendar, 6 months back | 143,332 → 96,162 | 4.09× | 1.39× | 5.68× (2.35 s → 413 ms), CI 5.48–5.77 |
+
+Over all sizes 053 is faster with 95% confidence in 15/15 calendar workloads and the window in 15/15. Small tables at 100,000 (A ÷ C): inventory student 2.74× (CI 2.64–2.84); inventory staff 2.97× (CI 2.74–3.10); inventory admin 2.70× (CI 2.61–2.80); rooms staff 1.39× (CI 1.37–1.41); rooms admin 1.31× (CI 1.30–1.33); profile student 1.03× (CI 1.02–1.03); profile admin 1.01× (CI 1.00–1.02). Intervals wholly below 1 in the final run: profile 10,000 Admin A ÷ D 0.99× (CI 0.98–1.00) (053 does not touch the profiles policy, so this is drift between the two passes; profile A ÷ C over all sizes spans the drift band).
+
+**Profiles left out on evidence:** a first run with `profiles_read_self` also wrapped made the own-profile read (one row by primary key; the live policy never calls the role helper for it) slower: 0.84× admin (CI 0.77–0.89), 0.93× student (CI 0.90–0.97), about +0.05 ms. 053 therefore leaves it as it is and the benchmark was re-run.
+
+**Not applied to the live database** (nor 050–052). **Policy drift:** live `calendar_read_authenticated` is migration 013's rule; repo migration 030 is not on the live database, and its rule (`current_user_role() <> 'staff' or …`) would let students read every event. 053 keeps the live rule; decide which rule is intended before applying either (whichever is kept should use `(select …)`).
+
+Behaviour change: the calendars' Schedule view now starts at the window instead of the oldest event. Browser check (mocked endpoints, before vs after): same event marks and upcoming items in month view; requests `event_date=gte.2026-11-29` on load, `gte.2026-11-01` / `gte.2026-09-27` when going back. Not changed: professors see all departments' events (existing rule).
+
+Tests on 22–23 Dec: server `npm test` 207 passed; `test:sql:rls` (10 user kinds × 4 tables × both policy sets, windowed calendar vs reference) passed and caught 3 deliberate 053 mutations (as did the unit test); `test:sql:app`, `test:sql`, `test:sql:permanent`, `test:sql:peak` passed; client `npm test` 20 passed, lint clean, build OK. Not done: Supabase/PostgREST run (exact SQL modelled), HTTP/network, realtime policy checks.
+
+Raw reports (locally ignored, `research/sql-results/`): final `app-queries-2026-12-22T16-17-26-760Z-efe2e1.json` — SHA-256 `f7c46172bb34ab5bbe3c60656e7d267ac30f54184fc045ed4572794b474d757c`; first run (profiles wrapped) `app-queries-2026-12-22T15-59-54-230Z-0c76b9.json` — SHA-256 `4f6f0707167b0c463ea30b7ccd97d7a371bc3054bf6b2cc3bf232f8e5673bc4d`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round5-Report-2026-12-23.docx` (SHA-256 `d4799012ac0c8b6a3eec15517bc722329e013da60ff3522e49704f1298034efe`), `LMO-SQL-Optimization-Round5-Data-2026-12-23.xlsx` (SHA-256 `15f5aa8f64eee7c034aabf6e7ad6f57bbad9572fbe73048aff405fb24c67a0c8`); build scripts and the presentation demo (`demo/live-demo.sql`, tested output alongside) in `report-build-2026-12-22-round5/`.
+
+## Round 4 — December 22, 2026: calendar event feed
+
+`GET /api/calendar/events` (`calendarController.listEvents`, professor Dashboard and Calendar via `useProfessorData`) returned every calendar event ever recorded, on every page load and every realtime change; the Calendar also loaded twice per visit. It now accepts optional `from`/`to` (YYYY-MM-DD; malformed or `from` after `to` → 422 `INVALID_DATE_RANGE`); without them it returns exactly what it did before. The SQL lives in `server/utils/calendarEventQueries.js`: window applied before the join and sort, department check on requests as `EXISTS`. The Dashboard sends `from=today` (Manila), the Calendar the Sunday of the week holding the 1st of the shown month (`calendarWindowStart`), and the duplicate load is removed.
+
+Harness: windowed mode. The original gets its two parameters and returns every event; the windowed rows must equal `reference` (the original's rows cut to the window), checked in all 36 workloads, in both index states. 2 × 2 = {original, windowed} × {live indexes, + migrations 050, 051, 052}; 30 runs per cell.
+
+| Workload (100,000 requests, 143,332 events) | Events sent | Before → after (A ÷ D) |
+| --- | --- | --- |
+| Professor dashboard (from today) | 143,332 → 26,111 (−82% JSON) | 5.48× (691 → 126 ms) |
+| Professor calendar, this month | 143,332 → 50,118 (−65%) | 3.01× (734 → 244 ms), CI 2.83–3.07 |
+| Professor calendar, 6 months back | 143,332 → 95,923 (−33%) | 1.59× |
+| Staff (department 3), this month | 18,536 → 6,466 (−66%) | 3.69× |
+| No window, professor / staff | unchanged | C ÷ D 1.00–1.03× / 1.10–1.28× (all sizes) |
+
+Window C ÷ D faster with 95% confidence in 12/12 windowed workloads, slower in 0. **Regression (cross-pass):** at 10,000 requests the *original* staff no-window query got slower with the new indexes (A ÷ C 0.88×, CI 0.82–0.93, 15.5 → 17.6 ms) because migration 050's department index changes its borrow_requests read to an index-only scan; at 100,000 it is 1.05×, and the app's query in that state takes 13.8 ms.
+
+Migration `server/migrations/052_calendar_event_order_index.sql`: `calendar_events(event_date, start_time nulls first, id)`, 5.6 MB at 100,000 requests; independent of 050/051. It removes the sort and halves PostgreSQL execution time (original 1.91–2.85×) but changes client-observed time only 1.02–1.07× (row transfer dominates), so it is **optional**. **Not applied to the live database** (nor 050, 051).
+
+Behaviour change: the professor Calendar's schedule list now starts at the shown month (going back loads the wider window). Browser check (mocked API): Dashboard → 1 request `?from=2026-12-22`; Calendar → 1 request `?from=2026-11-29` (was 2 unbounded); Dashboard figures unchanged. Not changed: student/admin calendars read `calendar_events` directly via supabase-js, unbounded (follow-up); professors see all departments' events (existing access rule, worth a separate review).
+
+Tests on 22 Dec: server `npm test` 203 passed; `test:sql:app` (edge windows: one-day, to-only, empty, outside data, dept 99/null), `test:sql`, `test:sql:permanent`, `test:sql:peak` passed; client `npm test` 19 passed, build OK. Not done: Supabase run, network/JSON encoding/browser parse time, concurrency, index write overhead.
+
+Raw report (locally ignored, `research/sql-results/`): `app-queries-2026-12-22T14-32-13-584Z-92bb3c.json` — SHA-256 `48269681a35a325a7d0d8ddf25bd6d40d29ee47d6794cd16a888e8a9c2e96f60`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round4-Report-2026-12-22.docx` (SHA-256 `d94a91b4ef5cbaf586961ca561328a039b2f511ae8d0c8754a8b7be0e339331e`), `LMO-SQL-Optimization-Round4-Data-2026-12-22.xlsx` (SHA-256 `811f682797eb2643620858e92270d7bda941fecf93dca8eb333e8ad1634f1be3`); build scripts and the presentation demo (`demo/live-demo.sql`, tested output alongside) in `report-build-2026-12-22-round4/`.
+
+## Round 3 — December 22, 2026: reports summary
+
+`GET /api/reports/summary` (`reportController.reportSummary`, admin Dashboard and Reports page) runs six statements; their SQL now lives in `server/utils/reportSummaryQueries.js` and the controller calls `appQuery(name)`. Four were rewritten; status counts and most-borrowed are unchanged. Same harness and 2 × 2 design as round 2, now {original, optimized} × {live indexes, + migrations 050 and 051}: all 168 cells returned identical results in both index states; every statement ran under 1 s, so every cell has 30 timed runs.
+
+| Statement | Change | Result at 100,000 requests (before → after) |
+| --- | --- | --- |
+| Summary totals | sargable Manila date ranges for receipts, maintenance and "returned today"; three receipt counts → one pass with FILTER; department check as `EXISTS` only when a department is given (FK, migration 024); range CTE keeps 3 columns | 2.95–6.25× (admin YTD 366 → 124 ms); rewrite with indexes (C ÷ D) 3.15–3.89×, faster in 12/12 workloads |
+| Monthly chart | count per month first, then join the month list | 1.99–2.35×; department view unchanged by the rewrite (1.10×) |
+| Recent requests | newest 5 first (`LIMIT` before the item list) + index on `created_at` | 51–272× (admin YTD 203 → 0.75 ms) |
+| Upcoming borrowings | next 5 first, units per request by subquery (needs migration 050's items index) | 4.5–17.3×; rewrite alone without 050 only 1.07× for the admin |
+| Whole page (six statements, `Promise.all`) | pool of 1 = production on Vercel; pool of 10 = long-running server | pool 1: 3.21–4.74× (admin YTD 735 → 205 ms); pool 10: 3.04–5.77× |
+
+Migration `server/migrations/051_report_summary_indexes.sql`: `borrowing_return_items(created_at)` and `borrow_requests(created_at desc, id desc)`, 3.7 MB at 100,000 requests. **Not applied to the live database** (nor is 050); needs approval, 050 first. Candidates profiled and rejected: `borrow_requests(borrow_date)`, `transaction_receipts(created_at)`.
+
+Correctness: `test:sql:app` now covers the report queries in both index states, with receipts, return batches and maintenance records stamped exactly at Manila midnight and 1 µs before, and "returned today" rows at today's and tomorrow's midnight; it fails if the range end is changed to `<=` or the today start to `>` (checked). `utils/reportSummaryQueries.test.js` pins all ten SQL hashes (the six originals equal the SQL removed from the controller). Tests on 22 Dec: `npm test` 197 passed; `test:sql:app`, `test:sql`, `test:sql:permanent`, `test:sql:peak` passed. Not done: Supabase run, concurrency, index write overhead, endpoint run against the live database.
+
+Raw reports (locally ignored, `research/sql-results/`):
+- `app-queries-2026-12-22T12-44-35-506Z-b8daa2.json` — SHA-256 `04ded6fee5400fad4faf2640069475f2926c55acb24bdb578f3698e9ff3a3332`
+- `report-page-2026-12-22T12-50-15-369Z-77933e.json` — SHA-256 `b6a9efde6449d1a2dd64a78c9dd2fa8b4b5048f177ab0962c653f8b531ac5eb0`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round3-Report-2026-12-22.docx` (SHA-256 `1d957847c8920fe547bc9d875231615fc933de96bbb54f45e459272f84b406a5`), `LMO-SQL-Optimization-Round3-Data-2026-12-22.xlsx` (SHA-256 `3413b50f976e94d4573e11e454260eb19aabf1b25ceed9c46841bfe0d0ef2610`); build scripts and the presentation demo (`demo/live-demo.sql`, tested output alongside) in `report-build-2026-12-22-round3/`.
+
+## Round 2 — December 22, 2026
+
+Five more queries optimized and measured on the local benchmark PostgreSQL 17.11 (Supabase-matched settings, autocommit). Every workload is a 2 × 2 grid {original, optimized SQL} × {live indexes, + migration 050} on the same data, with results compared row by row before timing (152 of 156 cells compared and identical; the 4 others timed out at 60 s with the live indexes).
+
+| Query (call site) | Change | Result at 100,000 requests |
+| --- | --- | --- |
+| Borrowing list (`borrowController.listBorrowRequests`) | `utils/borrowRequestListQueries.js` optimized + 3 indexes | student 19.7×, professor 211× (29.8 s → 141 ms), staff/admin from > 60 s to 0.59 s / 4.4 s; rewrite alone with indexes 1.06–9.2× |
+| Notifications (`notificationController.listNotifications`) | `utils/notificationQueries.js`: window count → scalar count | admin 84× / 12.6× (rewrite, C ÷ D); small lists ~0.04 ms slower |
+| Audit log (`auditController.listAuditLogs`) | `utils/auditLogQueries.js` (+ search form) + 1 index | page 1 14.7×, page 200 19.7×, action filter 56×; text search unchanged |
+| Deadline reminders (`overdueController.processUpcomingDeadlines`) | index only; app keeps the original SQL | 311× (9.1 s → 29 ms); the rewrite was 9–11% slower with the index and is not used |
+| Commitments (`borrowController.loadValidationContext`) | `perCandidateIndexed`: no `inventory_id::text` cast, ids cleaned by `canonicalInventoryIds` | vs Dec 8: no-match 40–43×, one item 1.3–4.1×, 10-item whole month 0.71–0.94× (slower; parallel-worker trade-off) |
+
+Migration `server/migrations/050_query_performance_indexes.sql` (4 `CREATE INDEX IF NOT EXISTS`) is **not applied to the live database**; applying it needs approval. Method change: both harnesses now time in autocommit, because inside an explicit transaction the previous statement's portal clean-up (~5 ms after a heavy query) was charged to the next statement.
+
+Tests on 22 Dec: `npm test` 192 passed; `test:sql:app`, `test:sql:permanent`, `test:sql`, `test:sql:peak` passed on the local benchmark database. Not done: Supabase confirmation run, concurrency, write overhead of the new indexes, end-to-end API run against the live database.
+
+Raw reports (locally ignored, `research/sql-results/`):
+- `app-queries-2026-12-22T11-07-53-781Z-dca5df.json` — SHA-256 `d045183367898439807f619591edaa7ba4b7add0ef986549d76c9c635afa81ac`
+- `permanent-2026-12-22T11-04-19-074Z-059356.json` — SHA-256 `79776632b8c9e0509b62ce3e30179a28ba7e99a47f05bf27f04a414c180b6b1a`
+- Rejected first commitments design: `permanent-2026-12-22T10-26-07-164Z-9170a4.json` — SHA-256 `f1d1b867a40768a14df4904c6c405440215999fbedb80d2f53c1f208e992c6cc`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round2-Report-2026-12-22.docx` (SHA-256 `7e3d9d03de4b8c8cdefaeedaa48ba494a56f9bd8fdf162f5ea122919aeaa2d90`), `LMO-SQL-Optimization-Round2-Data-2026-12-22.xlsx` (SHA-256 `db96da7285fc3d1f3f30e9de60d7ece4fa7403d55d781544db418d9688fcafad`); build scripts and the presentation demo (`demo/live-demo.sql`) in `report-build-2026-12-22/`.
+
+## Evidence — November 5, 2026
 
 Connection to the disposable Supabase test project now works. `npm run test:sql` passed its PostgreSQL equivalence test (1 passed, 0 failed, 0 skipped). This verifies the implemented fixture cases, not all possible data or concurrent behavior.
 

@@ -2,6 +2,7 @@
 
 const crypto = require("node:crypto");
 const pool = require("../config/db");
+const { queries: deadlineReminderQueries } = require("../utils/deadlineReminderQueries");
 const { writeAuditLog } = require("../utils/auditLog");
 
 function authorizedCronRequest(authorization, secret = process.env.CRON_SECRET) {
@@ -11,6 +12,13 @@ function authorizedCronRequest(authorization, secret = process.env.CRON_SECRET) 
   return supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
 }
 
+const requestCode = (id) => `BR-${String(id).padStart(3, "0")}`;
+
+// Round 6 (2026-12-23): set-based. The original sent one to five statements per overdue
+// request inside this locking transaction (benchmarks/overdueJobBaseline.js keeps it); this
+// sends one statement per kind of row, whatever the number of overdue requests:
+// notices, then accountability cases with their audit rows, then the request update.
+// Messages are still built here, so their text is exactly what the original wrote.
 async function processOverdueBorrowings(databasePool = pool) {
   const client = await databasePool.connect();
   try {
@@ -36,66 +44,91 @@ async function processOverdueBorrowings(databasePool = pool) {
         FOR UPDATE`
     );
 
+    const requests = overdueResult.rows;
     let notificationsCreated = 0;
-    for (const request of overdueResult.rows) {
-      const requestCode = `BR-${String(request.id).padStart(3, "0")}`;
-      const dayLabel = `${request.days_overdue} day${request.days_overdue === 1 ? "" : "s"}`;
+    if (requests.length > 0) {
+      const dayLabel = (request) => `${request.days_overdue} day${request.days_overdue === 1 ? "" : "s"}`;
+      const ids = requests.map((request) => String(request.id));
 
-      if (request.user_id) {
-        const studentNotice = await client.query(
-          `INSERT INTO public.notifications
-            (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)
-           VALUES ($1, 'borrowing_overdue', 'Borrowing return overdue', $2,
-                   '/my-requests', 'borrowing_request', $3, $4)
-           ON CONFLICT (notification_key) WHERE notification_key is not null DO NOTHING
-           RETURNING id`,
-          [request.user_id, `${requestCode} is ${dayLabel} overdue. Please return all outstanding items.`,
-            String(request.id), `overdue:${request.id}:${request.notification_date}:student:${request.user_id}`]
-        );
-        notificationsCreated += studentNotice.rowCount;
-      }
-
-      const staffNotices = await client.query(
-        `INSERT INTO public.notifications
-          (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)
-         SELECT profile.user_id, 'borrowing_overdue', 'Overdue borrowing detected', $1,
-                '/admin/requests', 'borrowing_request', $2,
-                'overdue:' || $2 || ':' || $3 || ':staff:' || profile.user_id
-           FROM public.profiles profile
-          WHERE profile.role IN ('professor', 'admin') AND profile.is_active = true
-         ON CONFLICT (notification_key) WHERE notification_key is not null DO NOTHING
-         RETURNING id`,
-        [`${requestCode} for ${request.student_name} is ${dayLabel} overdue.`, String(request.id), request.notification_date]
+      // Student notice (when the request has an account) and one notice per active
+      // professor and admin, for every overdue request, in one INSERT.
+      const notices = await client.query(
+        `WITH request AS (
+           SELECT * FROM unnest($1::bigint[], $2::uuid[], $3::text[], $4::text[]) WITH ORDINALITY
+             AS overdue(id, user_id, student_message, staff_message, ord)
+         ), notice AS (
+           SELECT request.ord, 0 AS step, request.id, request.user_id AS recipient, 'student' AS audience,
+                  'Borrowing return overdue' AS title, request.student_message AS message, '/my-requests' AS related_path
+             FROM request
+            WHERE request.user_id IS NOT NULL
+           UNION ALL
+           SELECT request.ord, 1, request.id, profile.user_id, 'staff',
+                  'Overdue borrowing detected', request.staff_message, '/admin/requests'
+             FROM request
+            CROSS JOIN public.profiles profile
+            WHERE profile.role IN ('professor', 'admin') AND profile.is_active = true
+         )
+         INSERT INTO public.notifications
+           (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)
+         SELECT notice.recipient, 'borrowing_overdue', notice.title, notice.message, notice.related_path,
+                'borrowing_request', notice.id::text,
+                'overdue:' || notice.id || ':' || $5::text || ':' || notice.audience || ':' || notice.recipient
+           FROM notice
+          ORDER BY notice.ord, notice.step, notice.recipient
+         ON CONFLICT (notification_key) WHERE notification_key is not null DO NOTHING`,
+        [ids, requests.map((request) => request.user_id),
+          requests.map((request) => `${requestCode(request.id)} is ${dayLabel(request)} overdue. Please return all outstanding items.`),
+          requests.map((request) => `${requestCode(request.id)} for ${request.student_name} is ${dayLabel(request)} overdue.`),
+          requests[0].notification_date]
       );
-      notificationsCreated += staffNotices.rowCount;
+      notificationsCreated = notices.rowCount;
 
-      if (!request.overdue_detected_at) {
-        const cases = await client.query(
-          `INSERT INTO public.accountability_cases
-            (request_id,inventory_id,user_id,incident_type,affected_quantity,description,evidence_notes)
-           SELECT request.id,item.inventory_id,request.user_id,'overdue',
-                  GREATEST(item.quantity-COALESCE(returned.accounted,0),1),
-                  $2,$3
-             FROM public.borrow_requests request
-             JOIN public.borrow_request_items item ON item.request_id=request.id
-             LEFT JOIN (SELECT request_id,inventory_id,SUM(good_quantity+damaged_quantity+missing_quantity)::integer accounted
-                          FROM public.borrowing_return_items GROUP BY request_id,inventory_id) returned
-                    ON returned.request_id=request.id AND returned.inventory_id=item.inventory_id
-            WHERE request.id=$1 AND item.quantity>COALESCE(returned.accounted,0)
-           ON CONFLICT (request_id,inventory_id,incident_type) WHERE incident_type='overdue' DO NOTHING
-           RETURNING id,case_number`,
-          [request.id,`${requestCode} passed its required return date with items still outstanding.`,`${request.days_overdue} day(s) overdue when first detected.`]
+      // First detection: one accountability case per item still outstanding, an audit row
+      // per case created, then one "overdue detected" audit row per request.
+      const detected = requests.filter((request) => !request.overdue_detected_at);
+      if (detected.length > 0) {
+        await client.query(
+          `WITH detected AS (
+             SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::integer[]) WITH ORDINALITY
+               AS first(id, description, evidence_notes, return_date, days_overdue, ord)
+           ), created AS (
+             INSERT INTO public.accountability_cases
+               (request_id,inventory_id,user_id,incident_type,affected_quantity,description,evidence_notes)
+             SELECT request.id,item.inventory_id,request.user_id,'overdue',
+                    GREATEST(item.quantity-COALESCE(returned.accounted,0),1),
+                    detected.description,detected.evidence_notes
+               FROM detected
+               JOIN public.borrow_requests request ON request.id=detected.id
+               JOIN public.borrow_request_items item ON item.request_id=request.id
+               LEFT JOIN LATERAL (SELECT SUM(history.good_quantity+history.damaged_quantity+history.missing_quantity)::integer accounted
+                                    FROM public.borrowing_return_items history
+                                   WHERE history.request_id=item.request_id AND history.inventory_id=item.inventory_id) returned ON true
+              WHERE item.quantity>COALESCE(returned.accounted,0)
+              -- item.id: if a request lists the same item twice, the first row creates the case (as before)
+              ORDER BY detected.ord, item.inventory_id, item.id
+             ON CONFLICT (request_id,inventory_id,incident_type) WHERE incident_type='overdue' DO NOTHING
+             RETURNING id,case_number,request_id
+           )
+           INSERT INTO public.audit_logs (action, entity_type, entity_id, new_values, metadata)
+           SELECT entry.action, entry.entity_type, entry.entity_id, entry.new_values, '{"source":"scheduled_job"}'::jsonb
+             FROM (
+               SELECT detected.ord, 0 AS step, created.id AS case_id, 'accountability_case_created' AS action,
+                      'accountability_case' AS entity_type, created.id::text AS entity_id,
+                      jsonb_build_object('caseNumber', created.case_number, 'requestId', created.request_id::text,
+                                         'incidentType', 'overdue') AS new_values
+                 FROM created JOIN detected ON detected.id = created.request_id
+               UNION ALL
+               SELECT detected.ord, 1, NULL, 'borrowing_overdue_detected', 'borrowing_request', detected.id::text,
+                      jsonb_build_object('returnDate', detected.return_date, 'daysOverdue', detected.days_overdue)
+                 FROM detected
+             ) entry
+            ORDER BY entry.ord, entry.step, entry.case_id`,
+          [detected.map((request) => String(request.id)),
+            detected.map((request) => `${requestCode(request.id)} passed its required return date with items still outstanding.`),
+            detected.map((request) => `${request.days_overdue} day(s) overdue when first detected.`),
+            detected.map((request) => request.return_date),
+            detected.map((request) => request.days_overdue)]
         );
-        for (const accountability of cases.rows) {
-          await writeAuditLog(client,null,{ action:"accountability_case_created",entityType:"accountability_case",entityId:accountability.id,newValues:{caseNumber:accountability.case_number,requestId:request.id,incidentType:"overdue"},metadata:{source:"scheduled_job"} });
-        }
-        await writeAuditLog(client, null, {
-          action: "borrowing_overdue_detected",
-          entityType: "borrowing_request",
-          entityId: request.id,
-          newValues: { returnDate: request.return_date, daysOverdue: request.days_overdue },
-          metadata: { source: "scheduled_job" },
-        });
       }
 
       await client.query(
@@ -104,8 +137,8 @@ async function processOverdueBorrowings(databasePool = pool) {
                 last_overdue_notified_on = (now() AT TIME ZONE 'Asia/Manila')::date,
                 overdue_resolved_at = null,
                 updated_at = now()
-          WHERE id = $1`,
-        [request.id]
+          WHERE id = ANY($1::bigint[])`,
+        [ids]
       );
     }
 
@@ -119,6 +152,7 @@ async function processOverdueBorrowings(databasePool = pool) {
   }
 }
 
+// Round 6 (2026-12-23): all reminders in one INSERT instead of one per request.
 async function processUpcomingDeadlines(databasePool = pool) {
   const client = await databasePool.connect();
   try {
@@ -132,50 +166,33 @@ async function processUpcomingDeadlines(databasePool = pool) {
     }
 
     const upcomingResult = await client.query(
-      `SELECT request.id, request.user_id, due.event_date::text AS due_date,
-              (due.event_date - (now() AT TIME ZONE 'Asia/Manila')::date)::integer AS days_remaining,
-              outstanding.units_outstanding
-         FROM public.borrow_requests request
-         JOIN public.calendar_events due
-           ON due.borrow_request_id = request.id AND due.event_type = 'return_due'
-         JOIN LATERAL (
-           SELECT COALESCE(SUM(items.quantity - COALESCE(returned.accounted, 0)), 0)::integer AS units_outstanding
-             FROM public.borrow_request_items items
-             LEFT JOIN (
-               SELECT request_id, inventory_id,
-                      SUM(good_quantity + damaged_quantity + missing_quantity)::integer AS accounted
-                 FROM public.borrowing_return_items
-                GROUP BY request_id, inventory_id
-             ) returned ON returned.request_id = items.request_id
-                       AND returned.inventory_id = items.inventory_id
-            WHERE items.request_id = request.id
-         ) outstanding ON true
-        WHERE request.status = 'Borrowed'
-          AND request.user_id IS NOT NULL
-          AND due.event_date BETWEEN (now() AT TIME ZONE 'Asia/Manila')::date
-                                 AND (now() AT TIME ZONE 'Asia/Manila')::date + 3
-          AND outstanding.units_outstanding > 0
-        ORDER BY request.id
-        FOR UPDATE OF request`
+      // Original SQL on purpose: once migration 050 adds the (request_id, inventory_id) item
+      // index, PostgreSQL already reads return history per request item here, and the
+      // hand-written rewrite (deadlineReminderQueries.optimized) was not faster (2026-12-22).
+      deadlineReminderQueries.baseline
     );
 
+    const reminders = upcomingResult.rows;
     let notificationsCreated = 0;
-    for (const request of upcomingResult.rows) {
-      const requestCode = `BR-${String(request.id).padStart(3, "0")}`;
-      const message = request.days_remaining === 0
-        ? `${requestCode} is due today (${request.due_date}). ${request.units_outstanding} unit(s) remain outstanding.`
-        : `${requestCode} is due in ${request.days_remaining} day(s) (${request.due_date}). ${request.units_outstanding} unit(s) remain outstanding.`;
-      const notice = await client.query(
+    if (reminders.length > 0) {
+      const notices = await client.query(
         `INSERT INTO public.notifications
           (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)
-         VALUES ($1, 'borrowing_due_soon', $2, $3, '/my-requests',
-                 'borrowing_request', $4, $5)
-         ON CONFLICT (notification_key) WHERE notification_key IS NOT NULL DO NOTHING
-         RETURNING id`,
-        [request.user_id, request.days_remaining === 0 ? "Borrowing due today" : "Borrowing return reminder",
-          message, String(request.id), `return-due:${request.id}:${request.due_date}:${request.days_remaining}:${request.user_id}`]
+         SELECT reminder.user_id, 'borrowing_due_soon', reminder.title, reminder.message, '/my-requests',
+                'borrowing_request', reminder.id::text, reminder.notification_key
+           FROM unnest($1::bigint[], $2::uuid[], $3::text[], $4::text[], $5::text[]) WITH ORDINALITY
+             AS reminder(id, user_id, title, message, notification_key, ord)
+          ORDER BY reminder.ord
+         ON CONFLICT (notification_key) WHERE notification_key IS NOT NULL DO NOTHING`,
+        [reminders.map((request) => String(request.id)),
+          reminders.map((request) => request.user_id),
+          reminders.map((request) => request.days_remaining === 0 ? "Borrowing due today" : "Borrowing return reminder"),
+          reminders.map((request) => request.days_remaining === 0
+            ? `${requestCode(request.id)} is due today (${request.due_date}). ${request.units_outstanding} unit(s) remain outstanding.`
+            : `${requestCode(request.id)} is due in ${request.days_remaining} day(s) (${request.due_date}). ${request.units_outstanding} unit(s) remain outstanding.`),
+          reminders.map((request) => `return-due:${request.id}:${request.due_date}:${request.days_remaining}:${request.user_id}`)]
       );
-      notificationsCreated += notice.rowCount;
+      notificationsCreated = notices.rowCount;
     }
 
     await client.query("COMMIT");

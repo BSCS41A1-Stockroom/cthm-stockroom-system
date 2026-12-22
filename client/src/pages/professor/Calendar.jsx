@@ -5,6 +5,7 @@ import "../../styles/calendar.css";
 import useProfessorData from "../../hooks/useProfessorData";
 
 import {
+    calendarWindowStart,
     dateInTimeZone,
 } from "../../utils/professorData";
 
@@ -83,26 +84,6 @@ function parseDate(value) {
 
 export default function ProfessorCalendar() {
 
-    const {
-        events: professorEvents,
-        loading,
-        error,
-        reload,
-    } = useProfessorData();
-
-
-    /* =====================================================
-       NORMALIZE PROFESSOR EVENTS
-    ===================================================== */
-
-    const events = useMemo(() => {
-
-        return (professorEvents || []).map(
-            normalizeEvent
-        );
-
-    }, [professorEvents]);
-
 
     /* =====================================================
        CURRENT DATE
@@ -117,6 +98,38 @@ export default function ProfessorCalendar() {
 
     const [currentYear, setCurrentYear] =
         useState(today.getFullYear());
+
+
+    /* =====================================================
+       PROFESSOR DATA
+       Only events from the shown month's first week (or today,
+       if earlier) onward; moving to an earlier month loads more.
+    ===================================================== */
+
+    const {
+        events: professorEvents,
+        loading,
+        error,
+        reload,
+    } = useProfessorData({
+        from: calendarWindowStart(
+            currentYear,
+            currentMonth
+        ),
+    });
+
+
+    /* =====================================================
+       NORMALIZE PROFESSOR EVENTS
+    ===================================================== */
+
+    const events = useMemo(() => {
+
+        return (professorEvents || []).map(
+            normalizeEvent
+        );
+
+    }, [professorEvents]);
 
 
     const [selectedDate, setSelectedDate] =
@@ -159,19 +172,6 @@ export default function ProfessorCalendar() {
         currentYear,
         selectedDate,
     ]);
-
-
-    /* =====================================================
-       PROFESSOR DATA RELOAD
-    ===================================================== */
-
-    useEffect(() => {
-
-        if (typeof reload === "function") {
-            reload();
-        }
-
-    }, []);
 
 
     /* =====================================================

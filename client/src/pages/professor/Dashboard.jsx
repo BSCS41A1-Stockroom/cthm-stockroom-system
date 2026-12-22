@@ -12,8 +12,9 @@ const eventTime = (event) => event.start && event.end ? `${timeLabel(event.start
 export default function ProfessorDashboard() {
   const navigate = useNavigate();
   const { profile } = useAuth();
-  const { pending, events, loading, error, reload } = useProfessorData();
   const today = dateInTimeZone();
+  // The dashboard only shows today and later, so it loads only those events.
+  const { pending, events, loading, error, reload } = useProfessorData({ from: today });
   const todayActivities = useMemo(() => events.filter((event) => event.date === today), [events, today]);
   const upcoming = useMemo(() => events.filter((event) => event.date >= today), [events, today]);
   const greeting = useMemo(() => { const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", hour: "numeric", hourCycle: "h23" }).format(new Date())); return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"; }, []);

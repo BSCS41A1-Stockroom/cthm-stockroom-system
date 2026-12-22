@@ -123,9 +123,9 @@ export default function MiniCalendar({
 
       <div className="mini-weekdays">
 
-        {weekDays.map(day => (
+        {weekDays.map((day, index) => (
 
-          <div key={day}>
+          <div key={`${day}-${index}`}>
             {day}
           </div>
 

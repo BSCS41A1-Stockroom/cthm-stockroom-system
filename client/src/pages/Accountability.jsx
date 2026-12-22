@@ -17,9 +17,10 @@ import { authenticatedFetch } from "../lib/api";
 import { supabase } from "../lib/supabase";
 import "../styles/accountability.css";
 
+// Case statuses sent by the server (accountability_cases.status).
 const STATUS_META = {
-  active: {
-    label: "Active",
+  open: {
+    label: "Open",
     className: "accountability-badge-active",
   },
   under_review: {
@@ -30,11 +31,59 @@ const STATUS_META = {
     label: "Resolved",
     className: "accountability-badge-resolved",
   },
-  closed: {
-    label: "Closed",
+  waived: {
+    label: "Waived",
     className: "accountability-badge-closed",
   },
 };
+
+const ACTIVE_STATUSES = ["open", "under_review"];
+
+// Filter buttons: "active" groups the statuses that still block borrowing.
+const STATUS_FILTERS = [
+  ["active", "Active"],
+  ["under_review", "Under Review"],
+  ["resolved", "Resolved"],
+  ["waived", "Waived"],
+  ["all", "All"],
+];
+
+// Allowed resolutions per incident type (mirrors RESOLUTIONS_BY_INCIDENT on the server).
+const RESOLUTIONS = {
+  damaged: [["repaired", "Item repaired"], ["replaced", "Item replaced"], ["payment_recorded", "Payment recorded"], ["waived", "Waived by administrator"]],
+  missing: [["recovered", "Item recovered"], ["replaced", "Item replaced"], ["payment_recorded", "Payment recorded"], ["waived", "Waived by administrator"]],
+  overdue: [["returned", "Outstanding items returned"], ["waived", "Waived by administrator"]],
+};
+
+const RESOLUTION_LABELS = Object.fromEntries(
+  Object.values(RESOLUTIONS).flat()
+);
+
+const INCIDENT_LABELS = {
+  damaged: "Damaged",
+  missing: "Missing",
+  overdue: "Overdue",
+};
+
+function caseStatus(item) {
+  return String(item.status || "open").toLowerCase();
+}
+
+function getIssueSummary(item) {
+  const incident = INCIDENT_LABELS[item.incident_type] || "Reported";
+  return item.affected_quantity
+    ? `${item.affected_quantity} ${incident.toLowerCase()} unit(s)`
+    : incident;
+}
+
+function emptyResolution(item) {
+  return {
+    resolutionType: RESOLUTIONS[item?.incident_type]?.[0]?.[0] || "waived",
+    resolutionNote: "",
+    amount: "",
+    confirmPayment: false,
+  };
+}
 
 function formatDate(value) {
   if (!value) return "—";
@@ -136,10 +185,9 @@ export default function Accountability() {
 
   const [selectedCase, setSelectedCase] = useState(null);
 
-  const [reviewStatus, setReviewStatus] =
-    useState("under_review");
-
-  const [resolution, setResolution] = useState("");
+  const [resolution, setResolution] = useState(
+    emptyResolution(null)
+  );
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -183,7 +231,7 @@ export default function Accountability() {
   }, []);
 
   useEffect(() => {
-    loadCases();
+    const timer = window.setTimeout(loadCases, 0);
 
     const channel = supabase
       .channel("accountability-cases-realtime")
@@ -201,6 +249,7 @@ export default function Accountability() {
       .subscribe();
 
     return () => {
+      window.clearTimeout(timer);
       supabase.removeChannel(channel);
     };
   }, [loadCases]);
@@ -209,13 +258,13 @@ export default function Accountability() {
     const query = search.trim().toLowerCase();
 
     return cases.filter((item) => {
-      const status = String(
-        item.status || "active"
-      ).toLowerCase();
+      const status = caseStatus(item);
 
       const matchesStatus =
         statusFilter === "all" ||
-        status === statusFilter;
+        (statusFilter === "active"
+          ? ACTIVE_STATUSES.includes(status)
+          : status === statusFilter);
 
       if (!matchesStatus) {
         return false;
@@ -229,10 +278,9 @@ export default function Accountability() {
         getStudentName(item),
         getStudentId(item),
         getDescription(item),
+        item.case_number,
         item.item_name,
-        item.itemName,
         item.request_id,
-        item.requestId,
       ]
         .filter(Boolean)
         .join(" ")
@@ -243,51 +291,22 @@ export default function Accountability() {
   }, [cases, search, statusFilter]);
 
   const counts = useMemo(() => {
+    const countOf = (statuses) =>
+      cases.filter((item) =>
+        statuses.includes(caseStatus(item))
+      ).length;
+
     return {
-      active: cases.filter(
-        (item) =>
-          String(item.status || "active").toLowerCase() ===
-          "active"
-      ).length,
-
-      review: cases.filter(
-        (item) =>
-          String(item.status || "").toLowerCase() ===
-          "under_review"
-      ).length,
-
-      resolved: cases.filter(
-        (item) =>
-          String(item.status || "").toLowerCase() ===
-          "resolved"
-      ).length,
-
-      closed: cases.filter(
-        (item) =>
-          String(item.status || "").toLowerCase() ===
-          "closed"
-      ).length,
+      active: countOf(ACTIVE_STATUSES),
+      review: countOf(["under_review"]),
+      resolved: countOf(["resolved"]),
+      waived: countOf(["waived"]),
     };
   }, [cases]);
 
   const openCase = (item) => {
     setSelectedCase(item);
-
-    setReviewStatus(
-      item.status === "closed"
-        ? "closed"
-        : item.status === "resolved"
-        ? "resolved"
-        : "under_review"
-    );
-
-    setResolution(
-      item.resolution ||
-        item.resolution_notes ||
-        item.resolutionNotes ||
-        ""
-    );
-
+    setResolution(emptyResolution(item));
     setSaveError("");
   };
 
@@ -296,10 +315,11 @@ export default function Accountability() {
 
     setSelectedCase(null);
     setSaveError("");
-    setResolution("");
+    setResolution(emptyResolution(null));
   };
 
-  const handleUpdate = async () => {
+  // payload: { status: "under_review" } or a closing resolution.
+  const sendUpdate = async (payload, closeAfter) => {
     if (!selectedCase || !admin) {
       return;
     }
@@ -308,22 +328,14 @@ export default function Accountability() {
     setSaveError("");
 
     try {
-      const id =
-        selectedCase.id ||
-        selectedCase.case_id ||
-        selectedCase.caseId;
-
       const response = await authenticatedFetch(
-        `/api/accountability/${id}`,
+        `/api/accountability/${selectedCase.id}`,
         {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({
-            status: reviewStatus,
-            resolution: resolution.trim(),
-          }),
+          body: JSON.stringify(payload),
         }
       );
 
@@ -331,14 +343,20 @@ export default function Accountability() {
 
       if (!response.ok) {
         throw new Error(
-          result.message ||
+          result.reasons?.[0] ||
+            result.message ||
             "Unable to update the accountability case."
         );
       }
 
-      setSelectedCase(null);
-      setResolution("");
-      setSaveError("");
+      if (closeAfter) {
+        setSelectedCase(null);
+        setResolution(emptyResolution(null));
+      } else {
+        setSelectedCase((current) =>
+          current ? { ...current, status: payload.status } : current
+        );
+      }
 
       await loadCases();
     } catch (error) {
@@ -355,6 +373,34 @@ export default function Accountability() {
       setSaving(false);
     }
   };
+
+  const beginReview = () =>
+    sendUpdate({ status: "under_review" }, false);
+
+  const closeCase = (event) => {
+    event.preventDefault();
+
+    sendUpdate(
+      {
+        ...resolution,
+        resolutionNote: resolution.resolutionNote.trim(),
+        status:
+          resolution.resolutionType === "waived"
+            ? "waived"
+            : "resolved",
+      },
+      true
+    );
+  };
+
+  const selectedStatus = selectedCase
+    ? caseStatus(selectedCase)
+    : "";
+
+  const selectedIsActive =
+    ACTIVE_STATUSES.includes(selectedStatus);
+
+  const studentBlocked = !staff && counts.active > 0;
 
   return (
     <main className="accountability-page">
@@ -422,11 +468,34 @@ export default function Accountability() {
           </div>
 
           <div>
-            <span>Closed</span>
-            <strong>{counts.closed}</strong>
+            <span>Waived</span>
+            <strong>{counts.waived}</strong>
           </div>
         </div>
       </section>
+
+      {!staff && !loading && !loadError && (
+        <div
+          className={`accountability-notice ${
+            studentBlocked ? "blocked" : ""
+          }`}
+          role={studentBlocked ? "alert" : "status"}
+        >
+          {studentBlocked ? <FaExclamationTriangle /> : <FaCheckCircle />}
+          <div>
+            <strong>
+              {studentBlocked
+                ? "Borrowing is temporarily unavailable"
+                : "No unresolved accountability cases"}
+            </strong>
+            <p>
+              {studentBlocked
+                ? "Contact the stockroom and reference the case number below. Access returns automatically after all active cases are resolved or waived."
+                : "Your account has no damage or loss restrictions."}
+            </p>
+          </div>
+        </div>
+      )}
 
       <section className="accountability-panel">
         <div className="accountability-toolbar">
@@ -460,13 +529,7 @@ export default function Accountability() {
           </div>
 
           <div className="accountability-filters">
-            {[
-              ["active", "Active"],
-              ["under_review", "Under Review"],
-              ["resolved", "Resolved"],
-              ["closed", "Closed"],
-              ["all", "All"],
-            ].map(([value, label]) => (
+            {STATUS_FILTERS.map(([value, label]) => (
               <button
                 key={value}
                 type="button"
@@ -544,13 +607,7 @@ export default function Accountability() {
 
                 <tbody>
                   {filteredCases.map((item) => (
-                    <tr
-                      key={
-                        item.id ||
-                        item.case_id ||
-                        item.caseId
-                      }
-                    >
+                    <tr key={item.id}>
                       {staff && (
                         <td>
                           <div className="accountability-student">
@@ -569,22 +626,25 @@ export default function Accountability() {
                         <div className="accountability-item">
                           <strong>
                             {item.item_name ||
-                              item.itemName ||
-                              item.case_type ||
-                              item.caseType ||
                               "Accountability Case"}
                           </strong>
 
-                          {item.request_id && (
-                            <span>
-                              Request #{item.request_id}
-                            </span>
-                          )}
+                          <span>
+                            {[
+                              item.case_number,
+                              item.request_id &&
+                                `Request #${item.request_id}`,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
                         </div>
                       </td>
 
                       <td>
                         <span className="accountability-issue">
+                          <strong>{getIssueSummary(item)}</strong>
+                          {" — "}
                           {getDescription(item)}
                         </span>
                       </td>
@@ -602,7 +662,7 @@ export default function Accountability() {
                       <td>
                         <StatusBadge
                           status={
-                            item.status || "active"
+                            caseStatus(item)
                           }
                         />
                       </td>
@@ -669,7 +729,7 @@ export default function Accountability() {
               <div className="accountability-modal-status">
                 <StatusBadge
                   status={
-                    selectedCase.status || "active"
+                    selectedStatus
                   }
                 />
 
@@ -714,33 +774,36 @@ export default function Accountability() {
 
                 <div className="accountability-detail-grid">
                   <div>
-                    <span>Item / Case</span>
-                    <strong>
-                      {selectedCase.item_name ||
-                        selectedCase.itemName ||
-                        selectedCase.case_type ||
-                        selectedCase.caseType ||
-                        "Accountability Case"}
-                    </strong>
+                    <span>Case Number</span>
+                    <strong>{selectedCase.case_number || "—"}</strong>
                   </div>
 
                   <div>
                     <span>Request ID</span>
-                    <strong>
-                      {selectedCase.request_id ||
-                        selectedCase.requestId ||
-                        "—"}
-                    </strong>
+                    <strong>{selectedCase.request_id || "—"}</strong>
+                  </div>
+
+                  <div>
+                    <span>Item</span>
+                    <strong>{selectedCase.item_name || "—"}</strong>
+                  </div>
+
+                  <div>
+                    <span>Issue</span>
+                    <strong>{getIssueSummary(selectedCase)}</strong>
                   </div>
 
                   <div className="full">
-                    <span>Issue</span>
-                    <strong>
-                      {getDescription(
-                        selectedCase
-                      )}
-                    </strong>
+                    <span>Description</span>
+                    <strong>{getDescription(selectedCase)}</strong>
                   </div>
+
+                  {selectedCase.evidence_notes && (
+                    <div className="full">
+                      <span>Evidence Notes</span>
+                      <strong>{selectedCase.evidence_notes}</strong>
+                    </div>
+                  )}
                 </div>
               </section>
 
@@ -748,83 +811,149 @@ export default function Accountability() {
                 <h3>Resolution</h3>
 
                 <div className="accountability-resolution-box">
-                  {selectedCase.resolution ||
-                  selectedCase.resolution_notes ||
-                  selectedCase.resolutionNotes ? (
-                    <p>
-                      {selectedCase.resolution ||
-                        selectedCase.resolution_notes ||
-                        selectedCase.resolutionNotes}
-                    </p>
+                  {selectedCase.resolution_note ? (
+                    <>
+                      <p>
+                        <strong>
+                          {RESOLUTION_LABELS[selectedCase.resolution_type] ||
+                            selectedCase.resolution_type ||
+                            "Resolution"}
+                          {selectedCase.amount != null &&
+                            ` · ₱${Number(selectedCase.amount).toFixed(2)}`}
+                        </strong>
+                      </p>
+                      <p>{selectedCase.resolution_note}</p>
+                    </>
                   ) : (
                     <p className="muted">
-                      No resolution has been recorded yet.
+                      {!staff && selectedIsActive
+                        ? "Contact the stockroom, provide this case number, and bring the affected item or supporting information if available."
+                        : "No resolution has been recorded yet."}
                     </p>
                   )}
                 </div>
               </section>
 
-              {admin && (
-                <section className="accountability-admin-section">
+              {saveError && (
+                <div className="accountability-form-error" role="alert">
+                  <FaExclamationTriangle />
+                  <span>{saveError}</span>
+                </div>
+              )}
+
+              {admin && selectedIsActive && (
+                <form
+                  id="accountability-close-form"
+                  className="accountability-admin-section"
+                  onSubmit={closeCase}
+                >
                   <div className="accountability-admin-heading">
                     <div>
                       <span className="accountability-modal-eyebrow">
                         ADMIN REVIEW
                       </span>
 
-                      <h3>Update Case</h3>
+                      <h3>Close This Case</h3>
                     </div>
+
+                    {selectedStatus === "open" && (
+                      <button
+                        type="button"
+                        className="accountability-secondary-btn"
+                        onClick={beginReview}
+                        disabled={saving}
+                      >
+                        <FaEye />
+                        Mark as Under Review
+                      </button>
+                    )}
                   </div>
 
                   <label className="accountability-form-group">
-                    <span>Status</span>
+                    <span>Resolution</span>
 
                     <select
-                      value={reviewStatus}
+                      value={resolution.resolutionType}
                       onChange={(event) =>
-                        setReviewStatus(
-                          event.target.value
-                        )
+                        setResolution({
+                          ...resolution,
+                          resolutionType: event.target.value,
+                          confirmPayment: false,
+                        })
                       }
                       disabled={saving}
                     >
-                      <option value="under_review">
-                        Under Review
-                      </option>
-
-                      <option value="resolved">
-                        Resolved
-                      </option>
-
-                      <option value="closed">
-                        Closed
-                      </option>
+                      {(RESOLUTIONS[selectedCase.incident_type] || [["waived", "Waived by administrator"]]).map(
+                        ([value, label]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        )
+                      )}
                     </select>
                   </label>
 
+                  {resolution.resolutionType === "payment_recorded" && (
+                    <>
+                      <label className="accountability-form-group">
+                        <span>Confirmed Amount</span>
+
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          required
+                          value={resolution.amount}
+                          onChange={(event) =>
+                            setResolution({
+                              ...resolution,
+                              amount: event.target.value,
+                            })
+                          }
+                          disabled={saving}
+                        />
+                      </label>
+
+                      <label className="accountability-form-group accountability-confirm-check">
+                        <input
+                          type="checkbox"
+                          required
+                          checked={resolution.confirmPayment}
+                          onChange={(event) =>
+                            setResolution({
+                              ...resolution,
+                              confirmPayment: event.target.checked,
+                            })
+                          }
+                          disabled={saving}
+                        />
+                        <span>
+                          I confirm that staff verified this payment. The system does not calculate or impose this amount automatically.
+                        </span>
+                      </label>
+                    </>
+                  )}
+
                   <label className="accountability-form-group">
-                    <span>Resolution / Notes</span>
+                    <span>Resolution Notes</span>
 
                     <textarea
-                      value={resolution}
+                      value={resolution.resolutionNote}
                       onChange={(event) =>
-                        setResolution(
-                          event.target.value
-                        )
+                        setResolution({
+                          ...resolution,
+                          resolutionNote: event.target.value,
+                        })
                       }
-                      placeholder="Enter the resolution or review notes..."
-                      rows={5}
+                      placeholder="Describe what was verified and how the case was settled."
+                      required
+                      minLength={5}
+                      maxLength={1000}
+                      rows={4}
                       disabled={saving}
                     />
                   </label>
-
-                  {saveError && (
-                    <div className="accountability-form-error">
-                      <FaExclamationTriangle />
-                      <span>{saveError}</span>
-                    </div>
-                  )}
-                </section>
+                </form>
               )}
             </div>
 
@@ -838,18 +967,18 @@ export default function Accountability() {
                 Close
               </button>
 
-              {admin && (
+              {admin && selectedIsActive && (
                 <button
-                  type="button"
+                  type="submit"
+                  form="accountability-close-form"
                   className="accountability-primary-btn"
-                  onClick={handleUpdate}
                   disabled={saving}
                 >
                   <FaCheckCircle />
 
                   {saving
                     ? "Saving..."
-                    : "Save Changes"}
+                    : "Confirm and Close Case"}
                 </button>
               )}
             </footer>

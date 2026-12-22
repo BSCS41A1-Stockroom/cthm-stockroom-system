@@ -1827,3 +1827,32 @@
         max-height: 210px;
     }
 }
+
+/* Long names and emails wrap inside the User column instead of widening the
+   table past the card, which pushed the row actions out of view. */
+.users-table-wrap td:nth-child(2) {
+    min-width: 170px;
+    max-width: 240px;
+}
+
+.users-table-wrap td:nth-child(2) strong,
+.users-table-wrap td:nth-child(2) small {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+    /* Three buttons in one row squeezed "Print Selected QR (0)" onto three lines. */
+    .users-toolbar .qr-batch-button {
+        flex-basis: 100%;
+    }
+
+    /* Tighter cells so the User column and the pinned actions both fit a phone. */
+    .users-table-wrap th,
+    .users-table-wrap td {
+        padding: 12px 10px;
+    }
+
+    .users-table-wrap td:nth-child(2) {
+        min-width: 150px;
+    }
+}
