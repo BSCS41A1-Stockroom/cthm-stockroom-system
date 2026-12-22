@@ -5,6 +5,7 @@ const { dateInTimeZone, intervalsOverlap, parseTime } = require("../algorithms/c
 const { isValidDate } = require("../algorithms/borrowingValidation");
 const { writeAuditLog } = require("../utils/auditLog");
 const { findClosure } = require("../utils/calendarClosures");
+const { queries: calendarEventQueries } = require("../utils/calendarEventQueries");
 
 const EVENT_TYPES = new Set(["activity", "holiday", "reminder", "borrowing"]);
 
@@ -88,17 +89,31 @@ async function validateRoomSchedule(client, event, excludedEventId = null) {
   return errors;
 }
 
+// Optional ?from=YYYY-MM-DD&to=YYYY-MM-DD (inclusive). Without them every event is returned,
+// as before; the professor pages ask only for the dates they show.
+function eventWindow(query = {}) {
+  const read = (value) => {
+    const text = String(value ?? "").trim();
+    return text === "" ? null : text;
+  };
+  const from = read(query.from);
+  const to = read(query.to);
+  const reasons = [];
+  if (from !== null && !isValidDate(from)) reasons.push("from must be a date (YYYY-MM-DD).");
+  if (to !== null && !isValidDate(to)) reasons.push("to must be a date (YYYY-MM-DD).");
+  if (!reasons.length && from !== null && to !== null && from > to) reasons.push("from must not be after to.");
+  return { from, to, reasons };
+}
+
 async function listEvents(req, res, next) {
+  const window = eventWindow(req.query);
+  if (window.reasons.length) {
+    return res.status(422).json({ error: "INVALID_DATE_RANGE", reasons: window.reasons });
+  }
   try {
     const result = await pool.query(
-      `SELECT events.*, rooms.name AS room_name
-         FROM calendar_events events
-         LEFT JOIN laboratory_rooms rooms ON rooms.id = events.room_id
-         LEFT JOIN borrow_requests request ON request.id=events.borrow_request_id
-        WHERE ($1::boolean=false OR (events.room_id IS NULL AND events.borrow_request_id IS NULL)
-          OR rooms.department_id=$2::bigint OR request.department_id=$2::bigint)
-        ORDER BY events.event_date, events.start_time NULLS FIRST, events.id`
-      , [req.user.role === "staff", req.user.department_id]
+      calendarEventQueries.optimized,
+      [req.user.role === "staff", req.user.department_id, window.from, window.to]
     );
     return res.json({ events: result.rows });
   } catch (error) {
@@ -252,6 +267,7 @@ async function deleteEvent(req, res, next) {
 module.exports = {
   basicEventErrors,
   deleteEvent,
+  eventWindow,
   listEvents,
   listRooms,
   normalizeEvent,

@@ -1,5 +1,31 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 4 — December 22, 2026: calendar event feed
+
+`GET /api/calendar/events` (`calendarController.listEvents`, professor Dashboard and Calendar via `useProfessorData`) returned every calendar event ever recorded, on every page load and every realtime change; the Calendar also loaded twice per visit. It now accepts optional `from`/`to` (YYYY-MM-DD; malformed or `from` after `to` → 422 `INVALID_DATE_RANGE`); without them it returns exactly what it did before. The SQL lives in `server/utils/calendarEventQueries.js`: window applied before the join and sort, department check on requests as `EXISTS`. The Dashboard sends `from=today` (Manila), the Calendar the Sunday of the week holding the 1st of the shown month (`calendarWindowStart`), and the duplicate load is removed.
+
+Harness: windowed mode. The original gets its two parameters and returns every event; the windowed rows must equal `reference` (the original's rows cut to the window), checked in all 36 workloads, in both index states. 2 × 2 = {original, windowed} × {live indexes, + migrations 050, 051, 052}; 30 runs per cell.
+
+| Workload (100,000 requests, 143,332 events) | Events sent | Before → after (A ÷ D) |
+| --- | --- | --- |
+| Professor dashboard (from today) | 143,332 → 26,111 (−82% JSON) | 5.48× (691 → 126 ms) |
+| Professor calendar, this month | 143,332 → 50,118 (−65%) | 3.01× (734 → 244 ms), CI 2.83–3.07 |
+| Professor calendar, 6 months back | 143,332 → 95,923 (−33%) | 1.59× |
+| Staff (department 3), this month | 18,536 → 6,466 (−66%) | 3.69× |
+| No window, professor / staff | unchanged | C ÷ D 1.00–1.03× / 1.10–1.28× (all sizes) |
+
+Window C ÷ D faster with 95% confidence in 12/12 windowed workloads, slower in 0. **Regression (cross-pass):** at 10,000 requests the *original* staff no-window query got slower with the new indexes (A ÷ C 0.88×, CI 0.82–0.93, 15.5 → 17.6 ms) because migration 050's department index changes its borrow_requests read to an index-only scan; at 100,000 it is 1.05×, and the app's query in that state takes 13.8 ms.
+
+Migration `server/migrations/052_calendar_event_order_index.sql`: `calendar_events(event_date, start_time nulls first, id)`, 5.6 MB at 100,000 requests; independent of 050/051. It removes the sort and halves PostgreSQL execution time (original 1.91–2.85×) but changes client-observed time only 1.02–1.07× (row transfer dominates), so it is **optional**. **Not applied to the live database** (nor 050, 051).
+
+Behaviour change: the professor Calendar's schedule list now starts at the shown month (going back loads the wider window). Browser check (mocked API): Dashboard → 1 request `?from=2026-12-22`; Calendar → 1 request `?from=2026-11-29` (was 2 unbounded); Dashboard figures unchanged. Not changed: student/admin calendars read `calendar_events` directly via supabase-js, unbounded (follow-up); professors see all departments' events (existing access rule, worth a separate review).
+
+Tests on 22 Dec: server `npm test` 203 passed; `test:sql:app` (edge windows: one-day, to-only, empty, outside data, dept 99/null), `test:sql`, `test:sql:permanent`, `test:sql:peak` passed; client `npm test` 19 passed, build OK. Not done: Supabase run, network/JSON encoding/browser parse time, concurrency, index write overhead.
+
+Raw report (locally ignored, `research/sql-results/`): `app-queries-2026-12-22T14-32-13-584Z-92bb3c.json` — SHA-256 `48269681a35a325a7d0d8ddf25bd6d40d29ee47d6794cd16a888e8a9c2e96f60`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round4-Report-2026-12-22.docx` (SHA-256 `d94a91b4ef5cbaf586961ca561328a039b2f511ae8d0c8754a8b7be0e339331e`), `LMO-SQL-Optimization-Round4-Data-2026-12-22.xlsx` (SHA-256 `811f682797eb2643620858e92270d7bda941fecf93dca8eb333e8ad1634f1be3`); build scripts and the presentation demo (`demo/live-demo.sql`, tested output alongside) in `report-build-2026-12-22-round4/`.
+
 ## Round 3 — December 22, 2026: reports summary
 
 `GET /api/reports/summary` (`reportController.reportSummary`, admin Dashboard and Reports page) runs six statements; their SQL now lives in `server/utils/reportSummaryQueries.js` and the controller calls `appQuery(name)`. Four were rewritten; status counts and most-borrowed are unchanged. Same harness and 2 × 2 design as round 2, now {original, optimized} × {live indexes, + migrations 050 and 051}: all 168 cells returned identical results in both index states; every statement ran under 1 s, so every cell has 30 timed runs.

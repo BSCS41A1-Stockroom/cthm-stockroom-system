@@ -1,5 +1,5 @@
 "use strict";
-// Original vs optimized SQL for the 2026-12-22 experiments (round 2 and reports summary), on the
+// Original vs optimized SQL for the 2026-12-22 experiments (round 2, reports summary, calendar feed), on the
 // benchmark schema and data generator, under both index states. Run: npm run test:sql:app
 require('dotenv').config({quiet: true});
 const test = require('node:test');
@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 const {Client} = require('pg');
 const {databaseConfig} = require('../benchmarks/commitmentSupport');
 const support = require('../benchmarks/appQuerySupport');
-const {experiments, users} = require('../benchmarks/appQueries');
+const {experiments, users, paramsOf} = require('../benchmarks/appQueries');
 
 // Edge cases beyond the benchmark scenarios: empty pages, pages past the end, LIKE
 // wildcards in the search text, filters that match nothing, every role combination.
@@ -25,11 +25,18 @@ const extra = {
   'report-monthly': d => d.edgeRanges,
   'report-recent': d => d.edgeRanges,
   'report-upcoming': () => [[99]],
+  // Calendar feed: one-day windows on days with events (inclusive on both ends), a window that
+  // ends on a day with events, an empty window, windows before and after all data, a reversed
+  // department, a department with no rooms or requests, and NULL department for staff.
+  'calendar-events': d => [
+    ...d.eventDays.flatMap(day => [[false, 3, day, day], [true, 3, day, day], [false, null, null, day], [true, 5, shift(day, -7), day]]),
+    [false, 3, shift(d.anchor, 3000), null], [false, 3, null, shift(d.anchor, -3000)], [true, 99, null, null],
+    [true, null, null, null], [false, 3, shift(d.anchor, -30), shift(d.anchor, 30)]],
 };
 const shift = (date, days) => { const t = new Date(date + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + days); return t.toISOString().slice(0, 10); };
 const resolve = (params, dataset) => typeof params === 'function' ? params(dataset) : params;
 
-test('optimized queries return exactly what the originals return, with and without migrations 050 and 051', {
+test('optimized queries return exactly what the originals return, with and without migrations 050-052', {
   skip: !process.env.TEST_DATABASE_URL || process.env.SQL_BENCHMARK_ALLOW_DISPOSABLE !== 'yes' ? 'Requires disposable test database and opt-in' : false,
 }, async () => {
   const client = new Client(databaseConfig());
@@ -63,6 +70,11 @@ test('optimized queries return exactly what the originals return, with and witho
     const boundary = (await client.query(`SELECT count(*)::int AS n FROM ${identifier}.transaction_receipts
       WHERE created_at = ($1::date)::timestamp AT TIME ZONE 'Asia/Manila'`, [edgeDays[0]])).rows[0].n;
     assert.ok(boundary > 0, 'no receipt on the range boundary');
+    // Days with several kinds of calendar events, including timed and untimed events on one day.
+    dataset.eventDays = (await client.query(`SELECT event_date::text AS day FROM ${identifier}.calendar_events
+      GROUP BY event_date HAVING count(DISTINCT event_type) >= 3 AND bool_or(start_time IS NULL) AND bool_or(start_time IS NOT NULL)
+      ORDER BY event_date DESC LIMIT 3`)).rows.map(r => r.day);
+    assert.equal(dataset.eventDays.length, 3, 'fixture lacks mixed calendar days');
     let compared = 0, nonEmpty = 0;
     for (const state of ['current', 'proposed']) {
       await support.applyIndexState(client, schema, identifier, state);
@@ -81,8 +93,11 @@ test('optimized queries return exactly what the originals return, with and witho
         assert.ok(todayRows >= 12, 'returned-today boundary rows missing');
         for (const experiment of experiments) {
           for (const params of [...experiment.scenarios.map(s => resolve(s.params, dataset)), ...resolve(extra[experiment.key], dataset)]) {
-            const run = (v) => client.query(experiment.queries[v].replaceAll('public.', identifier + '.'), params);
-            const original = (await run('baseline')).rows;
+            const run = (v) => client.query(experiment.queries[v].replaceAll('public.', identifier + '.'), paramsOf(experiment, v, params));
+            // Windowed experiments: the expected rows are the original's rows inside the window.
+            const original = experiment.reference
+              ? (await client.query(experiment.reference.replaceAll('public.', identifier + '.'), params)).rows
+              : (await run('baseline')).rows;
             // Every optimized form must match for every parameter set, not only the one the app picks.
             for (const v of Object.keys(experiment.queries).filter(k => k !== 'baseline')) {
               assert.deepEqual((await run(v)).rows, original, `${state} ${experiment.key}/${v} ${JSON.stringify(params)}`);
@@ -104,6 +119,14 @@ test('optimized queries return exactly what the originals return, with and witho
         const empty = (await client.query(experiments[0].queries.optimized.replaceAll('public.', identifier + '.'), [false, users.admin0, false, false, null])).rows
           .filter(r => r.items.length === 0);
         assert.ok(empty.length > 0, 'request without items not returned');
+        // The no-window call must still return every event, and the windowed query must drop
+        // events outside the window (the original returns them).
+        const feed = experiments.find(e => e.key === 'calendar-events');
+        const allEvents = (await client.query('SELECT count(*)::int AS n FROM calendar_events')).rows[0].n;
+        const noWindow = (await client.query(feed.queries.optimized.replaceAll('public.', identifier + '.'), [false, 3, null, null])).rows.length;
+        assert.equal(noWindow, allEvents);
+        const fromToday = (await client.query(feed.queries.optimized.replaceAll('public.', identifier + '.'), [false, 3, dataset.anchor, null])).rows;
+        assert.ok(fromToday.length > 0 && fromToday.length < allEvents / 2, `from-today window kept ${fromToday.length} of ${allEvents}`);
       } finally { await client.query('ROLLBACK'); }
     }
     assert.ok(compared >= 40 && nonEmpty >= 20, `compared ${compared}, non-empty ${nonEmpty}`);

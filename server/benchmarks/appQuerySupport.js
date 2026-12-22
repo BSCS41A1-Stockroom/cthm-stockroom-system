@@ -1,7 +1,8 @@
 "use strict";
 // Synthetic, permanent-table copy of the tables read by the 2026-12-22 query experiments
 // (borrowing list, notifications, audit log, return-deadline reminders) and the 2026-12-22
-// report-summary experiment. Only the columns those queries read are created. "current" indexes are the ones the live database had on
+// report-summary experiment, and the 2026-12-22 calendar-event feed. Only the columns those queries read are created
+// (calendar_events has all of its live columns, because the feed returns events.*). "current" indexes are the ones the live database had on
 // 2026-12-22 (read from pg_indexes); "proposed" adds migrations/050_query_performance_indexes.sql.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -48,8 +49,9 @@ CREATE TABLE borrowing_asset_assignments (id bigint GENERATED ALWAYS AS IDENTITY
   inventory_id bigint NOT NULL, asset_id bigint NOT NULL, returned_at timestamptz, return_condition text);
 CREATE TABLE calendar_closures (id bigint PRIMARY KEY, title text NOT NULL, is_active boolean NOT NULL, department_id bigint,
   start_date date NOT NULL, end_date date NOT NULL, start_time time, end_time time);
-CREATE TABLE calendar_events (id bigint GENERATED ALWAYS AS IDENTITY, borrow_request_id bigint, borrowing_return_id bigint,
-  event_type text NOT NULL, event_date date NOT NULL, start_time time, end_time time, room_id bigint);
+CREATE TABLE calendar_events (id bigint GENERATED ALWAYS AS IDENTITY, title text NOT NULL, event_date date NOT NULL,
+  start_time time, end_time time, event_type text NOT NULL, description text, room_id bigint, borrow_request_id bigint,
+  created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL, borrowing_return_id bigint);
 CREATE TABLE notifications (id bigint GENERATED ALWAYS AS IDENTITY, recipient_user_id uuid NOT NULL, type text NOT NULL,
   title text NOT NULL, message text NOT NULL, related_path text, entity_type text, entity_id text,
   read_at timestamptz, created_at timestamptz NOT NULL, notification_key text);
@@ -111,8 +113,8 @@ const currentIndexes = [
 
 // The proposed indexes are read from the migrations themselves, so the benchmark measures
 // exactly what would be deployed (statements with "public." are re-pointed at the schema).
-// Migration 051 (report summary) is included once it exists.
-const migrationFiles = ['050_query_performance_indexes.sql', '051_report_summary_indexes.sql']
+// Migrations 051 (report summary) and 052 (calendar events) are included once they exist.
+const migrationFiles = ['050_query_performance_indexes.sql', '051_report_summary_indexes.sql', '052_calendar_event_order_index.sql']
   .map(name => path.join(__dirname, '../migrations', name));
 const migrationFile = migrationFiles[0];
 function proposedIndexes() {
@@ -242,9 +244,39 @@ const dataSql = [
  (4,'Cancelled closure',false,NULL,$2::date-100,$2::date+100,NULL,NULL),
  (5,'Department 5 audit',true,5,$2::date+10,$2::date+12,'08:00','12:00'),
  (6,'Holiday',true,NULL,$2::date-60,$2::date-60,NULL::time,NULL::time)) v WHERE $1::int > 0`,
-`INSERT INTO calendar_events(borrow_request_id, event_type, event_date)
- SELECT id, 'borrowing', borrow_date FROM borrow_requests WHERE status IN ('Approved','Borrowed')
- UNION ALL SELECT id, 'return_due', return_date FROM borrow_requests WHERE status IN ('Approved','Borrowed')`,
+// Calendar events as the app keeps them (2026-12-22: all of the live table's columns, and the
+// history). Approval adds a borrowing and a return-due event; every return batch adds an event;
+// a complete return deletes only the return-due event; cancelled, rejected and expired requests
+// lose theirs. Plus room activities (one per 8 requests, from 400 days back to 60 days ahead)
+// and 14 holidays. The return-due rows are the same as before this change.
+`INSERT INTO calendar_events(title, event_date, start_time, end_time, event_type, description, room_id, borrow_request_id,
+   created_at, updated_at, borrowing_return_id)
+ SELECT 'Borrowing: '||student_name, borrow_date, start_time, end_time, 'borrowing',
+   purpose||' (Return: '||return_date||')', NULL::bigint, id, created_at + interval '4 hours', created_at + interval '4 hours', NULL::bigint
+   FROM borrow_requests WHERE status IN ('Approved','Borrowed','Returned')
+ UNION ALL
+ SELECT 'Return due: BR-'||lpad(id::text,3,'0'), return_date, NULL, NULL, 'return_due',
+   'Return every borrowed item for '||purpose||'.', NULL, id, created_at + interval '4 hours', created_at + interval '4 hours', NULL
+   FROM borrow_requests WHERE status IN ('Approved','Borrowed')
+ UNION ALL
+ SELECT CASE WHEN r.status='Returned' THEN 'Returned: BR-' ELSE 'Partial return: BR-' END||lpad(r.id::text,3,'0'),
+   (b.created_at AT TIME ZONE 'Asia/Manila')::date, NULL, NULL,
+   CASE WHEN r.status='Returned' THEN 'return_completed' ELSE 'return_partial' END,
+   'Returned items recorded: '||b.units||' unit(s) across '||b.lines||' item line(s).', NULL, r.id, b.created_at, b.created_at, b.return_id
+   FROM (SELECT request_id, return_id, min(created_at) AS created_at, count(*) AS lines,
+           sum(good_quantity + damaged_quantity + missing_quantity) AS units
+           FROM borrowing_return_items GROUP BY request_id, return_id) b
+   JOIN borrow_requests r ON r.id=b.request_id
+ UNION ALL
+ SELECT 'Laboratory class '||k||': Section '||(1+k%40), ($2::date - 400) + (k*460/greatest(10,$1::int/8))::int,
+   time '07:00' + (k%5) * interval '2 hours', time '09:00' + (k%5) * interval '2 hours', 'activity',
+   'Scheduled laboratory session for section '||(1+k%40)||'. Bring complete uniforms and prepared ingredients.',
+   1+k%12, NULL, ($2::date - 410)::timestamp + k * interval '1 hour', ($2::date - 410)::timestamp + k * interval '1 hour', NULL
+   FROM generate_series(0, greatest(10,$1::int/8)-1) k
+ UNION ALL
+ SELECT 'Holiday '||k, ($2::date - 400) + k*33, NULL, NULL, 'holiday', 'No laboratory classes.', NULL, NULL,
+   ($2::date - 410)::timestamp, ($2::date - 410)::timestamp, NULL
+   FROM generate_series(0,13) k`,
 // Admin 0 reads almost everything (5% unread), admin 1 never reads, students get two
 // notices per request (30% unread).
 `INSERT INTO notifications(recipient_user_id, type, title, message, related_path, entity_type, entity_id, read_at, created_at, notification_key)
@@ -322,5 +354,5 @@ async function storage(client, schema) {
     FROM pg_class c LEFT JOIN pg_index i ON i.indexrelid=c.oid
     WHERE c.relnamespace=$1::regnamespace AND c.relkind IN ('r','i') ORDER BY c.relkind, c.relname`, [schema])).rows;
 }
-module.exports = {tables, schemaSql, currentIndexes, proposedIndexes, migrationFile, dataSql, createSchema,
+module.exports = {tables, schemaSql, currentIndexes, proposedIndexes, migrationFile, migrationFiles, dataSql, createSchema,
   loadAppDataset, applyIndexState, storage, checkedSchema};

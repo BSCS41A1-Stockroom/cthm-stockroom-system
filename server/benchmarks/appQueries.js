@@ -1,5 +1,6 @@
 "use strict";
-// 2026-12-22 query experiments: borrowing list, notifications, audit log, deadline reminders.
+// 2026-12-22 query experiments: borrowing list, notifications, audit log, deadline reminders,
+// reports summary (round 3) and the calendar event feed (round 4).
 // From server/: node benchmarks/appQueries.js  (disposable TEST_DATABASE_URL and
 // SQL_BENCHMARK_ALLOW_DISPOSABLE=yes, like the other harnesses). Optional:
 // SQL_BENCHMARK_SIZES (default 1000,10000,100000), SQL_BENCHMARK_REPETITIONS (30),
@@ -63,13 +64,39 @@ const experiments = [
     {name: 'Admin', params: [null]},
     {name: 'Staff (department 3)', params: [3]},
   ]},
+  // 2026-12-22 round 4: calendar event feed (GET /api/calendar/events, professor pages).
+  // Parameters [staff scope, department, from, to]. The original takes only the first two and
+  // returns every event; the windowed query must return exactly the original's rows inside the
+  // window (checked against the module's reference query). The calendar asks from the Sunday
+  // of the week holding the 1st of the shown month (week view); the dashboard from today.
+  {key: 'calendar-events', module: 'calendarEventQueries', title: 'Calendar event feed', windowed: true,
+    baselineParams: (params) => params.slice(0, 2), scenarios: [
+    {name: 'Professor dashboard (from today)', params: d => [false, 3, d.anchor, null]},
+    {name: 'Professor calendar, this month', params: d => [false, 3, calendarFrom(d.anchor, 0), null]},
+    {name: 'Professor calendar, 6 months back', params: d => [false, 3, calendarFrom(d.anchor, -6), null]},
+    {name: 'Staff (department 3), this month', params: d => [true, 3, calendarFrom(d.anchor, 0), null]},
+    {name: 'No window (unchanged call)', params: [false, 3, null, null]},
+    {name: 'Staff (department 3), no window', params: [true, 3, null, null]},
+  ]},
 ];
-for (const e of experiments) { const m = require('../utils/' + e.module); e.queries = e.pick ? e.pick(m) : m.queries; }
+for (const e of experiments) {
+  const m = require('../utils/' + e.module); e.queries = e.pick ? e.pick(m) : m.queries;
+  if (e.windowed) e.reference = m.reference;
+}
 function shiftDate(date, days) { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
+// Sunday of the week that holds the 1st of the month `months` away from `date` (what the
+// professor calendar asks for), but never later than `date` itself.
+function calendarFrom(date, months) {
+  const d = new Date(date.slice(0, 7) + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + months);
+  d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+  const from = d.toISOString().slice(0, 10); return from < date ? from : date;
+}
 // Scenario parameters are fixed values or a function of the loaded dataset (its anchor date).
 const paramsFor = (scenario, dataset) => typeof scenario.params === 'function' ? scenario.params(dataset) : scenario.params;
 // SQL that a cell runs: the original, or the optimized form the app would pick for these parameters.
 const sqlFor = (e, v, params) => v === 'baseline' ? e.queries.baseline : e.queries[e.optimizedKey ? e.optimizedKey(params) : 'optimized'];
+// Parameters that a cell passes: the original may take fewer than the optimized form.
+const paramsOf = (e, v, params) => v === 'baseline' && e.baselineParams ? e.baselineParams(params) : params;
 const variants = ['baseline', 'optimized'];
 const states = ['current', 'proposed'];
 const CHECK_TIMEOUT = '60s';
@@ -105,15 +132,16 @@ async function main() {
   const directory = path.resolve(__dirname, '../../research/sql-results'); fs.mkdirSync(directory, {recursive: true});
   const file = path.join(directory, `app-queries-${stamp.replace(/[:.]/g, '-')}-${crypto.randomBytes(3).toString('hex')}.json`);
   const sourceFiles = ['benchmarks/appQueries.js', 'benchmarks/appQuerySupport.js', 'benchmarks/commitmentSupport.js',
-    'migrations/050_query_performance_indexes.sql', 'migrations/051_report_summary_indexes.sql',
+    ...support.migrationFiles.filter(f => fs.existsSync(f)).map(f => 'migrations/' + path.basename(f)),
     ...new Set(selected.map(e => `utils/${e.module}.js`))];
   const report = {status: 'running', startedAt: stamp, tableMode: 'permanent', sizes, repetitions, warmups, orderSeed: 20261222,
-    design: '2x2 per workload: {baseline, optimized} x {current live indexes, + migrations 050 and 051}; same data and parameters',
+    design: '2x2 per workload: {baseline, optimized} x {current live indexes, + proposed migrations (050, 051, 052)}; same data and parameters',
     measurement: 'client-observed latency (includes driver and result transfer) plus separately repeated EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) server execution time',
     repetitionPolicy: 'check run < 1 s: full repetitions; 1-5 s: at most 10 (2 warm-ups); > 5 s: at most 3 (1 warm-up); > 60 s: recorded as timeout, not timed',
     transactionMode: 'autocommit: every timed statement is its own transaction, as in the app',
     cachePolicy: 'warm; VACUUM ANALYZE after loading and after every index change; no cold-cache claim',
     users, experiments: selected.map(e => ({key: e.key, title: e.title, module: `server/utils/${e.module}.js`, scenarios: e.scenarios,
+      windowed: Boolean(e.windowed), reference: e.reference || null,
       queries: Object.fromEntries(Object.keys(e.queries).map(v => [v, {sql: e.queries[v], sha256: digest(e.queries[v].replaceAll('\r\n', '\n'))}]))})),
     currentIndexes: support.currentIndexes, proposedIndexes: support.proposedIndexes(),
     sourceHashes: Object.fromEntries(sourceFiles.map(f => [f, digest(fs.readFileSync(path.join(__dirname, '..', f)))])),
@@ -148,7 +176,7 @@ async function main() {
           const params = paramsFor(scenario, dataset);
           const entry = {size, state, experiment: experiment.key, scenario: scenario.name, params,
             optimizedSql: experiment.optimizedKey ? experiment.optimizedKey(params) : 'optimized',
-            status: {}, checkMs: {}, rows: {}, outputHash: {}, budget: {}, samples: {}, order: [], summary: {}, server: {}, plans: {}};
+            status: {}, checkMs: {}, rows: {}, bytes: {}, outputHash: {}, budget: {}, samples: {}, order: [], summary: {}, server: {}, plans: {}};
           report.workloads.push(entry);
           // Autocommit, as the app runs these statements. Inside an explicit transaction the
           // previous statement's unnamed portal (and its sort/window buffers and temp files)
@@ -156,7 +184,7 @@ async function main() {
           // would be charged to whichever query runs next (measured: about +5 ms).
           await client.query(`SET search_path TO ${identifier}`);
           try {
-            const run = (v) => client.query(bind(sqlFor(experiment, v, params)), params);
+            const run = (v) => client.query(bind(sqlFor(experiment, v, params)), paramsOf(experiment, v, params));
             const results = {};
             // Correctness gate (also decides the repetition budget). A timeout is a result.
             for (const v of variants) {
@@ -168,11 +196,20 @@ async function main() {
                 if (error.code !== '57014') throw error;
                 entry.status[v] = 'timeout'; entry.checkMs[v] = null;
               }
-              if (results[v]) { entry.rows[v] = results[v].length; entry.outputHash[v] = digest(JSON.stringify(results[v])); }
+              // Response size as the API sends it (JSON of the rows).
+              if (results[v]) { entry.rows[v] = results[v].length; entry.bytes[v] = Buffer.byteLength(JSON.stringify(results[v])); entry.outputHash[v] = digest(JSON.stringify(results[v])); }
             }
             await client.query("SET statement_timeout='600s'");
-            if (results.baseline && results.optimized) assert.deepEqual(results.optimized, results.baseline, `${experiment.key} / ${scenario.name}: results differ`);
-            entry.equivalent = Boolean(results.baseline && results.optimized);
+            if (experiment.reference) {
+              // Windowed: the optimized rows must be exactly the original's rows inside the window.
+              const expected = (await client.query(bind(experiment.reference), params)).rows;
+              entry.referenceRows = expected.length;
+              if (results.optimized) assert.deepEqual(results.optimized, expected, `${experiment.key} / ${scenario.name}: windowed results differ from the original's rows in the window`);
+              entry.equivalent = Boolean(results.optimized);
+            } else {
+              if (results.baseline && results.optimized) assert.deepEqual(results.optimized, results.baseline, `${experiment.key} / ${scenario.name}: results differ`);
+              entry.equivalent = Boolean(results.baseline && results.optimized);
+            }
             const active = variants.filter(v => entry.status[v] === 'completed');
             for (const v of active) { entry.budget[v] = budget(entry.checkMs[v], repetitions, warmups); entry.samples[v] = []; }
             const warm = Object.fromEntries(active.map(v => [v, 0]));
@@ -188,7 +225,7 @@ async function main() {
             for (const v of active) {
               entry.server[v] = {executionMs: [], planningMs: []};
               for (let i = 0; i < entry.budget[v].plans; i++) {
-                const plan = (await client.query('EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) ' + bind(sqlFor(experiment, v, params)), params)).rows[0]['QUERY PLAN'][0];
+                const plan = (await client.query('EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) ' + bind(sqlFor(experiment, v, params)), paramsOf(experiment, v, params))).rows[0]['QUERY PLAN'][0];
                 entry.server[v].executionMs.push(plan['Execution Time']); entry.server[v].planningMs.push(plan['Planning Time']);
                 if (i === 0) entry.plans[v] = plan;
               }
@@ -197,14 +234,18 @@ async function main() {
           } finally { await client.query("SET statement_timeout='600s'"); }
           save();
           const fmt = v => entry.status[v] === 'timeout' ? 'timeout' : `${entry.summary[v].medianMs.toFixed(2)}ms/${entry.server[v].executionSummary.medianMs.toFixed(2)}ms`;
-          console.log(`${size} ${state.padEnd(8)} ${experiment.key.padEnd(18)} ${scenario.name.padEnd(30)} rows=${entry.rows.baseline ?? entry.rows.optimized} base=${fmt('baseline')} opt=${fmt('optimized')}`);
+          const rows = experiment.windowed ? `${entry.rows.baseline}->${entry.rows.optimized}` : entry.rows.baseline ?? entry.rows.optimized;
+          console.log(`${size} ${state.padEnd(8)} ${experiment.key.padEnd(18)} ${scenario.name.padEnd(34)} rows=${rows} base=${fmt('baseline')} opt=${fmt('optimized')}`);
         }
       }
-      // Every cell that finished, in both index states, must have produced the same output.
+      // Every cell that finished, in both index states, must have produced the same output
+      // (for windowed experiments: the same output per variant; the original returns more rows).
       for (const experiment of selected) for (const scenario of experiment.scenarios) {
-        const hashes = new Set(report.workloads.filter(w => w.size === size && w.experiment === experiment.key && w.scenario === scenario.name)
-          .flatMap(w => Object.values(w.outputHash)));
-        assert.equal(hashes.size, 1, `${size} ${experiment.key} / ${scenario.name}: outputs differ between index states`);
+        const cells = report.workloads.filter(w => w.size === size && w.experiment === experiment.key && w.scenario === scenario.name);
+        for (const group of experiment.windowed ? variants.map(v => cells.map(w => w.outputHash[v])) : [cells.flatMap(w => Object.values(w.outputHash))]) {
+          const hashes = new Set(group.filter(Boolean));
+          assert.ok(hashes.size <= 1, `${size} ${experiment.key} / ${scenario.name}: outputs differ between index states`);
+        }
       }
     }
     report.status = 'completed';
@@ -225,4 +266,4 @@ async function main() {
   }
 }
 if (require.main === module) main().catch(error => { console.error('App query benchmark could not start:', error.code || error.name); process.exitCode = 1; });
-module.exports = {experiments, users, budget, sqlFor};
+module.exports = {experiments, users, budget, sqlFor, paramsOf, calendarFrom};

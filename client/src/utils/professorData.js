@@ -10,6 +10,16 @@ export function dateInTimeZone(now = new Date(), timeZone = "Asia/Manila") {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
+// First date the professor calendar needs for the month it shows: the Sunday of the week
+// holding the 1st (the week view can start there), and never later than today, so the
+// "upcoming" list and today's events are always included. month is 0-based.
+export function calendarWindowStart(year, month, today = dateInTimeZone()) {
+  const first = new Date(Date.UTC(year, month, 1));
+  first.setUTCDate(first.getUTCDate() - first.getUTCDay());
+  const start = first.toISOString().slice(0, 10);
+  return start < today ? start : today;
+}
+
 export function timeLabel(value) {
   if (!value) return "All day";
   const match = String(value).match(/^(\d{1,2}):(\d{2})/);
