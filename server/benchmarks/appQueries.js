@@ -49,8 +49,25 @@ const experiments = [
   {key: 'deadline-reminders', module: 'deadlineReminderQueries', title: 'Return-deadline reminders', scenarios: [
     {name: 'Daily job', params: []},
   ]},
+  // 2026-12-22: reports summary (GET /api/reports/summary). Dates are relative to the dataset's
+  // anchor (Manila "today" when it was loaded); 1830 days = the report's five-year limit.
+  ...[['summary', 'Reports summary: totals'], ['monthly', 'Reports summary: monthly chart'],
+      ['recent', 'Reports summary: recent requests']].map(([name, title]) => ({
+    key: 'report-' + name, module: 'reportSummaryQueries', title, pick: m => m.queries[name], scenarios: [
+      {name: 'Admin, year to date', params: d => [d.anchor.slice(0, 4) + '-01-01', d.anchor, null]},
+      {name: 'Admin, last 30 days', params: d => [shiftDate(d.anchor, -29), d.anchor, null]},
+      {name: 'Staff (department 3), year to date', params: d => [d.anchor.slice(0, 4) + '-01-01', d.anchor, 3]},
+      {name: 'Admin, five-year maximum', params: d => [shiftDate(d.anchor, -1830), d.anchor, null]},
+    ]})),
+  {key: 'report-upcoming', module: 'reportSummaryQueries', title: 'Reports summary: upcoming borrowings', pick: m => m.queries.upcoming, scenarios: [
+    {name: 'Admin', params: [null]},
+    {name: 'Staff (department 3)', params: [3]},
+  ]},
 ];
-for (const e of experiments) e.queries = require('../utils/' + e.module).queries;
+for (const e of experiments) { const m = require('../utils/' + e.module); e.queries = e.pick ? e.pick(m) : m.queries; }
+function shiftDate(date, days) { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
+// Scenario parameters are fixed values or a function of the loaded dataset (its anchor date).
+const paramsFor = (scenario, dataset) => typeof scenario.params === 'function' ? scenario.params(dataset) : scenario.params;
 // SQL that a cell runs: the original, or the optimized form the app would pick for these parameters.
 const sqlFor = (e, v, params) => v === 'baseline' ? e.queries.baseline : e.queries[e.optimizedKey ? e.optimizedKey(params) : 'optimized'];
 const variants = ['baseline', 'optimized'];
@@ -88,9 +105,10 @@ async function main() {
   const directory = path.resolve(__dirname, '../../research/sql-results'); fs.mkdirSync(directory, {recursive: true});
   const file = path.join(directory, `app-queries-${stamp.replace(/[:.]/g, '-')}-${crypto.randomBytes(3).toString('hex')}.json`);
   const sourceFiles = ['benchmarks/appQueries.js', 'benchmarks/appQuerySupport.js', 'benchmarks/commitmentSupport.js',
-    'migrations/050_query_performance_indexes.sql', ...selected.map(e => `utils/${e.module}.js`)];
+    'migrations/050_query_performance_indexes.sql', 'migrations/051_report_summary_indexes.sql',
+    ...new Set(selected.map(e => `utils/${e.module}.js`))];
   const report = {status: 'running', startedAt: stamp, tableMode: 'permanent', sizes, repetitions, warmups, orderSeed: 20261222,
-    design: '2x2 per workload: {baseline, optimized} x {current live indexes, + migration 050}; same data and parameters',
+    design: '2x2 per workload: {baseline, optimized} x {current live indexes, + migrations 050 and 051}; same data and parameters',
     measurement: 'client-observed latency (includes driver and result transfer) plus separately repeated EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) server execution time',
     repetitionPolicy: 'check run < 1 s: full repetitions; 1-5 s: at most 10 (2 warm-ups); > 5 s: at most 3 (1 warm-up); > 60 s: recorded as timeout, not timed',
     transactionMode: 'autocommit: every timed statement is its own transaction, as in the app',
@@ -127,8 +145,9 @@ async function main() {
         const indexes = await support.applyIndexState(client, schema, identifier, state);
         dataset.states[state] = {indexes, storage: await support.storage(client, schema)}; save();
         for (const experiment of selected) for (const scenario of experiment.scenarios) {
-          const entry = {size, state, experiment: experiment.key, scenario: scenario.name, params: scenario.params,
-            optimizedSql: experiment.optimizedKey ? experiment.optimizedKey(scenario.params) : 'optimized',
+          const params = paramsFor(scenario, dataset);
+          const entry = {size, state, experiment: experiment.key, scenario: scenario.name, params,
+            optimizedSql: experiment.optimizedKey ? experiment.optimizedKey(params) : 'optimized',
             status: {}, checkMs: {}, rows: {}, outputHash: {}, budget: {}, samples: {}, order: [], summary: {}, server: {}, plans: {}};
           report.workloads.push(entry);
           // Autocommit, as the app runs these statements. Inside an explicit transaction the
@@ -137,7 +156,7 @@ async function main() {
           // would be charged to whichever query runs next (measured: about +5 ms).
           await client.query(`SET search_path TO ${identifier}`);
           try {
-            const run = (v) => client.query(bind(sqlFor(experiment, v, scenario.params)), scenario.params);
+            const run = (v) => client.query(bind(sqlFor(experiment, v, params)), params);
             const results = {};
             // Correctness gate (also decides the repetition budget). A timeout is a result.
             for (const v of variants) {
@@ -169,7 +188,7 @@ async function main() {
             for (const v of active) {
               entry.server[v] = {executionMs: [], planningMs: []};
               for (let i = 0; i < entry.budget[v].plans; i++) {
-                const plan = (await client.query('EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) ' + bind(sqlFor(experiment, v, scenario.params)), scenario.params)).rows[0]['QUERY PLAN'][0];
+                const plan = (await client.query('EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) ' + bind(sqlFor(experiment, v, params)), params)).rows[0]['QUERY PLAN'][0];
                 entry.server[v].executionMs.push(plan['Execution Time']); entry.server[v].planningMs.push(plan['Planning Time']);
                 if (i === 0) entry.plans[v] = plan;
               }

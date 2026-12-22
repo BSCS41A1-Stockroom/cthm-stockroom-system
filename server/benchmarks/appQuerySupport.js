@@ -1,7 +1,7 @@
 "use strict";
 // Synthetic, permanent-table copy of the tables read by the 2026-12-22 query experiments
-// (borrowing list, notifications, audit log, return-deadline reminders). Only the columns
-// those queries read are created. "current" indexes are the ones the live database had on
+// (borrowing list, notifications, audit log, return-deadline reminders) and the 2026-12-22
+// report-summary experiment. Only the columns those queries read are created. "current" indexes are the ones the live database had on
 // 2026-12-22 (read from pg_indexes); "proposed" adds migrations/050_query_performance_indexes.sql.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,15 +11,23 @@ const {checkedSchema} = require('./permanentCommitmentSupport');
 const tables = ['academic_departments','academic_sections','profiles','inventory','inventory_assets',
   'borrow_requests','borrow_request_items','borrowing_return_items','borrowing_transaction_signatures',
   'borrow_request_authorizations','borrow_request_custodian_authorizations','borrowing_asset_assignments',
-  'calendar_closures','calendar_events','notifications','audit_logs'];
+  'calendar_closures','calendar_events','notifications','audit_logs',
+  'laboratory_rooms','transaction_receipts','asset_maintenance_records'];
 
 const schemaSql = `
 CREATE TABLE academic_departments (id bigint PRIMARY KEY, code text NOT NULL, name text NOT NULL);
 CREATE TABLE academic_sections (id bigint PRIMARY KEY, name text NOT NULL);
 CREATE TABLE profiles (user_id uuid PRIMARY KEY, full_name text NOT NULL, role text NOT NULL, department_id bigint);
-CREATE TABLE inventory (id bigint PRIMARY KEY, item_name text NOT NULL, tracking_type text NOT NULL, quantity integer NOT NULL, room_id bigint);
+CREATE TABLE inventory (id bigint PRIMARY KEY, item_name text NOT NULL, tracking_type text NOT NULL, quantity integer NOT NULL, room_id bigint,
+  additional_qty integer, replaces integer, missing integer, breakage integer, defective integer, total_loss integer,
+  reserved_quantity integer, borrowed_quantity integer);
 CREATE TABLE inventory_assets (id bigint PRIMARY KEY, inventory_id bigint NOT NULL, asset_number text NOT NULL,
-  serial_number text, status text NOT NULL, condition text NOT NULL);
+  serial_number text, status text NOT NULL, condition text NOT NULL, inspection_interval_days integer, next_inspection_date date);
+CREATE TABLE laboratory_rooms (id bigint PRIMARY KEY, name text NOT NULL, department_id bigint, is_active boolean NOT NULL);
+CREATE TABLE transaction_receipts (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, receipt_type text NOT NULL,
+  request_id bigint NOT NULL, return_id bigint, created_at timestamptz NOT NULL);
+CREATE TABLE asset_maintenance_records (id bigint PRIMARY KEY, asset_id bigint NOT NULL, inventory_id bigint NOT NULL,
+  status text NOT NULL, due_date date, cost numeric, opened_at timestamptz NOT NULL);
 CREATE TABLE borrow_requests (id bigint PRIMARY KEY, student_name text, student_id text, user_id uuid, status text NOT NULL,
   borrow_date date NOT NULL, return_date date NOT NULL, start_time time, end_time time, purpose text,
   created_at timestamptz NOT NULL, actual_returned_at timestamptz, replaces_request_id bigint,
@@ -90,15 +98,32 @@ const currentIndexes = [
   'CREATE INDEX ON audit_logs(actor_user_id, created_at DESC)',
   'CREATE INDEX ON audit_logs(created_at DESC, id DESC)',
   'CREATE INDEX ON audit_logs(entity_type, entity_id)',
+  // Added 2026-12-22 for the report summary (live pg_indexes, read-only query).
+  "CREATE INDEX ON inventory_assets(next_inspection_date) WHERE status = 'available' AND next_inspection_date IS NOT NULL",
+  'CREATE INDEX ON laboratory_rooms(department_id, is_active, name)',
+  'CREATE INDEX ON transaction_receipts(request_id, created_at)',
+  "CREATE UNIQUE INDEX ON transaction_receipts(request_id) WHERE receipt_type = 'claim'",
+  'CREATE UNIQUE INDEX ON transaction_receipts(return_id) WHERE return_id IS NOT NULL',
+  'CREATE INDEX ON asset_maintenance_records(inventory_id, opened_at DESC)',
+  "CREATE INDEX ON asset_maintenance_records(due_date) WHERE status IN ('under_inspection','under_repair')",
+  "CREATE UNIQUE INDEX ON asset_maintenance_records(asset_id) WHERE status IN ('under_inspection','under_repair')",
 ];
 
-// The proposed indexes are read from the migration itself, so the benchmark measures
+// The proposed indexes are read from the migrations themselves, so the benchmark measures
 // exactly what would be deployed (statements with "public." are re-pointed at the schema).
-const migrationFile = path.join(__dirname, '../migrations/050_query_performance_indexes.sql');
+// Migration 051 (report summary) is included once it exists.
+const migrationFiles = ['050_query_performance_indexes.sql', '051_report_summary_indexes.sql']
+  .map(name => path.join(__dirname, '../migrations', name));
+const migrationFile = migrationFiles[0];
 function proposedIndexes() {
-  const text = fs.readFileSync(migrationFile, 'utf8').replace(/--.*$/gm, '');
-  const statements = text.split(';').map(s => s.trim()).filter(s => /^create index/i.test(s));
-  if (statements.length === 0) throw new Error('No CREATE INDEX statements in migration 050');
+  const statements = [];
+  for (const file of migrationFiles) {
+    if (file !== migrationFile && !fs.existsSync(file)) continue;
+    const text = fs.readFileSync(file, 'utf8').replace(/--.*$/gm, '');
+    const found = text.split(';').map(s => s.trim()).filter(s => /^create index/i.test(s));
+    if (found.length === 0) throw new Error('No CREATE INDEX statements in ' + path.basename(file));
+    statements.push(...found);
+  }
   return statements;
 }
 
@@ -115,10 +140,15 @@ const dataSql = [
   UNION ALL SELECT ${userId('professor','k')}, 'Professor '||k, 'professor', 1+k%8 FROM generate_series(0,39) k
   UNION ALL SELECT ${userId('staff','k')}, 'Staff '||k, 'staff', 1+k%8 FROM generate_series(0,7) k
   UNION ALL SELECT ${userId('admin','k')}, 'Admin '||k, 'admin', NULL FROM generate_series(0,1) k`,
-`INSERT INTO inventory SELECT i, 'Item '||lpad(i::text,3,'0'), CASE WHEN i%10=0 THEN 'serialized' ELSE 'bulk' END, 50, 1+i%12
+// Stock adjustment columns feed the report's available-units total; some are NULL on purpose.
+`INSERT INTO inventory SELECT i, 'Item '||lpad(i::text,3,'0'), CASE WHEN i%10=0 THEN 'serialized' ELSE 'bulk' END, 50, 1+i%12,
+  i%4, i%3, CASE WHEN i%17=0 THEN NULL ELSE i%2 END, (i%5=0)::int, (i%7=0)::int, 0, i%6, i%9
   FROM generate_series(1,200) i`,
+// Every third asset has a 90-day inspection schedule, half of them already due.
 `INSERT INTO inventory_assets SELECT i*100+k, i, 'A-'||lpad(i::text,3,'0')||'-'||lpad(k::text,2,'0'), 'SN'||(i*100+k),
-  'available', 'good' FROM generate_series(10,200,10) i CROSS JOIN generate_series(0,29) k`,
+  'available', 'good', CASE WHEN k%3=0 THEN 90 END, CASE WHEN k%3=0 THEN $2::date - 20 + ((i+k)%40) END
+  FROM generate_series(10,200,10) i CROSS JOIN generate_series(0,29) k WHERE $1::int > 0`,
+`INSERT INTO laboratory_rooms SELECT r, 'Room '||r, CASE WHEN r=12 THEN NULL ELSE 1+r%8 END, r%5<>0 FROM generate_series(1,12) r`,
 // Status by h2: 45% Returned, 10% Borrowed, 8% Approved, 8% Pending, 5% Validated, 8% Rejected, 7% Cancelled, 9% Expired.
 `INSERT INTO borrow_requests
  SELECT g, 'Student '||s, 'S'||lpad(s::text,6,'0'), ${userId('student','s')}, status, bd,
@@ -154,7 +184,11 @@ const dataSql = [
  SELECT r.id*10+1, r.id, i.inventory_id,
    CASE WHEN r.status='Returned' THEN i.quantity - CASE WHEN r.id%3=0 AND i.quantity>1 THEN 1 ELSE 0 END ELSE 1 END,
    CASE WHEN r.status='Returned' AND r.id%3=0 AND i.quantity>1 THEN 1 ELSE 0 END, 0,
-   r.return_date::timestamp + interval '14 hours'
+   -- every 53rd batch at exactly Manila midnight, the next one 1 microsecond before it
+   -- (tests the report's date boundaries)
+   CASE WHEN r.id%53=0 THEN r.return_date::timestamp AT TIME ZONE 'Asia/Manila'
+        WHEN r.id%53=1 THEN (r.return_date::timestamp AT TIME ZONE 'Asia/Manila') - interval '1 microsecond'
+        ELSE r.return_date::timestamp + interval '14 hours' END
  FROM borrow_requests r JOIN borrow_request_items i ON i.request_id=r.id
  WHERE r.status='Returned' OR (r.status='Borrowed' AND r.id%2=0)`,
 // One release signature per released request; one return signature per return batch.
@@ -169,6 +203,26 @@ const dataSql = [
  UNION ALL
  SELECT id, 'return', id*10+2, 'Staff tie '||(id%8), return_date::timestamp + interval '14 hours'
    FROM borrow_requests WHERE status='Returned' AND id%7=0`,
+// One claim receipt per released request and one return receipt per return batch. Every
+// 50th claim is at exactly Manila midnight of the borrow date, the next 1 microsecond before.
+`INSERT INTO transaction_receipts(receipt_type, request_id, return_id, created_at)
+ SELECT 'claim', id, NULL,
+   CASE WHEN id%50=0 THEN borrow_date::timestamp AT TIME ZONE 'Asia/Manila'
+        WHEN id%50=1 THEN (borrow_date::timestamp AT TIME ZONE 'Asia/Manila') - interval '1 microsecond'
+        ELSE borrow_date::timestamp + interval '8 hours' END
+   FROM borrow_requests WHERE status IN ('Borrowed','Returned')
+ UNION ALL
+ SELECT 'return', request_id, return_id, min(created_at) FROM borrowing_return_items GROUP BY request_id, return_id`,
+// One maintenance record per 20 requests over the 400 days; the first 600 include open
+// cases (one per asset at most); some costs are NULL; every 40th opens at Manila midnight.
+`INSERT INTO asset_maintenance_records
+ SELECT m, i*100+k, i,
+   CASE WHEN m<=600 AND m%10=0 THEN 'under_repair' WHEN m<=600 AND m%10=1 THEN 'under_inspection' ELSE 'completed' END,
+   opened::date + 14, CASE WHEN m%13=0 THEN NULL ELSE (m%7)*125.50 END,
+   CASE WHEN m%40=0 THEN opened::date::timestamp AT TIME ZONE 'Asia/Manila' ELSE opened END
+ FROM (SELECT m, 10*(1+((m-1)%600)/30) AS i, (m-1)%30 AS k,
+         ($2::date - 400)::timestamp + (m::float8 * 400 * 86400 / greatest(10,$1::int/20)) * interval '1 second' AS opened
+         FROM generate_series(1, greatest(10,$1::int/20)) m) x`,
 `INSERT INTO borrow_request_authorizations
  SELECT id, CASE WHEN status='Rejected' THEN 'rejected' ELSE 'authorized' END, md5('token-'||id),
    'Professor '||(id%40), created_at + interval '2 hours', created_at

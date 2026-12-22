@@ -23,6 +23,7 @@
     "test:sql:peak": "node --test --test-isolation=none integration/peakDemandQueries.test.js",
     "benchmark:sql:peak": "node benchmarks/peakDemand.js",
     "test:sql:app": "node --test --test-isolation=none integration/appQueries.test.js",
-    "benchmark:sql:app": "node benchmarks/appQueries.js"
+    "benchmark:sql:app": "node benchmarks/appQueries.js",
+    "benchmark:sql:report-page": "node benchmarks/reportSummaryPage.js"
   }
 }

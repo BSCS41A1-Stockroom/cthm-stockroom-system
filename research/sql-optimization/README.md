@@ -1,5 +1,27 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 3 — December 22, 2026: reports summary
+
+`GET /api/reports/summary` (`reportController.reportSummary`, admin Dashboard and Reports page) runs six statements; their SQL now lives in `server/utils/reportSummaryQueries.js` and the controller calls `appQuery(name)`. Four were rewritten; status counts and most-borrowed are unchanged. Same harness and 2 × 2 design as round 2, now {original, optimized} × {live indexes, + migrations 050 and 051}: all 168 cells returned identical results in both index states; every statement ran under 1 s, so every cell has 30 timed runs.
+
+| Statement | Change | Result at 100,000 requests (before → after) |
+| --- | --- | --- |
+| Summary totals | sargable Manila date ranges for receipts, maintenance and "returned today"; three receipt counts → one pass with FILTER; department check as `EXISTS` only when a department is given (FK, migration 024); range CTE keeps 3 columns | 2.95–6.25× (admin YTD 366 → 124 ms); rewrite with indexes (C ÷ D) 3.15–3.89×, faster in 12/12 workloads |
+| Monthly chart | count per month first, then join the month list | 1.99–2.35×; department view unchanged by the rewrite (1.10×) |
+| Recent requests | newest 5 first (`LIMIT` before the item list) + index on `created_at` | 51–272× (admin YTD 203 → 0.75 ms) |
+| Upcoming borrowings | next 5 first, units per request by subquery (needs migration 050's items index) | 4.5–17.3×; rewrite alone without 050 only 1.07× for the admin |
+| Whole page (six statements, `Promise.all`) | pool of 1 = production on Vercel; pool of 10 = long-running server | pool 1: 3.21–4.74× (admin YTD 735 → 205 ms); pool 10: 3.04–5.77× |
+
+Migration `server/migrations/051_report_summary_indexes.sql`: `borrowing_return_items(created_at)` and `borrow_requests(created_at desc, id desc)`, 3.7 MB at 100,000 requests. **Not applied to the live database** (nor is 050); needs approval, 050 first. Candidates profiled and rejected: `borrow_requests(borrow_date)`, `transaction_receipts(created_at)`.
+
+Correctness: `test:sql:app` now covers the report queries in both index states, with receipts, return batches and maintenance records stamped exactly at Manila midnight and 1 µs before, and "returned today" rows at today's and tomorrow's midnight; it fails if the range end is changed to `<=` or the today start to `>` (checked). `utils/reportSummaryQueries.test.js` pins all ten SQL hashes (the six originals equal the SQL removed from the controller). Tests on 22 Dec: `npm test` 197 passed; `test:sql:app`, `test:sql`, `test:sql:permanent`, `test:sql:peak` passed. Not done: Supabase run, concurrency, index write overhead, endpoint run against the live database.
+
+Raw reports (locally ignored, `research/sql-results/`):
+- `app-queries-2026-12-22T12-44-35-506Z-b8daa2.json` — SHA-256 `04ded6fee5400fad4faf2640069475f2926c55acb24bdb578f3698e9ff3a3332`
+- `report-page-2026-12-22T12-50-15-369Z-77933e.json` — SHA-256 `b6a9efde6449d1a2dd64a78c9dd2fa8b4b5048f177ab0962c653f8b531ac5eb0`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round3-Report-2026-12-22.docx` (SHA-256 `1d957847c8920fe547bc9d875231615fc933de96bbb54f45e459272f84b406a5`), `LMO-SQL-Optimization-Round3-Data-2026-12-22.xlsx` (SHA-256 `3413b50f976e94d4573e11e454260eb19aabf1b25ceed9c46841bfe0d0ef2610`); build scripts and the presentation demo (`demo/live-demo.sql`, tested output alongside) in `report-build-2026-12-22-round3/`.
+
 ## Round 2 — December 22, 2026
 
 Five more queries optimized and measured on the local benchmark PostgreSQL 17.11 (Supabase-matched settings, autocommit). Every workload is a 2 × 2 grid {original, optimized SQL} × {live indexes, + migration 050} on the same data, with results compared row by row before timing (152 of 156 cells compared and identical; the 4 others timed out at 60 s with the live indexes).

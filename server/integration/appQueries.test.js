@@ -1,6 +1,6 @@
 "use strict";
-// Original vs optimized SQL for the 2026-12-22 experiments, on the benchmark schema and
-// data generator, under both index states. Run: npm run test:sql:app
+// Original vs optimized SQL for the 2026-12-22 experiments (round 2 and reports summary), on the
+// benchmark schema and data generator, under both index states. Run: npm run test:sql:app
 require('dotenv').config({quiet: true});
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,9 +18,18 @@ const extra = {
   'audit-log': [['', '', '', 25, 25], ['user_role_changed', '', '', 25, 100000], ['', 'inventory', '', 25, 0],
     ['', '', '_', 25, 0], ['', '', '%', 25, 0], ['', '', 'no such text', 25, 0], ['inventory_updated', 'borrowing_request', 'Staff 1', 25, 0]],
   'deadline-reminders': [],
+  // Reports: single days and two-day spans around receipts, return batches and maintenance
+  // records stamped exactly at Manila midnight (and 1 microsecond before), a department with
+  // no data, a range with no data, and ranges that start mid-month.
+  'report-summary': d => d.edgeRanges,
+  'report-monthly': d => d.edgeRanges,
+  'report-recent': d => d.edgeRanges,
+  'report-upcoming': () => [[99]],
 };
+const shift = (date, days) => { const t = new Date(date + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + days); return t.toISOString().slice(0, 10); };
+const resolve = (params, dataset) => typeof params === 'function' ? params(dataset) : params;
 
-test('optimized queries return exactly what the originals return, with and without migration 050', {
+test('optimized queries return exactly what the originals return, with and without migrations 050 and 051', {
   skip: !process.env.TEST_DATABASE_URL || process.env.SQL_BENCHMARK_ALLOW_DISPOSABLE !== 'yes' ? 'Requires disposable test database and opt-in' : false,
 }, async () => {
   const client = new Client(databaseConfig());
@@ -37,14 +46,41 @@ test('optimized queries return exactly what the originals return, with and witho
       (SELECT count(*) FROM (SELECT request_id, signed_at FROM ${identifier}.borrowing_transaction_signatures WHERE transaction_type='return' GROUP BY 1,2 HAVING count(*)>1) t)::int AS tied_signatures,
       (SELECT count(*) FROM ${identifier}.borrow_requests WHERE status='Cancelled')::int AS cancelled`)).rows[0];
     for (const [name, value] of Object.entries(facts)) assert.ok(value > 0, `fixture lacks ${name}`);
+    // Days on which a receipt, return batch or maintenance record sits exactly on Manila midnight.
+    const midnight = (table, column) => `SELECT DISTINCT (${column} AT TIME ZONE 'Asia/Manila')::date::text AS day FROM ${identifier}.${table}
+      WHERE ${column} = ((${column} AT TIME ZONE 'Asia/Manila')::date)::timestamp AT TIME ZONE 'Asia/Manila'`;
+    const edgeDays = [];
+    for (const [table, column] of [['transaction_receipts', 'created_at'], ['borrowing_return_items', 'created_at'], ['asset_maintenance_records', 'opened_at']]) {
+      const days = (await client.query(midnight(table, column) + ' ORDER BY 1 DESC LIMIT 2')).rows.map(r => r.day);
+      assert.ok(days.length === 2, `fixture lacks ${table} rows at Manila midnight`);
+      edgeDays.push(...days);
+    }
+    dataset.edgeRanges = [
+      ...edgeDays.flatMap(day => [[day, day, null], [shift(day, -1), shift(day, -1), null], [shift(day, -1), day, null], [day, day, 3]]),
+      [dataset.anchor, dataset.anchor, null], [shift(dataset.anchor, -45), dataset.anchor, 99],
+      [shift(dataset.anchor, 400), shift(dataset.anchor, 410), null], [shift(dataset.anchor, -75), shift(dataset.anchor, -20), 3]];
+    // A boundary receipt must actually fall on the first or last day of a compared range.
+    const boundary = (await client.query(`SELECT count(*)::int AS n FROM ${identifier}.transaction_receipts
+      WHERE created_at = ($1::date)::timestamp AT TIME ZONE 'Asia/Manila'`, [edgeDays[0]])).rows[0].n;
+    assert.ok(boundary > 0, 'no receipt on the range boundary');
     let compared = 0, nonEmpty = 0;
     for (const state of ['current', 'proposed']) {
       await support.applyIndexState(client, schema, identifier, state);
       await client.query('BEGIN');
       try {
         await client.query(`SET LOCAL search_path TO ${identifier}`);
+        // "Returned today": return records at today's Manila midnight, 1 microsecond before it,
+        // the last microsecond of today and tomorrow's midnight (rolled back with the transaction).
+        const today = `((now() AT TIME ZONE 'Asia/Manila')::date)::timestamp AT TIME ZONE 'Asia/Manila'`;
+        await client.query(`INSERT INTO borrowing_return_items(return_id, request_id, inventory_id, good_quantity, damaged_quantity, missing_quantity, created_at)
+          SELECT request_id * 10 + 5 + n, request_id, inventory_id, 1 + n, n, n % 2, ${today} + offs
+            FROM (SELECT * FROM borrowing_return_items ORDER BY id LIMIT 6) sample
+            CROSS JOIN (VALUES (0, interval '0'), (1, interval '-1 microsecond'), (2, interval '1 day' - interval '1 microsecond'), (3, interval '1 day')) v(n, offs)`);
+        const todayRows = (await client.query(`SELECT count(*) FILTER (WHERE created_at >= ${today} AND created_at < ${today} + interval '1 day')::int AS n
+          FROM borrowing_return_items`)).rows[0].n;
+        assert.ok(todayRows >= 12, 'returned-today boundary rows missing');
         for (const experiment of experiments) {
-          for (const params of [...experiment.scenarios.map(s => s.params), ...extra[experiment.key]]) {
+          for (const params of [...experiment.scenarios.map(s => resolve(s.params, dataset)), ...resolve(extra[experiment.key], dataset)]) {
             const run = (v) => client.query(experiment.queries[v].replaceAll('public.', identifier + '.'), params);
             const original = (await run('baseline')).rows;
             // Every optimized form must match for every parameter set, not only the one the app picks.
@@ -55,6 +91,12 @@ test('optimized queries return exactly what the originals return, with and witho
             if (original.length) nonEmpty++;
           }
         }
+        // The report counted the rows stamped today, and only those (good + damaged + missing).
+        const report = experiments.find(e => e.key === 'report-summary').queries;
+        const returnedToday = (await client.query(report.optimized.replaceAll('public.', identifier + '.'), [dataset.anchor, dataset.anchor, null])).rows[0].returned_today;
+        const expected = (await client.query(`SELECT sum(good_quantity + damaged_quantity + missing_quantity)::text AS n FROM borrowing_return_items
+          WHERE created_at >= ${today} AND created_at < ${today} + interval '1 day'`)).rows[0].n;
+        assert.equal(returnedToday, expected);
         // The tie-break must pick the later-inserted signature, as the original does.
         const tie = (await client.query(experiments[0].queries.optimized.replaceAll('public.', identifier + '.'), [false, users.admin0, false, false, null])).rows
           .filter(r => r.returned_name?.startsWith('Staff tie'));
