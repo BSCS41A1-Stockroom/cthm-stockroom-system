@@ -14,6 +14,7 @@ const {
   normalizeReturn,
   processBorrowingReturn,
   rescheduleBorrowRequest,
+  reserveRequestItems,
   returnErrors,
   serializeBorrowRequest,
   updateBorrowRequestStatus,
@@ -833,4 +834,57 @@ test("rolls back when a database unavailability period intersects the request", 
   );
   assert.equal(statements.at(-1), "ROLLBACK");
   assert.equal(statements.some((sql) => /^\s*(INSERT|UPDATE)/.test(sql)), false);
+});
+
+// Round 7: a submission's items and reservations are written by two statements, not two per item.
+test("reserves every item of a request with one INSERT and one UPDATE", async () => {
+  const calls = [];
+  const client = { query: async (sql, values) => { calls.push({ sql, values }); return { rows: [], rowCount: 3 }; } };
+  await reserveRequestItems(client, 101, [
+    { inventoryId: 9, quantity: 1 }, { inventoryId: "7", quantity: 2 }, { inventoryId: 8, quantity: 5 },
+  ]);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].sql, /INSERT INTO borrow_request_items/);
+  assert.match(calls[0].sql, /WITH ORDINALITY/);
+  assert.deepEqual(calls[0].values, [101, [9, "7", 8], [1, 2, 5]]);
+  assert.match(calls[1].sql, /UPDATE inventory/);
+  assert.match(calls[1].sql, /reserved_quantity = reserved_quantity \+ item\.quantity/);
+  assert.deepEqual(calls[1].values, [[9, "7", 8], [1, 2, 5]]);
+  await reserveRequestItems(client, 102, []);
+  assert.equal(calls.length, 2);
+});
+
+test("a valid submission writes its items with two statements", async () => {
+  const statements = [];
+  const fixture = policyFixture();
+  const client = {
+    async query(sql) {
+      statements.push(sql);
+      if (sql.includes("FROM inventory")) return { rows: fixture.inventory };
+      if (sql.includes("COALESCE(SUM")) return { rows: [] };
+      if (sql.includes("FROM borrow_requests br")) return { rows: [] };
+      if (sql.includes("INSERT INTO borrow_requests")) return { rows: [{ id: 101 }] };
+      if (sql.includes("INSERT INTO public.borrow_request_authorizations")) return { rows: [{ review_token: "00000000-0000-4000-8000-000000000101" }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const result = await withValidation(fixture.request, true, { async connect() { return client; } },
+    { now: fixture.now, inventoryAvailability: fixture.inventoryAvailability });
+  assert.equal(result.validation.valid, true);
+  assert.equal(statements.filter((sql) => sql.includes("INSERT INTO borrow_request_items")).length, 1);
+  assert.equal(statements.filter((sql) => /UPDATE inventory\s/.test(sql)).length, 1);
+  assert.equal(statements.filter((sql) => sql.includes("pg_advisory_xact_lock(hashtextextended(lock_key")).length, 1);
+  assert.equal(statements.at(-1), "COMMIT");
+});
+
+test("a one-item request keeps the original single-row statements", async () => {
+  const calls = [];
+  const client = { query: async (sql, values) => { calls.push({ sql, values }); return { rows: [], rowCount: 1 }; } };
+  await reserveRequestItems(client, 101, [{ inventoryId: 7, quantity: 2 }]);
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].sql, /VALUES \(\$1, \$2, \$3\)/);
+  assert.deepEqual(calls[0].values, [101, 7, 2]);
+  assert.match(calls[1].sql, /WHERE id = \$2/);
+  assert.deepEqual(calls[1].values, [2, 7]);
 });

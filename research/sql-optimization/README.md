@@ -1,5 +1,63 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 7 — December 23, 2026: the borrowing write path
+
+The actions people wait for sent part of their work one statement per row, each a round trip inside a transaction that holds locks:
+- `lockClosureDates` (`server/utils/calendarClosures.js`), called by `findClosure` in all six borrowing paths (submission, approval, reschedule, staff status change), took the global closure lock and one lock per date with one statement each: 1 + D statements. It now takes the same keys in the same order in one statement (`SELECT count(pg_advisory_xact_lock(hashtextextended(lock_key, 0))) FROM unnest($1::text[])`).
+- A submission (`withValidation` in `server/controllers/borrowController.js`) inserted and reserved each item with two statements: 2K. `reserveRequestItems` now sends one `INSERT … SELECT FROM unnest(...) WITH ORDINALITY` and one `UPDATE … FROM` for two or more items. One item keeps the original two statements: batching saved nothing there and measured slower (0.46 → 0.64 ms locally in a first, discarded run).
+- Confirming a closure (`createClosure` in `server/controllers/closureController.js`) inserted each notice separately. `notifyClosureImpact` now inserts them in one statement, with the same rows in the same order; a single notice keeps the original INSERT.
+
+The lock statement stays separate from the closure SELECT on purpose. In READ COMMITTED a statement's snapshot is taken before it waits for a lock, so a combined statement would miss a closure committed while it waited. The integration test shows both cases.
+
+The originals are kept in `server/benchmarks/borrowWritePathBaseline.js`, copied from 8d8dccb. No migration is needed.
+
+Harness `benchmarks/borrowWritePath.js` (`npm run benchmark:sql:writepath`, support in `borrowWritePathSupport.js`):
+- It calls each piece of code as the app does, inside a rolled-back transaction on one pooled connection, counting statements.
+- The live inventory triggers (the low-stock alert, and the audit trigger's API no-op) are reproduced.
+- Before timing, the locks held (`pg_locks`), the rows written and the return values were identical in every workload.
+
+| Code | Size | Statements | Live indexes A → B, A ÷ B | + 050–052 C ÷ D | Modelled at 35.2 ms RTT |
+| --- | --- | --- | --- | --- | --- |
+| closure check | D = 1 | 3 → 2 | 0.800 → 0.648 ms, 1.23× (CI 1.13–1.30) | 1.12× (CI 1.08–1.18) | 106 ms → 71.0 ms |
+| closure check | D = 3 | 5 → 2 | 1.073 → 0.680 ms, 1.58× (CI 1.46–1.71) | 1.50× (CI 1.43–1.60) | 177 ms → 71.0 ms |
+| closure check | D = 7 | 9 → 2 | 1.525 → 0.636 ms, 2.40× (CI 2.23–2.54) | 2.33× (CI 2.27–2.41) | 318 ms → 70.9 ms |
+| closure check | D = 31 | 33 → 2 | 4.865 → 0.667 ms, 7.30× (CI 6.68–7.55) | 6.81× (CI 6.64–7.12) | 1.16 s → 71.0 ms |
+| item writes | K = 1 | 2 → 2 | 0.440 → 0.447 ms, 0.98× (CI 0.92–1.03) | 1.00× (CI 0.95–1.04) | 70.7 ms → 70.8 ms |
+| item writes | K = 2 | 4 → 2 | 0.854 → 0.640 ms, 1.33× (CI 1.24–1.43) | 1.24× (CI 1.16–1.27) | 141 ms → 70.9 ms |
+| item writes | K = 3 | 6 → 2 | 1.156 → 0.683 ms, 1.69× (CI 1.61–1.81) | 1.76× (CI 1.65–1.83) | 212 ms → 71.0 ms |
+| item writes | K = 10 | 20 → 2 | 3.597 → 0.794 ms, 4.53× (CI 4.31–4.81) | 4.33× (CI 3.95–4.62) | 707 ms → 71.1 ms |
+| closure notices | R = 1 | 2 → 1 | 0.549 → 0.487 ms, 1.13× (CI 1.00–1.23) | 1.13× (CI 1.06–1.19) | 70.9 ms → 35.6 ms |
+| closure notices | R = 10 | 15 → 1 | 2.930 → 0.650 ms, 4.51× (CI 3.99–4.77) | 4.21× (CI 3.80–4.80) | 530 ms → 35.8 ms |
+| closure notices | R = 100 | 170 → 1 | 29.981 → 3.517 ms, 8.52× (CI 7.79–9.16) | 8.73× (CI 7.94–9.85) | 6.01 s → 38.7 ms |
+| closure notices | R = 1,000 | 1,667 → 1 | 274.112 → 17.781 ms, 15.4× (CI 11.61–16.95) | 16.8× (CI 15.17–17.14) | 58.87 s → 52.9 ms |
+
+- Faster with 95% confidence in 21/24 comparisons; slower in 0. The rest show no clear difference: the single-row paths (identical statements) and the smallest sizes.
+
+**Whole actions (statements counted by running the real controllers at 8d8dccb and after, against a recording stand-in):**
+- A submission saves exactly D + 2(K − 1) statements. A 3-date, 1-item request goes 24 → 21.
+- Over the 26 live requests (mean 4.27 dates and 1.35 items, read-only on 23 Dec), the average saving is 5.0 statements, about 174 ms at the measured round trip (model).
+- Approvals, reschedules and staff status changes save D each.
+
+**Finding, not changed:** every borrowing action takes `calendar-closures:global` in exclusive mode and holds it to COMMIT, so submissions, approvals, reschedules and status changes run one at a time system-wide. This round shortens each one's hold by the statements it saves after the lock. Making borrowing actions take the key shared (closures keep it exclusive) is a behaviour change that needs a concurrency test and a team decision.
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip.
+- From this PC to the live Supabase pooler, `SELECT 1` takes a median of 35.2 ms (p95 36.8 ms, 60 runs, read-only, 2026-12-22 18:09 UTC = 23 Dec Manila).
+- The Vercel function's region is not in the repository, so the production round trip is unknown.
+
+Tests on 23 Dec:
+- Server `npm test`: 219 passed.
+- `test:sql:writepath`: 9 passed, both index states, covering:
+  - locks for 1, 3, 31 and 61 dates (capped at 31), overlapping closures, an invalid range;
+  - lock-wait visibility;
+  - 1, 2 and 10 items, items crossing the low-stock threshold, the same item twice;
+  - notices for 0, 1, 3 and 60 requests, with a borrowed request, a request without a student and one without a professor.
+- It caught 10 of 11 deliberate mutations. The survivor (dropping `ORDER BY ord`) cannot be observed, because `unnest` already keeps array order.
+- Live database, read-only: column types; the triggers on `inventory` (audit, low-stock); request shapes.
+
+Raw report (locally ignored, `research/sql-results/`): `borrow-write-path-2026-12-22T17-59-36-501Z-256c26.json` — SHA-256 `90f91f63154da8fdefc37539b43f78c694c2bcc3bf6d11ddf2a1a81fc25c96b0`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round7-Report-2026-12-23.docx` (SHA-256 `fdb39012ac47119d02104d251e141b8a16f4962defc16600543aebb7030509cc`), `LMO-SQL-Optimization-Round7-Data-2026-12-23.xlsx` (SHA-256 `5b1d20d8195d4b9ba2160fc4950b3339ace1518feb0ec05910977366a2cba476`). Build scripts, statement counts, the round-trip measurement and the presentation demo (`demo/live-demo.js`, tested output alongside) are in `report-build-2026-12-23-round7/`.
+
 ## Round 6 — December 23, 2026: the daily overdue job
 
 The Vercel cron (`GET /api/jobs/overdue`, 00:00 UTC) sent its writes one statement per request inside a locking transaction. `processOverdueBorrowings` (in `server/controllers/overdueController.js`) sent 3 statements per overdue request (student notice, staff notices, update). On first detection it also sent a case insert, one audit INSERT per case, and a detected-audit row. `processUpcomingDeadlines` sent 1 INSERT per reminder. Both now send a fixed number of statements: the overdue step 7 (6 when everything was detected before), reminders 5.

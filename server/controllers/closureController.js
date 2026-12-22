@@ -8,6 +8,49 @@ const { writeAuditLog } = require("../utils/auditLog");
 const { notifyUser } = require("../utils/notifications");
 const { validTime, schedulesOverlap } = require("../utils/scheduleIntervals");
 
+// Round 7 (2026-12-23): every notice about a new closure in one INSERT instead of one per
+// student and professor (the original loop is kept in benchmarks/borrowWritePathBaseline.js).
+// Same rows in the same order: per request, the student's notice, then the assigned
+// professor's for requests not yet borrowed; no notice without a recipient (as notifyUser).
+function closureImpactNotices(requests, title) {
+  const notices = [];
+  for (const request of requests) {
+    if (request.user_id) notices.push({
+      recipient: request.user_id, title: "Borrowing schedule affected", relatedPath: "/my-requests", entityId: String(request.id),
+      message: request.status === "Borrowed"
+        ? `The date of your active borrowing is affected by ${title}. Contact the stockroom about the return arrangement.`
+        : `Your borrowing schedule is affected by ${title}. Contact your professor to arrange a new date; this request has not been moved automatically.`,
+    });
+    if (request.assigned_professor_user_id && request.status !== "Borrowed") notices.push({
+      recipient: request.assigned_professor_user_id, title: "Student schedule affected", relatedPath: "/professor/requests", entityId: String(request.id),
+      message: `A borrowing request is affected by ${title}. Please coordinate a replacement date with the student.`,
+    });
+  }
+  return notices;
+}
+
+async function notifyClosureImpact(client, requests, title) {
+  const notices = closureImpactNotices(requests, title);
+  if (!notices.length) return;
+  // A single notice keeps the original's single-row INSERT (notifyUser): no round trip to save.
+  if (notices.length === 1) {
+    const [notice] = notices;
+    return notifyUser(client, notice.recipient, { type: "calendar_disruption", title: notice.title, message: notice.message,
+      relatedPath: notice.relatedPath, entityType: "borrowing_request", entityId: notice.entityId });
+  }
+  await client.query(
+    `INSERT INTO public.notifications
+      (recipient_user_id, type, title, message, related_path, entity_type, entity_id)
+     SELECT notice.recipient, 'calendar_disruption', notice.title, notice.message, notice.related_path,
+            'borrowing_request', notice.entity_id
+       FROM unnest($1::uuid[], $2::text[], $3::text[], $4::text[], $5::text[]) WITH ORDINALITY
+         AS notice(recipient, title, message, related_path, entity_id, ord)
+      ORDER BY notice.ord`,
+    [notices.map((n) => n.recipient), notices.map((n) => n.title), notices.map((n) => n.message),
+      notices.map((n) => n.relatedPath), notices.map((n) => n.entityId)]
+  );
+}
+
 async function listClosures(req, res, next) {
   try {
     const result = await pool.query(
@@ -156,22 +199,7 @@ async function createClosure(req, res, next) {
       [departmentId, startDate, endDate]
     );
     const overlapping = impacted.rows.filter((request) => schedulesOverlap(request, closure));
-    for (const request of overlapping) {
-      const message = request.status === "Borrowed"
-        ? `The date of your active borrowing is affected by ${title}. Contact the stockroom about the return arrangement.`
-        : `Your borrowing schedule is affected by ${title}. Contact your professor to arrange a new date; this request has not been moved automatically.`;
-      await notifyUser(client, request.user_id, {
-        type: "calendar_disruption", title: "Borrowing schedule affected", message,
-        relatedPath: "/my-requests", entityType: "borrowing_request", entityId: request.id,
-      });
-      if (request.assigned_professor_user_id && request.status !== "Borrowed") {
-        await notifyUser(client, request.assigned_professor_user_id, {
-          type: "calendar_disruption", title: "Student schedule affected",
-          message: `A borrowing request is affected by ${title}. Please coordinate a replacement date with the student.`,
-          relatedPath: "/professor/requests", entityType: "borrowing_request", entityId: request.id,
-        });
-      }
-    }
+    await notifyClosureImpact(client, overlapping, title);
     await writeAuditLog(client, req.user, {
       action: "calendar_closure_confirmed", entityType: "calendar_closure", entityId: closure.id,
       newValues: closure,
@@ -225,5 +253,5 @@ async function deactivateClosure(req, res, next) {
   finally { client.release(); }
 }
 
-module.exports = { listClosures, suggestFromPost, createClosure, deactivateClosure,
+module.exports = { closureImpactNotices, notifyClosureImpact, listClosures, suggestFromPost, createClosure, deactivateClosure,
   listAnnouncementReviews, submitAnnouncementReview, dismissAnnouncementReview };

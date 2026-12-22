@@ -13,11 +13,17 @@ function datesBetween(startDate, endDate) {
   return dates;
 }
 
+// Round 7 (2026-12-23): the same exclusive locks in the same order (global, then each date
+// ascending), taken by one statement instead of one statement per lock. unnest returns the
+// keys in array order and the aggregate takes each lock before it reads the next key. It stays
+// a statement of its own: the caller's next statement then takes a fresh snapshot, after every
+// lock is held, and so sees any closure committed while this one waited.
 async function lockClosureDates(client, startDate, endDate) {
-  await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ["calendar-closures:global"]);
-  for (const date of datesBetween(startDate, endDate)) {
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`calendar-closure:${date}`]);
-  }
+  const keys = ["calendar-closures:global", ...datesBetween(startDate, endDate).map((date) => `calendar-closure:${date}`)];
+  await client.query(
+    "SELECT count(pg_advisory_xact_lock(hashtextextended(lock_key, 0)))::integer AS locked FROM unnest($1::text[]) AS lock_key",
+    [keys]
+  );
 }
 
 async function findClosure(client, dates, departmentId = null) {
