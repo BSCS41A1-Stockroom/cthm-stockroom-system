@@ -1,5 +1,33 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 5 — December 22–23, 2026: row-level security on the browser's Supabase reads
+
+The browser reads `calendar_events` (student and admin Calendar), `inventory` (Borrowing, admin Inventory, Hero, LowStockAlerts), `laboratory_rooms` (admin Calendar) and `profiles` (AuthContext) directly through supabase-js, so every row passes the table's SELECT policy. The live policies call the SECURITY DEFINER helpers `current_user_role()`, `current_user_department_id()` and `current_user_is_active()` directly; PostgreSQL cannot inline them, so they (and their `profiles` lookup) run once per row checked. Migration `server/migrations/053_rls_initplan_policies.sql` rewrites the calendar, inventory and rooms policies with each call as `(select …)` (an InitPlan, once per query); the rules are otherwise the live text exactly. The student and admin calendars also stopped reading every event: they send `.gte("event_date", from)` with `from = eventWindowStart(...)` (earliest of month-grid start, selected week start, today), with a stale-load guard.
+
+Harness: RLS mode (`benchmarks/postgrestReads.js`, PostgREST-shaped SQL with `json_agg`; `SET ROLE lmo_bench_authenticated` + `request.jwt.claims`; live helpers and `auth.uid()` recreated in the schema; the four live policies stored in `appQuerySupport.js`, identical to live `pg_policies` after normalization). 2 × 2 = {every event, windowed} × {live policies and indexes, + 050–052 indexes and 053}; for inventory, rooms and profile the request is the same in both rows (A ÷ B and C ÷ D are same-SQL noise checks).
+
+| Calendar (100,000 requests, 143,332 events) | Events sent | 053 alone A ÷ C | Window under 053 C ÷ D | Before → after A ÷ D |
+| --- | --- | --- | --- | --- |
+| Student calendar, this month | 12,518 → 2,286 | 17.3× | 3.26× | 56.3× (1.72 s → 30.6 ms), CI 53.49–57.95 |
+| Student calendar, 6 months back | 12,518 → 7,240 | 17.4× | 1.52× | 26.5× (1.73 s → 65.4 ms), CI 25.80–27.10 |
+| Staff calendar, this month | 12,514 → 2,284 | 17.7× | 3.39× | 60.0× (1.72 s → 28.7 ms), CI 57.93–60.73 |
+| Admin calendar, this month | 143,332 → 50,365 | 4.06× | 2.50× | 10.1× (2.26 s → 223 ms), CI 9.92–10.31 |
+| Admin calendar, 6 months back | 143,332 → 96,162 | 4.09× | 1.39× | 5.68× (2.35 s → 413 ms), CI 5.48–5.77 |
+
+Over all sizes 053 is faster with 95% confidence in 15/15 calendar workloads and the window in 15/15. Small tables at 100,000 (A ÷ C): inventory student 2.74× (CI 2.64–2.84); inventory staff 2.97× (CI 2.74–3.10); inventory admin 2.70× (CI 2.61–2.80); rooms staff 1.39× (CI 1.37–1.41); rooms admin 1.31× (CI 1.30–1.33); profile student 1.03× (CI 1.02–1.03); profile admin 1.01× (CI 1.00–1.02). Intervals wholly below 1 in the final run: profile 10,000 Admin A ÷ D 0.99× (CI 0.98–1.00) (053 does not touch the profiles policy, so this is drift between the two passes; profile A ÷ C over all sizes spans the drift band).
+
+**Profiles left out on evidence:** a first run with `profiles_read_self` also wrapped made the own-profile read (one row by primary key; the live policy never calls the role helper for it) slower: 0.84× admin (CI 0.77–0.89), 0.93× student (CI 0.90–0.97), about +0.05 ms. 053 therefore leaves it as it is and the benchmark was re-run.
+
+**Not applied to the live database** (nor 050–052). **Policy drift:** live `calendar_read_authenticated` is migration 013's rule; repo migration 030 is not on the live database, and its rule (`current_user_role() <> 'staff' or …`) would let students read every event. 053 keeps the live rule; decide which rule is intended before applying either (whichever is kept should use `(select …)`).
+
+Behaviour change: the calendars' Schedule view now starts at the window instead of the oldest event. Browser check (mocked endpoints, before vs after): same event marks and upcoming items in month view; requests `event_date=gte.2026-11-29` on load, `gte.2026-11-01` / `gte.2026-09-27` when going back. Not changed: professors see all departments' events (existing rule).
+
+Tests on 22–23 Dec: server `npm test` 207 passed; `test:sql:rls` (10 user kinds × 4 tables × both policy sets, windowed calendar vs reference) passed and caught 3 deliberate 053 mutations (as did the unit test); `test:sql:app`, `test:sql`, `test:sql:permanent`, `test:sql:peak` passed; client `npm test` 20 passed, lint clean, build OK. Not done: Supabase/PostgREST run (exact SQL modelled), HTTP/network, realtime policy checks.
+
+Raw reports (locally ignored, `research/sql-results/`): final `app-queries-2026-12-22T16-17-26-760Z-efe2e1.json` — SHA-256 `f7c46172bb34ab5bbe3c60656e7d267ac30f54184fc045ed4572794b474d757c`; first run (profiles wrapped) `app-queries-2026-12-22T15-59-54-230Z-0c76b9.json` — SHA-256 `4f6f0707167b0c463ea30b7ccd97d7a371bc3054bf6b2cc3bf232f8e5673bc4d`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round5-Report-2026-12-23.docx` (SHA-256 `d4799012ac0c8b6a3eec15517bc722329e013da60ff3522e49704f1298034efe`), `LMO-SQL-Optimization-Round5-Data-2026-12-23.xlsx` (SHA-256 `15f5aa8f64eee7c034aabf6e7ad6f57bbad9572fbe73048aff405fb24c67a0c8`); build scripts and the presentation demo (`demo/live-demo.sql`, tested output alongside) in `report-build-2026-12-22-round5/`.
+
 ## Round 4 — December 22, 2026: calendar event feed
 
 `GET /api/calendar/events` (`calendarController.listEvents`, professor Dashboard and Calendar via `useProfessorData`) returned every calendar event ever recorded, on every page load and every realtime change; the Calendar also loaded twice per visit. It now accepts optional `from`/`to` (YYYY-MM-DD; malformed or `from` after `to` → 422 `INVALID_DATE_RANGE`); without them it returns exactly what it did before. The SQL lives in `server/utils/calendarEventQueries.js`: window applied before the join and sort, department check on requests as `EXISTS`. The Dashboard sends `from=today` (Manila), the Calendar the Sunday of the week holding the 1st of the shown month (`calendarWindowStart`), and the duplicate load is removed.

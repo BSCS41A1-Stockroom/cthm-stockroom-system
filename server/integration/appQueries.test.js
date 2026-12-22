@@ -91,7 +91,8 @@ test('optimized queries return exactly what the originals return, with and witho
         const todayRows = (await client.query(`SELECT count(*) FILTER (WHERE created_at >= ${today} AND created_at < ${today} + interval '1 day')::int AS n
           FROM borrowing_return_items`)).rows[0].n;
         assert.ok(todayRows >= 12, 'returned-today boundary rows missing');
-        for (const experiment of experiments) {
+        // RLS reads (round 5) only make sense as a signed-in user: integration/rlsPolicies.test.js.
+        for (const experiment of experiments.filter(e => !e.rls)) {
           for (const params of [...experiment.scenarios.map(s => resolve(s.params, dataset)), ...resolve(extra[experiment.key], dataset)]) {
             const run = (v) => client.query(experiment.queries[v].replaceAll('public.', identifier + '.'), paramsOf(experiment, v, params));
             // Windowed experiments: the expected rows are the original's rows inside the window.

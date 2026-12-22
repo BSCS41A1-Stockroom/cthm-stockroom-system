@@ -1,15 +1,17 @@
 "use strict";
 // 2026-12-22 query experiments: borrowing list, notifications, audit log, deadline reminders,
-// reports summary (round 3) and the calendar event feed (round 4).
+// reports summary (round 3), the calendar event feed (round 4) and the reads the browser makes
+// through Supabase under row-level security (round 5).
 // From server/: node benchmarks/appQueries.js  (disposable TEST_DATABASE_URL and
 // SQL_BENCHMARK_ALLOW_DISPOSABLE=yes, like the other harnesses). Optional:
 // SQL_BENCHMARK_SIZES (default 1000,10000,100000), SQL_BENCHMARK_REPETITIONS (30),
 // SQL_BENCHMARK_WARMUPS (5), SQL_BENCHMARK_EXPERIMENTS (comma list of keys below).
 //
 // Design: every workload is measured as a 2x2 grid
-//   {original SQL, optimized SQL} x {indexes the live database has, + migration 050}
-// on the same data, so the effect of the rewrite and the effect of the indexes can be
-// told apart. Results must be identical in every cell before anything is timed.
+//   {original SQL, optimized SQL} x {indexes and policies the live database has, + migrations 050-053}
+// on the same data, so the effect of the rewrite and the effect of the indexes (or, for the
+// RLS experiments, the policies) can be told apart. Results must be identical in every cell
+// before anything is timed.
 require('dotenv').config({quiet: true});
 const fs = require('node:fs');
 const path = require('node:path');
@@ -78,10 +80,47 @@ const experiments = [
     {name: 'No window (unchanged call)', params: [false, 3, null, null]},
     {name: 'Staff (department 3), no window', params: [true, 3, null, null]},
   ]},
+  // 2026-12-22 round 5: reads the browser makes directly through Supabase (PostgREST), run as
+  // the signed-in user so each table's row-level security policy filters every row. Index state
+  // "proposed" also installs migration 053's policies (helper calls as InitPlans).
+  {key: 'rls-calendar', dir: 'benchmarks', module: 'postgrestReads', title: 'Student and admin calendars (Supabase read)', rls: true,
+    windowed: true, pick: m => m.calendar, pickReference: m => m.calendarReference, baselineParams: () => [], scenarios: [
+    {name: 'Student calendar, this month', user: 'student', params: d => [calendarFrom(d.anchor, 0)]},
+    {name: 'Student calendar, 6 months back', user: 'student', params: d => [calendarFrom(d.anchor, -6)]},
+    {name: 'Staff calendar, this month', user: 'staff', params: d => [calendarFrom(d.anchor, 0)]},
+    {name: 'Admin calendar, this month', user: 'admin0', params: d => [calendarFrom(d.anchor, 0)]},
+    {name: 'Admin calendar, 6 months back', user: 'admin0', params: d => [calendarFrom(d.anchor, -6)]},
+  ]},
+  {key: 'rls-inventory', dir: 'benchmarks', module: 'postgrestReads', title: 'Inventory list (Supabase read)', rls: true, pick: m => m.inventory, scenarios: [
+    {name: 'Student', user: 'student', params: []},
+    {name: 'Staff (department 3)', user: 'staff', params: []},
+    {name: 'Admin', user: 'admin0', params: []},
+  ]},
+  {key: 'rls-rooms', dir: 'benchmarks', module: 'postgrestReads', title: 'Active rooms (Supabase read)', rls: true, pick: m => m.rooms, scenarios: [
+    {name: 'Staff (department 3)', user: 'staff', params: [true]},
+    {name: 'Admin', user: 'admin0', params: [true]},
+  ]},
+  {key: 'rls-profile', dir: 'benchmarks', module: 'postgrestReads', title: 'Own profile at sign-in (Supabase read)', rls: true, pick: m => m.profile, scenarios: [
+    {name: 'Student', user: 'student', params: [users.student]},
+    {name: 'Admin', user: 'admin0', params: [users.admin0]},
+  ]},
 ];
 for (const e of experiments) {
-  const m = require('../utils/' + e.module); e.queries = e.pick ? e.pick(m) : m.queries;
-  if (e.windowed) e.reference = m.reference;
+  const m = require(`../${e.dir || 'utils'}/${e.module}`); e.queries = e.pick ? e.pick(m) : m.queries;
+  if (e.windowed) e.reference = e.pickReference ? e.pickReference(m) : m.reference;
+}
+// RLS reads return one row holding the JSON body (PostgREST); compare and count its rows.
+// Rows with equal sort keys may come out in any order, so they are compared sorted by id.
+const bodyOf = (e, rows) => e.rls ? [...rows[0].body].sort((a, b) => String(a.id ?? a.user_id).localeCompare(String(b.id ?? b.user_id), 'en', {numeric: true})) : rows;
+const rowCount = (e, rows) => e.rls ? Number(rows[0].page_total) : rows.length;
+// Sign in as the scenario's user for an RLS workload, as PostgREST does for each request.
+async function signIn(client, user) {
+  await client.query(`SET ROLE ${support.rlsRole}`);
+  await client.query("SELECT set_config('request.jwt.claims', $1, false)", [JSON.stringify({sub: users[user], role: 'authenticated'})]);
+}
+async function signOut(client) {
+  await client.query('RESET ROLE');
+  await client.query("SELECT set_config('request.jwt.claims', '', false)");
 }
 function shiftDate(date, days) { const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10); }
 // Sunday of the week that holds the 1st of the month `months` away from `date` (what the
@@ -133,17 +172,19 @@ async function main() {
   const file = path.join(directory, `app-queries-${stamp.replace(/[:.]/g, '-')}-${crypto.randomBytes(3).toString('hex')}.json`);
   const sourceFiles = ['benchmarks/appQueries.js', 'benchmarks/appQuerySupport.js', 'benchmarks/commitmentSupport.js',
     ...support.migrationFiles.filter(f => fs.existsSync(f)).map(f => 'migrations/' + path.basename(f)),
-    ...new Set(selected.map(e => `utils/${e.module}.js`))];
+    ...(selected.some(e => e.rls) ? ['migrations/' + path.basename(support.policyMigrationFile)] : []),
+    ...new Set(selected.map(e => `${e.dir || 'utils'}/${e.module}.js`))];
   const report = {status: 'running', startedAt: stamp, tableMode: 'permanent', sizes, repetitions, warmups, orderSeed: 20261222,
-    design: '2x2 per workload: {baseline, optimized} x {current live indexes, + proposed migrations (050, 051, 052)}; same data and parameters',
+    design: '2x2 per workload: {baseline, optimized} x {current live indexes and policies, + proposed migrations (050, 051, 052 indexes; 053 policies)}; same data and parameters',
     measurement: 'client-observed latency (includes driver and result transfer) plus separately repeated EXPLAIN (ANALYZE, BUFFERS, TIMING OFF) server execution time',
     repetitionPolicy: 'check run < 1 s: full repetitions; 1-5 s: at most 10 (2 warm-ups); > 5 s: at most 3 (1 warm-up); > 60 s: recorded as timeout, not timed',
     transactionMode: 'autocommit: every timed statement is its own transaction, as in the app',
     cachePolicy: 'warm; VACUUM ANALYZE after loading and after every index change; no cold-cache claim',
-    users, experiments: selected.map(e => ({key: e.key, title: e.title, module: `server/utils/${e.module}.js`, scenarios: e.scenarios,
-      windowed: Boolean(e.windowed), reference: e.reference || null,
+    users, experiments: selected.map(e => ({key: e.key, title: e.title, module: `server/${e.dir || 'utils'}/${e.module}.js`, scenarios: e.scenarios,
+      windowed: Boolean(e.windowed), rls: Boolean(e.rls), reference: e.reference || null,
       queries: Object.fromEntries(Object.keys(e.queries).map(v => [v, {sql: e.queries[v], sha256: digest(e.queries[v].replaceAll('\r\n', '\n'))}]))})),
     currentIndexes: support.currentIndexes, proposedIndexes: support.proposedIndexes(),
+    ...(selected.some(e => e.rls) ? {rlsRole: support.rlsRole, livePolicies: support.livePolicyStatements(), proposedPolicies: support.proposedPolicies()} : {}),
     sourceHashes: Object.fromEntries(sourceFiles.map(f => [f, digest(fs.readFileSync(path.join(__dirname, '..', f)))])),
     runtime: {node: process.version, platform: process.platform, arch: process.arch, cpu: os.cpus()[0]?.model, hostMemoryBytes: os.totalmem()},
     datasets: [], workloads: [],
@@ -171,10 +212,12 @@ async function main() {
       console.log(`Loaded ${size}: ${JSON.stringify(dataset.counts)}`);
       for (const state of states) {
         const indexes = await support.applyIndexState(client, schema, identifier, state);
-        dataset.states[state] = {indexes, storage: await support.storage(client, schema)}; save();
+        dataset.states[state] = {indexes, storage: await support.storage(client, schema)};
+        if (selected.some(e => e.rls)) dataset.states[state].policies = await support.applyPolicyState(client, schema, identifier, state);
+        save();
         for (const experiment of selected) for (const scenario of experiment.scenarios) {
           const params = paramsFor(scenario, dataset);
-          const entry = {size, state, experiment: experiment.key, scenario: scenario.name, params,
+          const entry = {size, state, experiment: experiment.key, scenario: scenario.name, params, ...(experiment.rls ? {user: scenario.user} : {}),
             optimizedSql: experiment.optimizedKey ? experiment.optimizedKey(params) : 'optimized',
             status: {}, checkMs: {}, rows: {}, bytes: {}, outputHash: {}, budget: {}, samples: {}, order: [], summary: {}, server: {}, plans: {}};
           report.workloads.push(entry);
@@ -183,6 +226,7 @@ async function main() {
           // is released only when the next statement is bound, so part of one query's cost
           // would be charged to whichever query runs next (measured: about +5 ms).
           await client.query(`SET search_path TO ${identifier}`);
+          if (experiment.rls) await signIn(client, scenario.user);
           try {
             const run = (v) => client.query(bind(sqlFor(experiment, v, params)), paramsOf(experiment, v, params));
             const results = {};
@@ -197,17 +241,21 @@ async function main() {
                 entry.status[v] = 'timeout'; entry.checkMs[v] = null;
               }
               // Response size as the API sends it (JSON of the rows).
-              if (results[v]) { entry.rows[v] = results[v].length; entry.bytes[v] = Buffer.byteLength(JSON.stringify(results[v])); entry.outputHash[v] = digest(JSON.stringify(results[v])); }
+              if (results[v]) {
+                entry.rows[v] = rowCount(experiment, results[v]);
+                entry.bytes[v] = Buffer.byteLength(JSON.stringify(experiment.rls ? results[v][0].body : results[v]));
+                entry.outputHash[v] = digest(JSON.stringify(bodyOf(experiment, results[v])));
+              }
             }
             await client.query("SET statement_timeout='600s'");
             if (experiment.reference) {
               // Windowed: the optimized rows must be exactly the original's rows inside the window.
               const expected = (await client.query(bind(experiment.reference), params)).rows;
-              entry.referenceRows = expected.length;
-              if (results.optimized) assert.deepEqual(results.optimized, expected, `${experiment.key} / ${scenario.name}: windowed results differ from the original's rows in the window`);
+              entry.referenceRows = rowCount(experiment, expected);
+              if (results.optimized) assert.deepEqual(bodyOf(experiment, results.optimized), bodyOf(experiment, expected), `${experiment.key} / ${scenario.name}: windowed results differ from the original's rows in the window`);
               entry.equivalent = Boolean(results.optimized);
             } else {
-              if (results.baseline && results.optimized) assert.deepEqual(results.optimized, results.baseline, `${experiment.key} / ${scenario.name}: results differ`);
+              if (results.baseline && results.optimized) assert.deepEqual(bodyOf(experiment, results.optimized), bodyOf(experiment, results.baseline), `${experiment.key} / ${scenario.name}: results differ`);
               entry.equivalent = Boolean(results.baseline && results.optimized);
             }
             const active = variants.filter(v => entry.status[v] === 'completed');
@@ -231,7 +279,10 @@ async function main() {
               }
               entry.server[v].executionSummary = summarize(entry.server[v].executionMs);
             }
-          } finally { await client.query("SET statement_timeout='600s'"); }
+          } finally {
+            await client.query("SET statement_timeout='600s'");
+            if (experiment.rls) await signOut(client);
+          }
           save();
           const fmt = v => entry.status[v] === 'timeout' ? 'timeout' : `${entry.summary[v].medianMs.toFixed(2)}ms/${entry.server[v].executionSummary.medianMs.toFixed(2)}ms`;
           const rows = experiment.windowed ? `${entry.rows.baseline}->${entry.rows.optimized}` : entry.rows.baseline ?? entry.rows.optimized;
@@ -266,4 +317,4 @@ async function main() {
   }
 }
 if (require.main === module) main().catch(error => { console.error('App query benchmark could not start:', error.code || error.name); process.exitCode = 1; });
-module.exports = {experiments, users, budget, sqlFor, paramsOf, calendarFrom};
+module.exports = {experiments, users, budget, sqlFor, paramsOf, calendarFrom, bodyOf, rowCount, signIn, signOut};

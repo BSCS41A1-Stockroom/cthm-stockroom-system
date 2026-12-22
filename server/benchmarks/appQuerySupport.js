@@ -18,7 +18,8 @@ const tables = ['academic_departments','academic_sections','profiles','inventory
 const schemaSql = `
 CREATE TABLE academic_departments (id bigint PRIMARY KEY, code text NOT NULL, name text NOT NULL);
 CREATE TABLE academic_sections (id bigint PRIMARY KEY, name text NOT NULL);
-CREATE TABLE profiles (user_id uuid PRIMARY KEY, full_name text NOT NULL, role text NOT NULL, department_id bigint);
+CREATE TABLE profiles (user_id uuid PRIMARY KEY, full_name text NOT NULL, role text NOT NULL, department_id bigint,
+  is_active boolean NOT NULL DEFAULT true);
 CREATE TABLE inventory (id bigint PRIMARY KEY, item_name text NOT NULL, tracking_type text NOT NULL, quantity integer NOT NULL, room_id bigint,
   additional_qty integer, replaces integer, missing integer, breakage integer, defective integer, total_loss integer,
   reserved_quantity integer, borrowed_quantity integer);
@@ -138,10 +139,10 @@ const dataSql = [
 `INSERT INTO academic_departments SELECT d, 'D'||d, 'Department '||d FROM generate_series(1,8) d`,
 `INSERT INTO academic_sections SELECT s, 'Section '||s FROM generate_series(1,40) s`,
 `INSERT INTO profiles
-  SELECT ${userId('student','k')}, 'Student '||k, 'student', 1+k%8 FROM generate_series(0, greatest(20,$1::int/5)-1) k
-  UNION ALL SELECT ${userId('professor','k')}, 'Professor '||k, 'professor', 1+k%8 FROM generate_series(0,39) k
-  UNION ALL SELECT ${userId('staff','k')}, 'Staff '||k, 'staff', 1+k%8 FROM generate_series(0,7) k
-  UNION ALL SELECT ${userId('admin','k')}, 'Admin '||k, 'admin', NULL FROM generate_series(0,1) k`,
+  SELECT ${userId('student','k')}, 'Student '||k, 'student', 1+k%8, k%25<>24 FROM generate_series(0, greatest(20,$1::int/5)-1) k
+  UNION ALL SELECT ${userId('professor','k')}, 'Professor '||k, 'professor', 1+k%8, k<>39 FROM generate_series(0,39) k
+  UNION ALL SELECT ${userId('staff','k')}, 'Staff '||k, 'staff', 1+k%8, k<>7 FROM generate_series(0,7) k
+  UNION ALL SELECT ${userId('admin','k')}, 'Admin '||k, 'admin', NULL, true FROM generate_series(0,1) k`,
 // Stock adjustment columns feed the report's available-units total; some are NULL on purpose.
 `INSERT INTO inventory SELECT i, 'Item '||lpad(i::text,3,'0'), CASE WHEN i%10=0 THEN 'serialized' ELSE 'bulk' END, 50, 1+i%12,
   i%4, i%3, CASE WHEN i%17=0 THEN NULL ELSE i%2 END, (i%5=0)::int, (i%7=0)::int, 0, i%6, i%9
@@ -339,6 +340,62 @@ async function dropIndexes(client, schema, identifier) {
     AND indexname NOT IN (SELECT conname FROM pg_constraint WHERE connamespace=$1::regnamespace)`, [schema])).rows;
   for (const {indexname} of names) await client.query(`DROP INDEX ${identifier}."${indexname.replaceAll('"','')}"`);
 }
+// Row-level security as on the live database (pg_policies and pg_proc read, read-only, on
+// 2026-12-22). Only these four tables are read directly by the browser. The policies are owned
+// by the superuser the harness connects as, who bypasses them; RLS workloads switch to rlsRole.
+// auth.uid() is Supabase's definition (JWT "sub" claim); the helpers are the live SECURITY
+// DEFINER functions with the schema substituted for public.
+const rlsRole = 'lmo_bench_authenticated';
+const livePolicies = [
+  {table: 'calendar_events', name: 'calendar_read_authenticated', using: `public.current_user_is_active() and (borrow_request_id is null
+    or public.current_user_role() in ('professor', 'admin')
+    or exists (select 1 from public.borrow_requests request where request.id = calendar_events.borrow_request_id and request.user_id = auth.uid()))`},
+  {table: 'inventory', name: 'inventory_read_authenticated', using: `public.current_user_role() <> 'staff' or exists (select 1 from public.laboratory_rooms room
+    where room.id = inventory.room_id and room.department_id = public.current_user_department_id())`},
+  {table: 'laboratory_rooms', name: 'rooms_read_authenticated', using: `public.current_user_role() <> 'staff' or department_id = public.current_user_department_id()`},
+  {table: 'profiles', name: 'profiles_read_self', using: `user_id = auth.uid() or public.current_user_role() = 'admin'`},
+];
+const policyMigrationFile = path.join(__dirname, '../migrations', '053_rls_initplan_policies.sql');
+// Migration 053's CREATE POLICY statements, as written in the file. It replaces some of the
+// live policies (not profiles_read_self); each must name one of them.
+const policyName = (sql) => (/^create policy (\w+)/i.exec(sql) || [])[1];
+function proposedPolicies() {
+  const text = fs.readFileSync(policyMigrationFile, 'utf8').replace(/--.*$/gm, '');
+  const found = text.split(';').map(s => s.trim()).filter(s => /^create policy/i.test(s));
+  if (!found.length || found.some(s => !livePolicies.some(p => p.name === policyName(s)))) throw new Error('053 must replace live SELECT policies only');
+  return found;
+}
+const livePolicyStatements = () => livePolicies.map(p => `create policy ${p.name} on public.${p.table} for select to authenticated using (\n  ${p.using}\n)`);
+// The policies in place in each state: "proposed" = the live ones with 053's replacing them by name.
+function policyStatements(state) {
+  if (state === 'current') return livePolicyStatements();
+  const proposed = proposedPolicies();
+  return livePolicies.map((p, i) => proposed.find(s => policyName(s) === p.name) || livePolicyStatements()[i]);
+}
+// Re-point a policy at the benchmark schema and role.
+const policyFor = (sql, identifier) => sql.replace(/\bauth\.uid\(\)/g, `${identifier}.auth_uid()`).replaceAll('public.', identifier + '.')
+  .replace(/\bto authenticated\b/i, `to ${rlsRole}`);
+async function setupRls(client, identifier) {
+  await client.query(`DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='${rlsRole}') THEN CREATE ROLE ${rlsRole} NOLOGIN; END IF; END $$`);
+  await client.query(`CREATE OR REPLACE FUNCTION ${identifier}.auth_uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+    select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''), (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'))::uuid $$`);
+  const helper = (name, type, body) => `CREATE OR REPLACE FUNCTION ${identifier}.${name}() RETURNS ${type}
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '${identifier.replaceAll('"', '')}' AS $$ ${body} $$`;
+  await client.query(helper('current_user_role', 'text', `select role from ${identifier}.profiles where user_id = ${identifier}.auth_uid() and is_active = true`));
+  await client.query(helper('current_user_department_id', 'bigint', `select department_id from ${identifier}.profiles where user_id=${identifier}.auth_uid() and is_active=true`));
+  await client.query(helper('current_user_is_active', 'boolean', `select coalesce((select is_active from ${identifier}.profiles where user_id = ${identifier}.auth_uid()), false)`));
+  await client.query(`GRANT USAGE ON SCHEMA ${identifier} TO ${rlsRole}`);
+  await client.query(`GRANT SELECT ON ALL TABLES IN SCHEMA ${identifier} TO ${rlsRole}`);
+  for (const p of livePolicies) await client.query(`ALTER TABLE ${identifier}.${p.table} ENABLE ROW LEVEL SECURITY`);
+}
+// "current" = the live policies; "proposed" = the live policies after migration 053.
+async function applyPolicyState(client, schema, identifier, state) {
+  if (!['current','proposed'].includes(state)) throw new TypeError('Unknown policy state');
+  await setupRls(client, identifier);
+  for (const p of livePolicies) await client.query(`DROP POLICY IF EXISTS ${p.name} ON ${identifier}.${p.table}`);
+  for (const sql of policyStatements(state)) await client.query(policyFor(sql, identifier));
+  return (await client.query('SELECT tablename, policyname, roles::text, qual FROM pg_policies WHERE schemaname=$1 ORDER BY tablename, policyname', [schema])).rows;
+}
 async function applyIndexState(client, schema, identifier, state) {
   if (!['current','proposed'].includes(state)) throw new TypeError('Unknown index state');
   await client.query(`SET search_path TO ${identifier}`);
@@ -355,4 +412,5 @@ async function storage(client, schema) {
     WHERE c.relnamespace=$1::regnamespace AND c.relkind IN ('r','i') ORDER BY c.relkind, c.relname`, [schema])).rows;
 }
 module.exports = {tables, schemaSql, currentIndexes, proposedIndexes, migrationFile, migrationFiles, dataSql, createSchema,
-  loadAppDataset, applyIndexState, storage, checkedSchema};
+  loadAppDataset, applyIndexState, storage, checkedSchema,
+  rlsRole, livePolicies, livePolicyStatements, proposedPolicies, policyStatements, policyMigrationFile, applyPolicyState};
