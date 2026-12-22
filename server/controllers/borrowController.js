@@ -2188,6 +2188,81 @@ async function updateBorrowRequestStatus(req, res, next) {
   }
 }
 
+// Round 9 (2026-12-23): record a return's items. The original loop (kept in
+// benchmarks/returnPathBaseline.js) sent, per item, an INSERT of the return line and an UPDATE
+// of the inventory counters (2K statements), then the item's accountability cases. Two or more
+// items now go as one INSERT (in submission order, so the lines get their ids in the same order)
+// and one UPDATE, then the same cases in the same order:
+//   - the inventory rows were locked FOR UPDATE in id order earlier in the handler, so the one
+//     UPDATE takes no new row lock and cannot change the lock order;
+//   - each row keeps the original guard (enough units borrowed); an item that fails it is
+//     reported by the same message, naming the first such item in submission order;
+//   - a return never lowers an item's usable stock (it changes by the good units), so the
+//     low-stock trigger on inventory never fires here, whatever order the UPDATE visits rows in.
+// Item ids are distinct (returnErrors rejects a repeated item). One item keeps the original
+// statements. `previous` (units already accounted for per item) is updated as before.
+const RECORD_RETURN_ITEMS = `INSERT INTO borrowing_return_items
+    (return_id, request_id, inventory_id, good_quantity, damaged_quantity, missing_quantity, condition_note)
+  SELECT $1, $2, item.inventory_id, item.good_quantity, item.damaged_quantity, item.missing_quantity, item.condition_note
+    FROM unnest($3::bigint[], $4::integer[], $5::integer[], $6::integer[], $7::text[])
+      WITH ORDINALITY AS item(inventory_id, good_quantity, damaged_quantity, missing_quantity, condition_note, ord)
+   ORDER BY item.ord`;
+const RETURN_INVENTORY_COUNTERS = `UPDATE inventory
+    SET borrowed_quantity = inventory.borrowed_quantity - change.accounted,
+        breakage = COALESCE(inventory.breakage, 0) + change.damaged,
+        missing = COALESCE(inventory.missing, 0) + change.missing,
+        updated_at = now()
+   FROM unnest($1::bigint[], $2::integer[], $3::integer[], $4::integer[]) AS change(id, accounted, damaged, missing)
+  WHERE inventory.id = change.id AND inventory.borrowed_quantity >= change.accounted
+  RETURNING inventory.id::text AS id`;
+
+async function recordReturnItems(client, { requestId, returnId, request, user, items, previous }) {
+  const accountedOf = (item) => item.goodQuantity + item.damagedQuantity + item.missingQuantity;
+  if (items.length === 1) {
+    const [item] = items;
+    await client.query(
+      `INSERT INTO borrowing_return_items
+        (return_id, request_id, inventory_id, good_quantity, damaged_quantity, missing_quantity, condition_note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [returnId, requestId, item.inventoryId, item.goodQuantity, item.damagedQuantity, item.missingQuantity, item.conditionNote || null]
+    );
+    const inventoryResult = await client.query(
+      `UPDATE inventory SET borrowed_quantity = borrowed_quantity - $1,
+          breakage = COALESCE(breakage, 0) + $2, missing = COALESCE(missing, 0) + $3, updated_at = now()
+        WHERE id = $4 AND borrowed_quantity >= $1 RETURNING id`,
+      [accountedOf(item), item.damagedQuantity, item.missingQuantity, item.inventoryId]
+    );
+    if (!inventoryResult.rowCount) throw new Error(`Inventory counters are inconsistent for item '${item.inventoryId}'.`);
+  } else if (items.length > 1) {
+    await client.query(RECORD_RETURN_ITEMS, [returnId, requestId, items.map((item) => item.inventoryId),
+      items.map((item) => item.goodQuantity), items.map((item) => item.damagedQuantity), items.map((item) => item.missingQuantity),
+      items.map((item) => item.conditionNote || null)]);
+    const updated = await client.query(RETURN_INVENTORY_COUNTERS, [items.map((item) => item.inventoryId),
+      items.map(accountedOf), items.map((item) => item.damagedQuantity), items.map((item) => item.missingQuantity)]);
+    const done = new Set(updated.rows.map((row) => String(row.id)));
+    const short = items.find((item) => !done.has(String(item.inventoryId)));
+    if (short) throw new Error(`Inventory counters are inconsistent for item '${short.inventoryId}'.`);
+  }
+  for (const item of items) {
+    for (const [incidentType, affectedQuantity] of [["damaged", item.damagedQuantity], ["missing", item.missingQuantity]]) {
+      if (affectedQuantity <= 0) continue;
+      const accountability = await client.query(
+        `INSERT INTO public.accountability_cases
+          (request_id,return_id,inventory_id,user_id,incident_type,affected_quantity,description,evidence_notes,opened_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8)
+         ON CONFLICT (return_id,inventory_id,incident_type) WHERE return_id IS NOT NULL DO NOTHING
+         RETURNING id,case_number`,
+        [requestId,returnId,item.inventoryId,request.user_id,incidentType,affectedQuantity,item.conditionNote,user.id]
+      );
+      if (accountability.rowCount) {
+        await writeAuditLog(client,user,{ action:"accountability_case_created",entityType:"accountability_case",entityId:accountability.rows[0].id,newValues:{caseNumber:accountability.rows[0].case_number,requestId,incidentType,affectedQuantity} });
+        await notifyUser(client,request.user_id,{ type:"accountability_created",title:"Accountability case opened",message:`${accountability.rows[0].case_number} was opened for ${affectedQuantity} ${incidentType} unit(s). Review the case details and coordinate with the stockroom.`,relatedPath:"/my-accountability",entityType:"accountability_case",entityId:accountability.rows[0].id });
+      }
+    }
+    previous.set(String(item.inventoryId), (previous.get(String(item.inventoryId)) ?? 0) + accountedOf(item));
+  }
+}
+
 // ============================================================
 // FIX #4: Enhanced processBorrowingReturn with proper audit
 // ============================================================
@@ -2372,38 +2447,7 @@ async function processBorrowingReturn(req, res, next) {
       (request_id,transaction_type,return_id,staff_user_id,staff_name,signature_image,signature_mime_type,signature_hash)
       VALUES ($1,'return',$2,$3,$4,$5,$6,$7)`,[requestId,returnResult.rows[0].id,req.user.id,receivingSignature.full_name,
       receivingSignature.image_data,receivingSignature.mime_type,receivingSignature.image_hash]);
-    for (const item of submittedItems) {
-      const accounted = item.goodQuantity + item.damagedQuantity + item.missingQuantity;
-      await client.query(
-        `INSERT INTO borrowing_return_items
-          (return_id, request_id, inventory_id, good_quantity, damaged_quantity, missing_quantity, condition_note)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [returnResult.rows[0].id, requestId, item.inventoryId, item.goodQuantity, item.damagedQuantity, item.missingQuantity, item.conditionNote || null]
-      );
-      const inventoryResult = await client.query(
-        `UPDATE inventory SET borrowed_quantity = borrowed_quantity - $1,
-            breakage = COALESCE(breakage, 0) + $2, missing = COALESCE(missing, 0) + $3, updated_at = now()
-          WHERE id = $4 AND borrowed_quantity >= $1 RETURNING id`,
-        [accounted, item.damagedQuantity, item.missingQuantity, item.inventoryId]
-      );
-      if (!inventoryResult.rowCount) throw new Error(`Inventory counters are inconsistent for item '${item.inventoryId}'.`);
-      for (const [incidentType, affectedQuantity] of [["damaged", item.damagedQuantity], ["missing", item.missingQuantity]]) {
-        if (affectedQuantity <= 0) continue;
-        const accountability = await client.query(
-          `INSERT INTO public.accountability_cases
-            (request_id,return_id,inventory_id,user_id,incident_type,affected_quantity,description,evidence_notes,opened_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8)
-           ON CONFLICT (return_id,inventory_id,incident_type) WHERE return_id IS NOT NULL DO NOTHING
-           RETURNING id,case_number`,
-          [requestId,returnResult.rows[0].id,item.inventoryId,request.user_id,incidentType,affectedQuantity,item.conditionNote,req.user.id]
-        );
-        if (accountability.rowCount) {
-          await writeAuditLog(client,req.user,{ action:"accountability_case_created",entityType:"accountability_case",entityId:accountability.rows[0].id,newValues:{caseNumber:accountability.rows[0].case_number,requestId,incidentType,affectedQuantity} });
-          await notifyUser(client,request.user_id,{ type:"accountability_created",title:"Accountability case opened",message:`${accountability.rows[0].case_number} was opened for ${affectedQuantity} ${incidentType} unit(s). Review the case details and coordinate with the stockroom.`,relatedPath:"/my-accountability",entityType:"accountability_case",entityId:accountability.rows[0].id });
-        }
-      }
-      previous.set(String(item.inventoryId), (previous.get(String(item.inventoryId)) ?? 0) + accounted);
-    }
+    await recordReturnItems(client, { requestId, returnId: returnResult.rows[0].id, request, user: req.user, items: submittedItems, previous });
     for (const asset of returnedAssetRows) {
       const damaged = asset.submitted.condition === "damaged";
       await client.query(
@@ -2676,6 +2720,7 @@ async function rescheduleBorrowRequest(req, res, next) {
 
 module.exports = {
   applyStatusInventory,
+  recordReturnItems,
   authenticatedStudentRequest,
   cancelBorrowRequest,
   createBorrowRequest,

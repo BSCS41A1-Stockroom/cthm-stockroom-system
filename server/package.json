@@ -27,10 +27,12 @@
     "test:sql:job": "node --test --test-isolation=none integration/overdueJob.test.js",
     "test:sql:writepath": "node --test --test-isolation=none integration/borrowWritePath.test.js",
     "test:sql:handover": "node --test --test-isolation=none integration/handover.test.js",
+    "test:sql:return": "node --test --test-isolation=none integration/returnPath.test.js",
     "benchmark:sql:app": "node benchmarks/appQueries.js",
     "benchmark:sql:report-page": "node benchmarks/reportSummaryPage.js",
     "benchmark:sql:job": "node benchmarks/overdueJob.js",
     "benchmark:sql:writepath": "node benchmarks/borrowWritePath.js",
-    "benchmark:sql:handover": "node benchmarks/handover.js"
+    "benchmark:sql:handover": "node benchmarks/handover.js",
+    "benchmark:sql:return": "node benchmarks/returnPath.js"
   }
 }

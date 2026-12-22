@@ -1,5 +1,81 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 9 — December 23, 2026: return lines and the form archive
+
+Two places still sent more statements than they need:
+- **Return lines.** `recordReturnItems`, taken out of `processBorrowingReturn` in `server/controllers/borrowController.js`, sent 2 statements per returned item (an INSERT of the line, an UPDATE of the counters). For two or more items it now sends 2 statements in all:
+  - `INSERT … SELECT FROM unnest(...) WITH ORDINALITY … ORDER BY ord`, so the lines keep submission order;
+  - `UPDATE … FROM unnest(...)` with the original guard on every row; the error names the first short item in submission order.
+  - The inventory rows were already locked `FOR UPDATE` in id order earlier in the handler, so no lock is added or reordered.
+  - A return never lowers usable stock, so the low-stock trigger cannot fire.
+  - Accountability cases (3 statements per incident) and one-item returns are unchanged.
+- **Form archive.** `archiveBorrowingDocument` (`server/utils/borrowingDocumentArchive.js`) read the next version in a separate statement. It is now a column of the document read: 4 → 3 statements per archive, at professor authorization, staff verification, admin approval, release and every return.
+  - The advisory lock stays a separate, earlier statement. Under READ COMMITTED a read that waited for the lock inside itself would not see an archive committed meanwhile (the round 7 lesson); the two-session test and a mutation confirm this.
+
+The originals are kept in `server/benchmarks/returnPathBaseline.js` (the return loop byte for byte from e51d4a9, and the archive module of e51d4a9). No migration is needed.
+
+Harness `benchmarks/returnPath.js` (`npm run benchmark:sql:return`, support in `returnPathSupport.js`):
+- It builds the return or the archived request inside a rolled-back transaction (untimed), calls each piece of code as the app does on one pooled connection, and counts statements.
+- Before timing, the answers and every row written (lines, counters, cases, audit, notices, the stored archive and its document) were identical in every workload.
+
+| Code | Size | Statements | Live indexes A → B, A ÷ B | + 050–052 C ÷ D | Modelled at 32.3 ms RTT |
+| --- | --- | --- | --- | --- | --- |
+| return lines, all good | K = 1 | 2 → 2 | 0.805 → 0.822 ms, 0.98× (CI 0.87–1.17) | 0.97× (CI 0.92–1.06) | 65.4 ms → 65.4 ms |
+| return lines, all good | K = 2 | 4 → 2 | 1.228 → 0.976 ms, 1.26× (CI 1.09–1.44) | 1.26× (CI 1.14–1.41) | 130 ms → 65.6 ms |
+| return lines, all good | K = 3 | 6 → 2 | 1.552 → 0.872 ms, 1.78× (CI 1.55–1.98) | 2.09× (CI 1.95–2.27) | 195 ms → 65.5 ms |
+| return lines, all good | K = 10 | 20 → 2 | 4.638 → 1.048 ms, 4.43× (CI 4.04–4.70) | 4.90× (CI 4.52–5.36) | 651 ms → 65.7 ms |
+| return lines, each damaged | K = 1 | 5 → 5 | 2.263 → 2.371 ms, 0.95× (CI 0.78–1.24) | 0.99× (CI 0.95–1.05) | 164 ms → 164 ms |
+| return lines, each damaged | K = 2 | 10 → 8 | 2.882 → 2.609 ms, 1.10× (CI 1.03–1.25) | 1.07× (CI 1.02–1.15) | 326 ms → 261 ms |
+| return lines, each damaged | K = 3 | 15 → 11 | 3.818 → 3.211 ms, 1.19× (CI 1.10–1.32) | 1.25× (CI 1.17–1.31) | 488 ms → 359 ms |
+| return lines, each damaged | K = 10 | 50 → 32 | 11.351 → 7.909 ms, 1.44× (CI 1.31–1.52) | 1.49× (CI 1.36–1.58) | 1.63 s → 1.04 s |
+| archive the form | K = 1 | 4 → 3 | 139.405 → 131.750 ms, 1.06× (CI 0.98–1.09) | 0.96× (CI 0.93–1.05) | 269 ms → 229 ms |
+| archive the form | K = 2 | 4 → 3 | 106.704 → 107.049 ms, 1.00× (CI 0.94–1.04) | 0.96× (CI 0.90–1.01) | 236 ms → 204 ms |
+| archive the form | K = 3 | 4 → 3 | 108.058 → 110.278 ms, 0.98× (CI 0.92–1.08) | 1.01× (CI 0.94–1.08) | 237 ms → 207 ms |
+| archive the form | K = 10 | 4 → 3 | 114.896 → 108.986 ms, 1.05× (CI 0.97–1.10) | 1.00× (CI 0.95–1.03) | 244 ms → 206 ms |
+
+- Faster with 95% confidence in 12/24 comparisons; slower in 0. K = 1 return lines send the same statements in both versions.
+- The archive's local ratio is noise around 1: building and storing the 5 MB form dominates. Its saving is one round trip, exact by count.
+
+**Whole actions (statements counted by driving the real server over HTTP at e51d4a9 and after, local copy of the live schema, fictional data):**
+- Authorization, verification, approval and release save 1 each. A return saves 1 + 2(K − 1): a 2-item return goes 27 → 24. Rejections, cancellations, withdrawals and the nightly job are unchanged (controls).
+- A one-item request's whole life saves 5 round trips, about 162 ms at the measured round trip (model).
+- Live, read-only on 23 Dec: 19 returns (16 × 1 item; 3 × 2 items); averaged over them a return saves 1.32 statements. Small today.
+
+**Finding: the archived forms are 87% of the live database** (157.11 MB of 181.53 MB, read-only):
+- 30 forms of 5.03 MB–5.06 MB each. The template `server/templates/LOA-Borrowers-Form.docx` (5.02 MB) embeds 12 font files.
+- The fonts are already compressed, so neither DEFLATE nor PostgreSQL's TOAST shrinks them.
+- Measured on scratch copies (the committed template was not changed):
+
+  | Template | One form | Sent to the live pooler (this PC, read-only) |
+  | --- | --- | --- |
+  | as committed | 5.02 MB | 868 ms |
+  | no embedded fonts | 51.7 kB | 46.6 ms |
+  | only EB Garamond embedded | 642.7 kB | 154 ms |
+
+- Rendering in Word on this PC: Word opened all three forms and exported them to PDF, 2 pages each. With only EB Garamond embedded the pages are pixel for pixel the same as the committed template's form. Without embedded fonts 0.42% and 0.77% of the pixels differ (pages 1 and 2, 100 dpi), all in the top quarter of the page: the only text set in EB Garamond is one space character at the top of each page, and with a substitute font the lines below it move by about a pixel. No visible text changes font, and we could not see the difference at normal size. This PC has the standard Windows and Office fonts installed; a computer without them, a phone or a Mac was not tested.
+- If the project is on Supabase's Free plan (500 MB; not checked), the space left holds roughly 63 more archives.
+- The choice changes how the official form looks on some computers, so it is left to the team.
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip.
+- From this PC to the live Supabase pooler, `SELECT 1` takes a median of 32.3 ms (p95 42.7 ms, 60 runs, read-only, 2026-12-22 21:08 UTC).
+- The Vercel function's region and bandwidth are not in the repository, so the production round trip and upload time are unknown.
+
+Tests on 23 Dec:
+- Server `npm test`: 221 passed.
+- `test:sql:return`: 9 passed, both index states, covering:
+  - return lines for 1, 2 and 10 items, out of id order, partial, previously partly returned, with incidents and an existing case;
+  - short counters on the first, second, second and third, and out-of-order items (same error);
+  - archives with 0, 3 and 1 earlier versions (same row, same .docx part by part), a missing request;
+  - two sessions archiving the same request: the waiter takes the next version.
+- It caught 12 of 13 deliberate mutations; the no-op control passed. The survivor (return lines: no ORDER BY submission order) is unobservable: unnest returns rows in order today.
+- The process harness (263 checks over every role) passes against the changed server.
+
+Not timed: lock waiting, COMMIT (and its WAL write of the 5 MB form), serialized assets. Not changed: the accountability-case loop of a return; the template's embedded fonts (the team's decision); the global closure lock (round 7 finding).
+
+Raw report (locally ignored, `research/sql-results/`): `return-path-2026-12-22T20-57-40-742Z-748d9f.json` — SHA-256 `4d37be8d8e20cea4489bf9cadf4f890b4a2e4b7e960f0fdb271fd26426964a59`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round9-Report-2026-12-23.docx` (SHA-256 `9ecca0adf161a55efc3dc9595f13e2d4ede2086ee5cf5f04ce9f10f7b06bed1c`), `LMO-SQL-Optimization-Round9-Data-2026-12-23.xlsx` (SHA-256 `a4b9b44e236c2032f810d3a0da4b6fd5a9b37a10ccb25ba42294d5aef104fb21`). Build scripts, statement counts, the round-trip and archive measurements, and the presentation demo (`demo/live-demo.js`, tested output alongside) are in `report-build-2026-12-23-round9/`.
+
 ## Round 8 — December 23, 2026: handing items over and giving reservations back
 
 The actions after a submission worked one item at a time, each statement a round trip inside a transaction holding row locks:

@@ -7,6 +7,11 @@ const MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 const LABELS = Object.freeze({ professor_authorized:"Professor-Authorized",staff_verified:"Staff-Verified",approved:"Approved",released:"Released",partially_returned:"Partially-Returned",finalized:"Finalized" });
 const displayTime = (value) => value ? new Date(value).toLocaleString("en-PH",{timeZone:"Asia/Manila"}) : "";
 
+// Round 9 (2026-12-23): the next version number is a column of the document query instead of a
+// statement of its own (4 statements -> 3; the original is in benchmarks/returnPathBaseline.js).
+// The advisory lock stays a separate, earlier statement: in READ COMMITTED a statement's snapshot
+// is taken when it starts, so only a query that starts after the lock is granted sees the version
+// another transaction committed while this one waited (the round 7 finding).
 async function archiveBorrowingDocument(client,{requestId,state,actorId}) {
   if (!LABELS[state]) throw new Error(`Unsupported borrowing document state '${state}'.`);
   await client.query("SELECT pg_advisory_xact_lock($1::bigint)",[requestId]);
@@ -24,7 +29,8 @@ async function archiveBorrowingDocument(client,{requestId,state,actorId}) {
        FROM public.borrow_request_items item JOIN public.inventory inventory ON inventory.id=item.inventory_id
        LEFT JOIN LATERAL (SELECT sum(entry.good_quantity+entry.damaged_quantity+entry.missing_quantity)::integer accounted,
          string_agg(nullif(trim(entry.condition_note),''),'; ' order by entry.id) remarks FROM public.borrowing_return_items entry
-         WHERE entry.request_id=request.id AND entry.inventory_id=item.inventory_id) summary ON true WHERE item.request_id=request.id) items
+         WHERE entry.request_id=request.id AND entry.inventory_id=item.inventory_id) summary ON true WHERE item.request_id=request.id) items,
+      (SELECT coalesce(max(archive.version),0)+1 FROM public.borrowing_document_archives archive WHERE archive.request_id=request.id) AS next_archive_version
     FROM public.borrow_requests request
     LEFT JOIN public.academic_departments department ON department.id=request.department_id
     LEFT JOIN public.academic_sections section ON section.id=request.section_id
@@ -36,8 +42,7 @@ async function archiveBorrowingDocument(client,{requestId,state,actorId}) {
     WHERE request.id=$1`,[requestId]);
   const row = result.rows[0];
   if (!row) throw new Error("Borrowing request was not found while archiving its document.");
-  const versionResult = await client.query(`SELECT coalesce(max(version),0)+1 AS version FROM public.borrowing_document_archives WHERE request_id=$1`,[requestId]);
-  const version = Number(versionResult.rows[0].version);
+  const version = Number(row.next_archive_version);
   const label = LABELS[state];
   const filename = `Borrowers-Form-BR-${String(requestId).padStart(3,"0")}-v${version}-${label}.docx`;
   const content = generateBorrowerForm({ laboratory:row.department_name || "",department:row.department_name,section:row.section_name,
