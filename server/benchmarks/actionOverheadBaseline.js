@@ -2,7 +2,9 @@
 // Round 10 (2026-12-23): the original behaviour, kept for the benchmark, the equivalence test and
 // the demo.
 //   - Lazy expiry: the handlers called processExpiredRequests() (controllers/overdueController.js,
-//     unchanged; the nightly job still calls it) directly.
+//     unchanged; the nightly job still calls it) directly. Since round 11 that function is
+//     set-based (its per-request original is benchmarks/expiryBatchBaseline.js); originalExpiry
+//     still calls the current one, so this pair isolates round 10's change, the probe.
 //   - Notices: the handlers called notifyUser, notifyRoles and notifyDepartmentRole
 //     (utils/notifications.js, unchanged) once per notice, in order. originalNotices makes those
 //     same calls for the same notices, in the same order.

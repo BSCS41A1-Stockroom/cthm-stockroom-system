@@ -2,32 +2,61 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { authorizedCronRequest, EXPIRY_DUE_PROBE, expireDueRequests, processExpiredClaims, processUpcomingDeadlines, processOverdueBorrowings } = require("./overdueController");
+const { authorizedCronRequest, EXPIRE_REQUESTS, EXPIRY_DUE_PROBE, expireDueRequests, processExpiredClaims, processUpcomingDeadlines, processOverdueBorrowings } = require("./overdueController");
 
-test("expires every stale unfulfilled request and releases reservations atomically", async () => {
+// Round 11: the expiry's writes go in one statement (EXPIRE_REQUESTS); `written` is its result row.
+function expiryClient(requests, written = { notices: requests.filter((r) => r.user_id).length, short: null, items: null }) {
   const calls = [];
   const client = {
     async query(sql, values) {
       calls.push({ sql, values });
       if (sql.includes("pg_try_advisory_xact_lock")) return { rows: [{ acquired: true }] };
-      if (sql.includes("WHERE status IN ('Pending','Validated','Approved')")) return { rowCount: 1, rows: [{ id: 8, user_id: "student-user", status: "Pending" }] };
-      if (sql.includes("FROM public.borrow_request_items")) return { rowCount: 2, rows: [{ inventory_id: 2, quantity: 3 }, { inventory_id: 4, quantity: 1 }] };
-      // Both items are given back in one statement (utils/reservations.js), which returns the ids it changed.
-      if (sql.includes("UPDATE public.inventory")) return { rowCount: values[0].length, rows: values[0].map((id) => ({ id: String(id) })) };
-      if (sql.includes("INSERT INTO public.notifications")) return { rowCount: 1, rows: [{ id: 10 }] };
-      return { rowCount: 1, rows: [] };
+      if (sql.includes("WHERE status IN ('Pending','Validated','Approved')")) return { rowCount: requests.length, rows: requests };
+      if (sql === EXPIRE_REQUESTS) return { rowCount: 1, rows: [written] };
+      return { rowCount: 0, rows: [] };
     },
     release() { calls.push({ sql: "RELEASE" }); },
   };
-  assert.deepEqual(await processExpiredClaims({ connect: async () => client }), {
-    processed: 1, notificationsCreated: 1, skipped: false,
-  });
-  const released = calls.filter((call) => call.sql.includes("UPDATE public.inventory"));
-  assert.equal(released.length, 1);
-  assert.deepEqual(released[0].values, [[2, 4], [3, 1]]);
-  assert.ok(calls.some((call) => call.sql.includes("SET status='Expired'")));
-  assert.ok(calls.some((call) => call.values?.includes("borrowing_request_expired")));
-  assert.ok(calls.some((call) => call.sql === "COMMIT"));
+  return { calls, pool: { connect: async () => client } };
+}
+
+test("expires every stale unfulfilled request and releases reservations atomically", async () => {
+  const { calls, pool } = expiryClient([{ id: "8", user_id: "student-user", status: "Pending" }, { id: "1234", user_id: null, status: "Approved" }]);
+  assert.deepEqual(await processExpiredClaims(pool), { processed: 2, notificationsCreated: 1, skipped: false });
+  assert.deepEqual(calls.map((call) => (call.sql === EXPIRE_REQUESTS ? "EXPIRE" : call.sql.includes("FOR UPDATE") ? "SELECT" : call.sql.slice(0, 8))),
+    ["BEGIN", "SELECT p", "SELECT", "EXPIRE", "COMMIT", "RELEASE"]);
+  const [ids, users, statuses, messages, keys] = calls[3].values;
+  assert.deepEqual(ids, ["8", "1234"]);
+  assert.deepEqual(users, ["student-user", null]);
+  assert.deepEqual(statuses, ["Pending", "Approved"]);
+  assert.equal(messages[0], "BR-008 was not completed before its scheduled borrowing date passed. Its reservation has been released.");
+  assert.ok(messages[1].startsWith("BR-1234 was not"), "an id longer than three digits is not cut");
+  assert.deepEqual(keys, ["request-expired:8:student-user", "request-expired:1234:null"]);
+});
+
+test("sends the same expiry statements for 1 or 300 expired requests, and none when nothing expired", async () => {
+  const many = Array.from({ length: 300 }, (_, i) => ({ id: String(i + 1), user_id: `u${i}`, status: "Pending" }));
+  const one = expiryClient(many.slice(0, 1));
+  const lots = expiryClient(many);
+  assert.equal((await processExpiredClaims(one.pool)).processed, 1);
+  assert.equal((await processExpiredClaims(lots.pool)).processed, 300);
+  assert.equal(one.calls.length, lots.calls.length);
+  const none = expiryClient([]);
+  assert.deepEqual(await processExpiredClaims(none.pool), { processed: 0, notificationsCreated: 0, skipped: false });
+  assert.ok(!none.calls.some((call) => call.sql === EXPIRE_REQUESTS));
+});
+
+test("expiry rolls back and names the request the per-request loop would have stopped at", async () => {
+  const requests = [{ id: "3", user_id: "a", status: "Pending" }, { id: "5", user_id: "b", status: "Pending" }, { id: "9", user_id: "c", status: "Approved" }];
+  // Item 7 has 4 units reserved: request 3 takes 2, request 5 takes 1 (total 3), request 9 takes 2 (total 5 > 4).
+  const items = [{ request: "3", inventory: "7", quantity: 2 }, { request: "5", inventory: "2", quantity: 9 }, { request: "5", inventory: "7", quantity: 1 },
+    { request: "9", inventory: "7", quantity: 2 }];
+  const { calls, pool } = expiryClient(requests, { notices: 3, short: [{ id: "7", reserved: 4 }], items });
+  await assert.rejects(processExpiredClaims(pool), { message: "Inventory reservation is inconsistent for expired request '9'." });
+  assert.deepEqual(calls.slice(-2).map((call) => call.sql), ["ROLLBACK", "RELEASE"]);
+  // No units reserved at all (NULL): the first request that holds the item.
+  const nulls = expiryClient(requests, { notices: 3, short: [{ id: "2", reserved: null }], items });
+  await assert.rejects(processExpiredClaims(nulls.pool), { message: "Inventory reservation is inconsistent for expired request '5'." });
 });
 
 test("creates one early warning per due-date threshold and only for outstanding borrowed items", async () => {

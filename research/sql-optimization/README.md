@@ -1,5 +1,71 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 11 — December 23, 2026: expiring requests in one statement
+
+`processExpiredRequests` (`server/controllers/overdueController.js`) expires borrowing requests nobody picked up by their date. The nightly job runs it, and since round 10 so does the first request list, form check, submission, status change or reschedule after a request falls due.
+- **Before:** BEGIN, try-lock, `SELECT … FOR UPDATE`, then for each expired request: lock its items, give each item's reserved units back (`releaseReservedItems`), mark it Expired, delete its calendar events, notify the student, write the audit entry; COMMIT. That is 4 + 5 or 6 statements per request (6 with an account to notify).
+- **Now:** the same BEGIN, try-lock and SELECT, then one statement of nine common table expressions for all the expired requests, then COMMIT: 5 statements however many expire, 4 (unchanged) when none do.
+  - Items are locked request by request in item order (`MATERIALIZED … ORDER BY … FOR UPDATE`); inventory rows in id order; reserved units are subtracted once per row as the sum over the requests.
+  - The notices and audit entries are inserted in the original order (`unnest … WITH ORDINALITY`, `ORDER BY ord`), so their ids come out as before.
+  - Where a row holds fewer reserved units than the requests give back, the server rolls back the whole transaction and names the request the original would have stopped at (`Inventory reservation is inconsistent for expired request '…'.`), as before.
+- The inventory triggers stay quiet: the audit trigger skips the server's writes (`auth.uid()` is null), and the low-stock trigger fires only when available units fall.
+- The original function is kept unchanged in `server/benchmarks/expiryBatchBaseline.js`. No migration is needed.
+
+**Finding: the original read two whole tables per request.** Under the live indexes (synthetic 100,000 requests, 199,923 items, 143,332 events):
+- `calendar_events` has no index that starts with `borrow_request_id` that a plain `WHERE borrow_request_id = $1` can use: the only one is partial (`event_type IN ('borrowing','return_due')`). Each request's event delete was a sequential scan: 11.9 ms, 3,111 pages.
+- `borrow_request_items` has only an `(inventory_id, request_id)` index, so locking one request's items walked all of it: 3.28 ms, 773 pages (0.03 ms with migration 050's `(request_id, inventory_id)`).
+- Round 11 reads each once for all the expired requests. With one request there is nothing to share, and it plans one larger statement (1.65 ms planning).
+
+Harness `benchmarks/expiryBatch.js` (`npm run benchmark:sql:expiry`): {original, round 11} × {live indexes, + 050–052}, 30 timed runs and 5 warm-ups per cell in shuffled order, one pooled connection whose COMMIT becomes ROLLBACK. Before timing, the rows each version would commit were identical (hash) in every workload. Bootstrap 95% CIs (5,000 resamples) of the ratio of medians.
+
+| Due | Statements | Live indexes A → B, A ÷ B | + 050–052 C → D, C ÷ D | Modelled at 32.0 ms RTT |
+| --- | --- | --- | --- | --- |
+| 0 | 4 → 4 | 0.58 ms → 0.59 ms, 0.99× (CI 0.83–1.11) | 0.44 ms → 0.44 ms, 1.01× (CI 0.90–1.10) | 129 ms → 129 ms |
+| 1 | 10 → 5 | 19.3 ms → 20.2 ms, 0.95× (CI 0.89–0.99) | 15.1 ms → 16.8 ms, 0.90× (CI 0.85–0.93) | 340 ms → 180 ms |
+| 3 | 22 → 5 | 59.5 ms → 37.9 ms, 1.57× (CI 1.46–1.65) | 46.2 ms → 20.1 ms, 2.30× (CI 2.09–2.50) | 764 ms → 198 ms |
+| 10 | 64 → 5 | 171 ms → 34.3 ms, 4.99× (CI 4.86–5.24) | 147 ms → 19.8 ms, 7.42× (CI 6.43–8.05) | 2.22 s → 194 ms |
+| 30 | 184 → 5 | 525 ms → 38.2 ms, 13.7× (CI 12.24–14.29) | 439 ms → 22.1 ms, 19.8× (CI 18.54–20.27) | 6.42 s → 198 ms |
+
+- Faster with 95% confidence in 6/10 comparisons; **slower in 2** (1 due, live indexes: 0.95×; 1 due, with 050–052: 0.90×). One expired request at a time is the live system's usual case: on the database alone round 11 is slightly slower there, and the five saved round trips outweigh that on every modelled network, 1 ms included (29.3 ms → 25.2 ms); break-even is a round trip of about 0.19 ms (0.34 ms with 050–052).
+
+**Index probe (not proposed as a migration yet; decision for the team):** an index on `calendar_events(borrow_request_id)`, under the live indexes, 15 runs per cell:
+
+| Due | Original without → with | Round 11 without → with | Original ÷ round 11 |
+| --- | --- | --- | --- |
+| 1 | 20.5 ms → 8.11 ms | 21.8 ms → 8.14 ms | 0.94× → 1.00× |
+| 10 | 179 ms → 55.3 ms | 36.7 ms → 22.3 ms | 4.87× → 2.48× |
+| 30 | 565 ms → 163 ms | 41.1 ms → 25.0 ms | 13.7× → 6.50× |
+
+- The event delete becomes an index scan (0.03–0.14 ms). The index helps the original most; round 11 stays faster from 10 due, and equal at 1.
+
+**Whole actions (statements counted by driving the real server over HTTP at 24331fd and after, local copy of the live schema, fictional data):**
+- list: staff (1 due, expired): 13 → 8 (−5, about 160 ms at the measured round trip, model).
+- list: staff (3 due, expired): 25 → 8 (−17, about 545 ms at the measured round trip, model).
+- overdue job (3 expired: K=1,2,3): 34 → 17 (−17, about 545 ms at the measured round trip, model).
+- The other 42 counted actions are unchanged (nothing due).
+
+**Live database (read-only, 2026-12-23 10:30 UTC):** 26 requests (1 borrowed, 7 expired, 3 rejected, 15 returned); 0 expirable now. Every past expiry run expired exactly one request (5 runs); expired requests held 1 item (5) or 2 (2); 2 had no account to notify. Neither the `borrow_request_id` event index nor a request-first item index exists live.
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip. From this PC to the live Supabase pooler, `SELECT 1` takes a median of 32.0 ms (p95 33.8 ms, 60 runs, read-only, 2026-12-23 10:39 UTC). The Vercel function's region is not in the repository.
+
+Tests on 23 Dec:
+- Server `npm test`: 229 passed (new unit tests: same statements for 1 or 300 requests, none when nothing expired, the named request on a short reservation).
+- `test:sql:expiry`: 11 passed, both index states, covering:
+  - 0, 1, 2, 5 and 25 expired requests (same rows, statement counts as above), and each active status alone;
+  - an item listed twice, a request without an account, a notice that already exists;
+  - short reservations: an exact fit, the second request short, no reservation recorded (same error, same request named, nothing committed);
+  - another session holding the expiry lock;
+  - reserved units and an item quantity changed by another session while the expiry waits for its row lock (both versions see the committed values).
+- `test:sql:overhead`: 13 passed; `test:sql:job` passes.
+- It caught 16 of 18 deliberate mutations; the no-op control survived. Survivors: “items: locked in the plan's order”, “inventory: not locked before the update” — lock order, which one session cannot observe.
+- The process harness (263 checks over every role) passes against the changed server.
+
+Not tested: whether the new lock order avoids deadlocks with other paths (argued: inventory rows in id order, as the other multi-row paths lock them since round 8); lock waiting and COMMIT are not timed; the production round trip. Still waiting for the team's decision: the `calendar_events(borrow_request_id)` index (this round), the template's embedded fonts (round 9), rebuilding the round 8 report, the global closure lock (round 7), the calendar RLS rule.
+
+Raw report (locally ignored, `research/sql-results/`): `expiry-batch-2026-12-23T10-29-42-678Z-1a4a6f.json` — SHA-256 `1a2204042515547af9d46bffa015b88022491ae56cb843c3eb67de239e2ac86e`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round11-Report-2026-12-23.docx` (SHA-256 `a494f631cbf7c875e50d848a72982133d9d0abfbbe68d252a1173ba3fadf71f1`), `LMO-SQL-Optimization-Round11-Data-2026-12-23.xlsx` (SHA-256 `b46d092b9bca0d9ef4e508e2b785f48cdae8f19506fd83152f6aade90cb34ff3`). Build scripts, statement counts, live checks, the index probe, the mutation run and the presentation demo (`demo/live-demo.js`, tested output alongside) are in `report-build-2026-12-23-round11/`.
+
 ## Round 10 — December 23, 2026: the lazy expiry and an action's notices
 
 Work that many actions repeat, whatever the request:

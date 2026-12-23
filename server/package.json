@@ -29,12 +29,14 @@
     "test:sql:handover": "node --test --test-isolation=none integration/handover.test.js",
     "test:sql:return": "node --test --test-isolation=none integration/returnPath.test.js",
     "test:sql:overhead": "node --test --test-isolation=none integration/actionOverhead.test.js",
+    "test:sql:expiry": "node --test --test-isolation=none integration/expiryBatch.test.js",
     "benchmark:sql:app": "node benchmarks/appQueries.js",
     "benchmark:sql:report-page": "node benchmarks/reportSummaryPage.js",
     "benchmark:sql:job": "node benchmarks/overdueJob.js",
     "benchmark:sql:writepath": "node benchmarks/borrowWritePath.js",
     "benchmark:sql:handover": "node benchmarks/handover.js",
     "benchmark:sql:return": "node benchmarks/returnPath.js",
-    "benchmark:sql:overhead": "node benchmarks/actionOverhead.js"
+    "benchmark:sql:overhead": "node benchmarks/actionOverhead.js",
+    "benchmark:sql:expiry": "node benchmarks/expiryBatch.js"
   }
 }
