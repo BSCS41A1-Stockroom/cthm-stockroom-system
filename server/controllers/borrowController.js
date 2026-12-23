@@ -24,9 +24,10 @@ const { loadInventoryCommitments, usableInventoryQuantity } = require("../utils/
 const { releaseReservedItems } = require("../utils/reservations");
 const { parseAssetQr, verifyClaimTicket, verifyReturnTicket } = require("../utils/qrCredential");
 const { expireDueRequests } = require("./overdueController");
-const { createTransactionReceipt } = require("../utils/transactionReceipt");
+const { createReceiptWithAudit } = require("../utils/transactionReceipt");
 const { archiveBorrowingDocument } = require("../utils/borrowingDocumentArchive");
 const { findClosure } = require("../utils/calendarClosures");
+const { releaseCalendar, returnCalendar } = require("../utils/borrowingCalendar");
 
 // ============================================================
 // FIX #1: Enhanced audit logging helper
@@ -1910,97 +1911,8 @@ async function updateBorrowRequestStatus(req, res, next) {
     }
 
     if (nextStatus === "Borrowed") {
-      await client.query(
-        `INSERT INTO calendar_events
-          (
-            title,
-            event_date,
-            event_type,
-            description,
-            borrow_request_id
-          )
-         VALUES (
-           $1,
-           (now() AT TIME ZONE 'Asia/Manila')::date,
-           'borrowing',
-           $2,
-           $3
-         )
-         ON CONFLICT (
-           borrow_request_id,
-           event_type
-         )
-         WHERE
-           borrow_request_id IS NOT NULL
-           AND event_type IN (
-             'borrowing',
-             'return_due'
-           )
-         DO UPDATE SET
-           title = excluded.title,
-           event_date = excluded.event_date,
-           description = excluded.description,
-           updated_at = now()`,
-        [
-          `Borrowed: BR-${String(
-            requestId
-          ).padStart(3, "0")}`,
-
-          `${request.student_name} borrowed ${
-            itemsResult.rows
-              .map(
-                (item) =>
-                  `item #${item.inventory_id} × ${item.quantity}`
-              )
-              .join("; ")
-          }. Return due ${
-            request.return_date
-              .toISOString?.()
-              .slice(0, 10) ||
-            request.return_date
-          }.`,
-          requestId,
-        ]
-      );
-
-      await client.query(
-        `INSERT INTO calendar_events
-          (
-            title,
-            event_date,
-            event_type,
-            description,
-            borrow_request_id
-          )
-         VALUES (
-           $1,
-           $2::date,
-           'return_due',
-           $3,
-           $4
-         )
-         ON CONFLICT (
-           borrow_request_id,
-           event_type
-         )
-         WHERE
-           borrow_request_id IS NOT NULL
-           AND event_type IN (
-             'borrowing',
-             'return_due'
-           )
-         DO UPDATE SET
-           event_date = excluded.event_date,
-           updated_at = now()`,
-        [
-          `Return due: BR-${String(
-            requestId
-          ).padStart(3, "0")}`,
-          request.return_date,
-          "Return all outstanding items by this date.",
-          requestId,
-        ]
-      );
+      // Round 14: the borrowing day and the return deadline in one upsert (utils/borrowingCalendar.js).
+      await releaseCalendar(client, { requestId, request, itemsResult });
     }
 
     if (nextStatus === "Rejected") {
@@ -2134,17 +2046,22 @@ async function updateBorrowRequestStatus(req, res, next) {
       entityId: requestId,
     } }]);
 
+    // Round 14: the claim receipt and its audit entry in one statement (utils/transactionReceipt.js).
+    // The audit entry used to be written after the form archive below; the archive reads neither
+    // table, and the audit entries keep their order.
     const receipt =
       nextStatus === "Borrowed"
-        ? await createTransactionReceipt(
+        ? await createReceiptWithAudit(
             client,
+            req.user,
             {
               requestId,
               receiptType: "claim",
               createdBy: req.user.id,
               transactionMethod: manualReleaseReason ? "manual" : "qr",
               manualReason: manualReleaseReason,
-            }
+            },
+            { receiptType: "claim", requestId }
           )
         : null;
 
@@ -2155,27 +2072,6 @@ async function updateBorrowRequestStatus(req, res, next) {
           requestId,
           state: "released",
           actorId: req.user.id,
-        }
-      );
-    }
-
-    if (receipt) {
-      await writeAuditLog(
-        client,
-        req.user,
-        {
-          action:
-            "transaction_receipt_created",
-          entityType:
-            "transaction_receipt",
-          entityId: receipt.id,
-          newValues: {
-            receiptNumber:
-              receipt.receipt_number,
-            receiptType:
-              "claim",
-            requestId,
-          },
         }
       );
     }
@@ -2541,21 +2437,9 @@ async function processBorrowingReturn(req, res, next) {
     const returnedItems = submittedItems.map((item) =>
       `item #${item.inventoryId}: ${item.goodQuantity} good, ${item.damagedQuantity} damaged, ${item.missingQuantity} missing`
     ).join("; ");
-    await client.query(
-      `INSERT INTO calendar_events
-        (title, event_date, event_type, description, borrow_request_id, borrowing_return_id)
-       VALUES ($1, (now() AT TIME ZONE 'Asia/Manila')::date, $2, $3, $4, $5)`,
-      [
-        `${complete ? "Returned" : "Partial return"}: BR-${String(requestId).padStart(3, "0")}`,
-        complete ? "return_completed" : "return_partial",
-        `${returnedUnits} unit(s) accounted for (${returnedItems}). ${complete ? "All items returned." : "Outstanding items remain."}`,
-        requestId,
-        returnResult.rows[0].id,
-      ]
-    );
-    if (complete) {
-      await client.query(`DELETE FROM calendar_events WHERE borrow_request_id = $1 AND event_type = 'return_due'`, [requestId]);
-    }
+    // Round 14: the return's calendar event and, once complete, the removal of the deadline in one
+    // statement instead of two (utils/borrowingCalendar.js).
+    await returnCalendar(client, { requestId, complete, returnedUnits, returnedItems, returnId: returnResult.rows[0].id });
 
     // ========================================================
     // FIX #5: Comprehensive audit logging for return
@@ -2596,19 +2480,10 @@ async function processBorrowingReturn(req, res, next) {
       relatedPath: "/my-requests", entityType: "borrowing_request", entityId: requestId,
     } }]);
 
-    const receipt = await createTransactionReceipt(client, { requestId, receiptType: "return", returnId: returnResult.rows[0].id, createdBy: req.user.id,
-      transactionMethod: returnData.transactionSource === "qr_return" ? "qr" : "manual" });
-    await writeAuditLog(client, req.user, {
-      action: "transaction_receipt_created",
-      entityType: "transaction_receipt",
-      entityId: receipt.id,
-      newValues: {
-        receiptNumber: receipt.receipt_number,
-        receiptType: "return",
-        requestId,
-        returnId: returnResult.rows[0].id,
-      },
-    });
+    // Round 14: the receipt and its audit entry in one statement (utils/transactionReceipt.js).
+    const receipt = await createReceiptWithAudit(client, req.user, { requestId, receiptType: "return", returnId: returnResult.rows[0].id, createdBy: req.user.id,
+      transactionMethod: returnData.transactionSource === "qr_return" ? "qr" : "manual" },
+    { receiptType: "return", requestId, returnId: returnResult.rows[0].id });
 
     await archiveBorrowingDocument(client,{requestId,state:complete?"finalized":"partially_returned",actorId:req.user.id});
     await client.query("COMMIT");

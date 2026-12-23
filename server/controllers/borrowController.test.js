@@ -256,6 +256,14 @@ test("processes a complete return and updates inventory condition counters atomi
   assert.equal(completionEvent.params[1], "return_completed");
   assert.equal(completionEvent.params[4], 20);
   assert.ok(calls.some((call) => call.sql.includes("DELETE FROM calendar_events") && call.sql.includes("event_type = 'return_due'")));
+  // Round 14: the event and the deadline's removal are one statement, flagged by the completion.
+  assert.equal(calls.filter((call) => call.sql.includes("calendar_events")).length, 1);
+  assert.equal(completionEvent.params[5], true);
+  // Round 14: the receipt carries its audit entry; no separate receipt audit statement follows.
+  const receiptCall = calls.find((call) => call.sql.includes("INSERT INTO public.transaction_receipts"));
+  assert.match(receiptCall.sql, /'transaction_receipt_created'/);
+  assert.equal(JSON.parse(receiptCall.params[10]).returnId, 20);
+  assert.equal(calls.filter((call) => call.params?.includes?.("transaction_receipt_created")).length, 0);
   assert.equal(calls.at(-1).sql, "COMMIT");
 });
 

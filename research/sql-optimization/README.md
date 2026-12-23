@@ -1,5 +1,85 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 14 — December 23, 2026: a release's and a return's calendar writes and receipt in fewer statements
+
+A release (`updateBorrowRequestStatus`, status Borrowed) and a return (`processBorrowingReturn`) each wrote their calendar rows and their receipt with its audit entry as separate statements.
+- **Release, before:** upsert the borrowing day; upsert the return deadline; insert the claim receipt; (archive the form); write the receipt's audit entry. 4 statements for these writes.
+- **Return, before:** insert the return's calendar event; if the return completes the request, delete the deadline; (the return's audit entry and notice, round 13); insert the return receipt; write its audit entry. 4 statements (3 for a partial return).
+- **Now:**
+  - `server/utils/borrowingCalendar.js` (new): `RELEASE_CALENDAR`, one two-row upsert that keeps the deadline's title and description on a conflict (CASE on `excluded.event_type`); `RETURN_CALENDAR`, the deadline's DELETE in a CTE in front of the INSERT, with the completion as a parameter.
+  - `server/utils/transactionReceipt.js`: `createReceiptWithAudit` sends `RECEIPT_WITH_AUDIT`, the unchanged receipt INSERT in a CTE with the audit INSERT reading its id and number; if the receipt already exists it falls back to the original path (SELECT, then `writeAuditLog`).
+  - Release and completed return: 4 → 2 statements; partial return: 3 → 2.
+- **One audit entry moves:** a release's receipt audit entry is now written with the receipt, before the archived form (the archive reads neither table; rows and order identical).
+- **Unchanged:** `createTransactionReceipt` and `writeAuditLog`; the approval's calendar upsert; the originals are kept in `server/benchmarks/receiptTailBaseline.js`. No migration.
+
+**Candidates set aside:**
+- Merging the form archive's advisory lock, version read and insert: rejected as unsafe (a statement's snapshot is taken before the lock is granted, so two forms could get the same version).
+- Asset inspection reminders: no live serialized assets or inspection notices to check against.
+
+Harness `benchmarks/receiptTail.js` (`npm run benchmark:sql:receipttail`):
+- Design: {original, round 14} × {live indexes, + 050–052}, for releases, full returns and partial returns with 1 and 5 items, plus a control (the original in both versions).
+- Data: 100,000 synthetic requests; `calendar_events`, `transaction_receipts` (sequence, verification code, immutability trigger), `borrowing_returns` and the return columns have their live definitions (`benchmarks/receiptTailSupport.js`).
+- Runs: 30 timed runs and 5 warm-ups per cell, interleaved, on one pooled connection; each run is BEGIN, the request prepared (untimed), the timed statements, then ROLLBACK.
+- Checks before timing: the request's calendar rows, the receipt, the audit row and the returned receipt were identical in both versions.
+- Statistics: bootstrap 95% CIs (5,000 resamples) of the ratio of medians.
+
+| Workload | Statements | Live indexes A → B, A ÷ B (CI) | + 050–052 C → D, C ÷ D (CI) | Modelled at 32.5 ms RTT |
+| --- | --- | --- | --- | --- |
+| release, 1 item | 4 → 2 | 2.58 ms → 2.34 ms, 1.11× (0.98–1.20) | 2.83 ms → 2.61 ms, 1.08× (1.03–1.14) | 132.5 ms → 67.3 ms |
+| release, 5 items | 4 → 2 | 2.58 ms → 2.32 ms, 1.11× (1.03–1.21) | 2.80 ms → 2.66 ms, 1.05× (1.02–1.13) | 132.5 ms → 67.3 ms |
+| full return, 1 item | 4 → 2 | 2.08 ms → 1.91 ms, 1.09× (1.01–1.15) | 2.70 ms → 2.52 ms, 1.07× (1.01–1.21) | 132.0 ms → 66.9 ms |
+| full return, 5 items | 4 → 2 | 2.14 ms → 1.98 ms, 1.08× (1.03–1.15) | 2.67 ms → 2.59 ms, 1.03× (0.83–1.10) | 132.1 ms → 66.9 ms |
+| partial return, 1 item | 3 → 2 | 1.79 ms → 1.75 ms, 1.02× (0.95–1.10) | 2.46 ms → 2.48 ms, 0.99× (0.88–1.04) | 99.2 ms → 66.7 ms |
+| partial return, 5 items | 3 → 2 | 1.83 ms → 1.84 ms, 0.99× (0.95–1.07) | 2.46 ms → 2.49 ms, 0.99× (0.91–1.16) | 99.3 ms → 66.8 ms |
+| control (original vs original) | 4 → 4 | 2.59 ms → 2.69 ms, 0.96× (0.84–1.04) | 2.60 ms → 2.73 ms, 0.95× (0.80–1.07) | 132.5 ms → 132.6 ms |
+
+**What the numbers show:**
+- **Changed workloads:** faster with 95% confidence in 6/12 comparisons, slower in 0.
+- **Control:** 0.96× (0.84–1.04) live, 0.95× (0.80–1.07) with 050–052.
+- **With 050–052 (A ÷ C, B ÷ D, two passes compared):** 0.71–1.00×: these writes are slower with the migrations in both versions, most for returns (050 adds an `audit_logs` index and 052 a `calendar_events` index to maintain).
+- **The gain is the saved round trips:** 132.5 ms → 67.3 ms for a one-item release at the measured round trip (model).
+
+**Whole actions:** statements were counted by driving the real server over HTTP at c977f13 and after, on a local copy of the live schema with fictional data.
+- The 7 releases and returns tried sent 160 statements before and 147 after: two fewer each, one fewer for the partial return (22 → 21).
+- All wrote the same 7 calendar rows, 7 receipts, 33 notices and 32 audit entries, with the same HTTP statuses; every verification code well-formed.
+
+**Live database (read-only, 2026-12-23 14:54 UTC):**
+- Receipts: 16 claim, 19 return; 27 receipt audit entries. Calendar: borrowing 16, return_completed 13, return_due 1, return_partial 4.
+- The only trigger on the written tables is `transaction_receipts_immutable` (BEFORE UPDATE OR DELETE): it never fires on the receipt's INSERT.
+
+**Network (model, not measured from production):**
+- Modelled time = local median + statements × round trip.
+- From this PC to the live Supabase pooler, `SELECT 1` takes a median of 32.5 ms (p95 36.7 ms, 60 runs, read-only, 2026-12-23 15:06 UTC; the middle of three runs).
+- The Vercel function's region is not in the repository.
+
+Tests on 23 Dec:
+- **Server `npm test`:** 242 passed. New unit tests: the merged receipt statement's values, the existing-receipt path, input rejected before any query, both calendar statements' values against the originals, the return handler's single calendar statement.
+- **`test:sql:receipttail`:** 9 passed, in both index states: every workload gives the same rows and receipt; a deadline already on the calendar; an existing receipt; the same errors (an actor without a profile, a request that does not exist).
+- **Earlier rounds' tests also passed:** `test:sql:submission` 11, `test:sql:auditnotices` 7, `test:sql:return` 9, `test:sql:overhead` 13, `test:sql:writepath` 9, `test:sql:handover` 9, `test:sql:expiry` 11, `test:sql:job` 1; `test:sql`, `test:sql:permanent`, `test:sql:peak`, `test:sql:app` and `test:sql:rls`.
+- **Mutation check:** 16 of 16 deliberate mutations were caught by the unit tests, the integration test and the handler-row comparison. The no-op control survived.
+- **Process harness:** 263 passed, 0 failed against the changed server.
+
+Not tested:
+- **Not timed:** only the changed statements are timed; the rest of each handler is unchanged and counted, not timed.
+- **Not measured:** the production round trip.
+- **In the demo:** single local runs of the release and the full return took 3.74 → 3.05 ms and 3.52 → 2.64 ms (single-run noise; the benchmark medians are in the table).
+
+Still waiting for the team's decision:
+- the `calendar_events(borrow_request_id)` index (round 11);
+- the template's embedded fonts (round 9);
+- rebuilding the round 8 report;
+- the global closure lock (round 7);
+- the calendar RLS rule.
+
+Raw reports (locally ignored, `research/sql-results/`):
+- `receipt-tail-2026-12-23T15-08-56-835Z-1ca86a.json`: SHA-256 `c58ae556c805fdd756ecc339cd62008356b08841e9c3a51b2383b0396b4a73fb`
+
+Report and data (outside the repo, `Projects/Optimized docu/`):
+- `LMO-SQL-Optimization-Round14-Report-2026-12-23.docx`: SHA-256 `dfe8557e18ca3d3c87d03cb813d7c2ebc79c1f07313ba537064a953c314faa44`
+- `LMO-SQL-Optimization-Round14-Data-2026-12-23.xlsx`: SHA-256 `026fcb7456507d4332294fa9f80d5d66ec3cf175de3cfe1ccee2a76ff1ca737e`
+
+`report-build-2026-12-23-round14/` holds the build scripts, the handler-row comparison, the live checks, the mutation run and the presentation demo (`demo/live-demo.js`, with its tested output alongside).
+
 ## Round 13 — December 23, 2026: an action's audit entry and notices in one statement
 
 Ten request handlers end the same way: an audit entry (`writeAuditLog`), then the notices (`notifyUser`/`notifyRoles`/`notifyAll`), as two statements with nothing in between.

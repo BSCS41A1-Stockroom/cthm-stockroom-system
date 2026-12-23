@@ -32,6 +32,7 @@
     "test:sql:expiry": "node --test --test-isolation=none integration/expiryBatch.test.js",
     "test:sql:submission": "node --test --test-isolation=none integration/submissionTail.test.js",
     "test:sql:auditnotices": "node --test --test-isolation=none integration/auditNotices.test.js",
+    "test:sql:receipttail": "node --test --test-isolation=none integration/receiptTail.test.js",
     "benchmark:sql:app": "node benchmarks/appQueries.js",
     "benchmark:sql:report-page": "node benchmarks/reportSummaryPage.js",
     "benchmark:sql:job": "node benchmarks/overdueJob.js",
@@ -41,6 +42,7 @@
     "benchmark:sql:overhead": "node benchmarks/actionOverhead.js",
     "benchmark:sql:expiry": "node benchmarks/expiryBatch.js",
     "benchmark:sql:submission": "node benchmarks/submissionTail.js",
-    "benchmark:sql:auditnotices": "node benchmarks/auditNotices.js"
+    "benchmark:sql:auditnotices": "node benchmarks/auditNotices.js",
+    "benchmark:sql:receipttail": "node benchmarks/receiptTail.js"
   }
 }
