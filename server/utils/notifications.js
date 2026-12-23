@@ -71,6 +71,21 @@ const targetKind = (to = {}) => ("user" in to ? (to.user ? "user" : null)
   : "roles" in to ? (Array.isArray(to.roles) && to.roles.length ? "roles" : null)
     : (to.departmentId && to.role ? "department" : null));
 
+// NOTIFY_ALL's JSON rows for notices whose target is present (checked by targetKind); throws on an
+// incomplete entry before anything is sent.
+function noticeRows(kept) {
+  return kept.map(({ to, entry }) => {
+    const [type, title, message, relatedPath, entityType, entityId] = notificationValues(entry);
+    const kind = targetKind(to);
+    return { kind, user: kind === "user" ? String(to.user) : undefined, roles: kind === "roles" ? to.roles : undefined,
+      departmentId: kind === "department" ? String(to.departmentId) : undefined, role: kind === "department" ? to.role : undefined,
+      type, title, message, relatedPath, entityType, entityId };
+  });
+}
+
+// Round 12: NOTIFY_ALL's parameter for any notices, skipping missing targets as notifyAll does.
+const noticesJson = (notices) => JSON.stringify(noticeRows(notices.filter((notice) => targetKind(notice.to))));
+
 async function notifyAll(client, notices) {
   const kept = notices.filter((notice) => targetKind(notice.to));
   if (kept.length === 1) {
@@ -81,14 +96,7 @@ async function notifyAll(client, notices) {
     return notifyDepartmentRole(client, to.departmentId, to.role, entry);
   }
   if (!kept.length) return;
-  const rows = kept.map(({ to, entry }) => {
-    const [type, title, message, relatedPath, entityType, entityId] = notificationValues(entry);
-    const kind = targetKind(to);
-    return { kind, user: kind === "user" ? String(to.user) : undefined, roles: kind === "roles" ? to.roles : undefined,
-      departmentId: kind === "department" ? String(to.departmentId) : undefined, role: kind === "department" ? to.role : undefined,
-      type, title, message, relatedPath, entityType, entityId };
-  });
-  await client.query(NOTIFY_ALL, [JSON.stringify(rows)]);
+  await client.query(NOTIFY_ALL, [JSON.stringify(noticeRows(kept))]);
 }
 
-module.exports = { NOTIFY_ALL, notificationValues, notifyAll, notifyDepartmentRole, notifyRoles, notifyUser };
+module.exports = { NOTIFY_ALL, notificationValues, noticesJson, notifyAll, notifyDepartmentRole, notifyRoles, notifyUser };

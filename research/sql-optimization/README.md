@@ -1,5 +1,72 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 12 — December 23, 2026: a submission's writes in two statements
+
+`withValidation` (`server/controllers/borrowController.js`) checks a submitted borrowing request and then writes it. Submitting a request and rescheduling one (which submits its replacement) both go through it.
+- **Before:** seven write statements after the checks: the request (`INSERT … RETURNING *`), the borrower's signature, the professor authorization row (returning its review token), the items and the reserved units (round 7: one statement each), the audit entry, and the notices (round 10: one statement). Six without a signature.
+- **Now:** two (`persistSubmission`):
+  1. `SAVE_SUBMISSION` writes the request, signature, authorization, items (in submission order) and reservations as data-modifying CTEs. It returns the request row as `RETURNING *` did, plus the review token. Foreign keys are checked at the end of the statement, when the request row exists. The request's BEFORE INSERT trigger runs per row as before, and the low-stock AFTER trigger fires at the end of statement 1, before the submission's notices.
+  2. `auditWithNotices` (`server/utils/actionRecord.js`, new) writes the audit entry and the notices as one statement: `AUDIT_WITH_NOTICES` = the audit INSERT in a CTE in front of round 10's `NOTIFY_ALL`.
+  - The audit entry stores the returned row as JavaScript serializes it (ids as text, ISO timestamps), so it has to wait for that row: two statements, not one.
+- `writeAuditLog` and `notifyAll` send exactly what they sent before. Their text and values were moved into `AUDIT_INSERT`/`auditValues` (`utils/auditLog.js`) and `noticeRows`/`noticesJson` (`utils/notifications.js`) so they can be shared.
+- The checks before the writes are unchanged. The original tail is kept unchanged in `server/benchmarks/submissionTailBaseline.js`. No migration is needed.
+
+**Finding: the benchmark's profiles lacked the live indexes.**
+- The synthetic `profiles` (shared by every round's harness) had only their primary key. The live table, read-only, also has `profiles_role_active_idx (role, is_active)` (migration 009) and partial indexes for active professors and staff by department.
+- So the notices' lookup of the admins read all 20,050 synthetic profiles. On the server the notices statement took 2.29 ms without those indexes and 0.45 ms with them; with the audit entry in front, 2.59 ms → 0.44 ms (median of 15 EXPLAIN ANALYZE runs).
+- `submissionIndexes` (`benchmarks/submissionTailSupport.js`) now adds them. `profiles_professor_section_idx` is left out because the synthetic profiles have no `section_id`.
+- The first full run, made without them, is kept as evidence. Original medians, first run → second run: 1 item 4.67 ms → 2.69 ms, 2 items 5.29 ms → 2.87 ms, 3 items 4.89 ms → 2.89 ms, 10 items 5.22 ms → 3.42 ms. A ÷ B in the first run: 1.06×, 1.06×, 1.08×, 1.04×.
+- Round 10's notice benchmark had the same gap in both versions. It was not re-measured.
+
+Harness `benchmarks/submissionTail.js` (`npm run benchmark:sql:submission`):
+- Design: {original, round 12} × {live indexes, + 050–052}, for one submission with K items and the borrower's signature (7,712 bytes, the live median).
+- Data: 100,000 synthetic requests; the written tables have the live columns, defaults, checks, foreign keys and insert triggers.
+- 30 timed runs and 5 warm-ups per cell, in shuffled order, on one pooled connection.
+- Each run: sequences reset, BEGIN, inventory rows locked (untimed), the tail (timed), ROLLBACK.
+- Before timing, every row both versions wrote was identical in every workload.
+- Bootstrap 95% CIs (5,000 resamples) of the ratio of medians.
+
+| Items | Statements | Live indexes A → B, A ÷ B | + 050–052 C → D, C ÷ D | Modelled at 30.8 ms RTT |
+| --- | --- | --- | --- | --- |
+| 1 | 7 → 2 | 2.69 ms → 2.72 ms, 0.99× (CI 0.95–1.07) | 2.65 ms → 2.55 ms, 1.04× (CI 0.93–1.13) | 218 ms → 64.3 ms |
+| 2 | 7 → 2 | 2.87 ms → 2.60 ms, 1.10× (CI 1.04–1.20) | 2.97 ms → 2.77 ms, 1.07× (CI 1.01–1.13) | 218 ms → 64.2 ms |
+| 3 | 7 → 2 | 2.89 ms → 2.62 ms, 1.10× (CI 1.02–1.16) | 2.95 ms → 2.74 ms, 1.08× (CI 0.97–1.17) | 218 ms → 64.2 ms |
+| 10 | 7 → 2 | 3.42 ms → 3.00 ms, 1.14× (CI 0.96–1.23) | 3.52 ms → 3.11 ms, 1.13× (CI 1.01–1.24) | 219 ms → 64.6 ms |
+
+- Faster with 95% confidence in 4/8 comparisons, slower in 0, no clear difference in 4. On the database alone the gain is small, and one item (the live system's most common case) shows no clear difference.
+- One EXPLAIN per workload shows more server time for round 12 in 7 of 8 workloads: the larger statement plans slower in all of them.
+- The gain is the five saved round trips: 218 ms → 64.3 ms per submission at the measured round trip (model).
+
+**Whole actions (statements counted by driving the real server over HTTP at b2edb7e and after, local copy of the live schema, fictional data):**
+- submission: create, 1 item: 25 → 20 (−5, about 154 ms at the measured round trip, model).
+- submission: create, 2 items: 25 → 20 (−5, about 154 ms at the measured round trip, model).
+- submission: create, 3 items: 25 → 20 (−5, about 154 ms at the measured round trip, model).
+- reschedule, 1 item: 36 → 31 (−5, about 154 ms at the measured round trip, model).
+- reschedule, 2 items: 36 → 31 (−5, about 154 ms at the measured round trip, model).
+- reschedule, 3 items: 36 → 31 (−5, about 154 ms at the measured round trip, model).
+- The other 42 counted actions are unchanged.
+
+**Live database (read-only, 2026-12-23 11:17 UTC):** 26 requests (17 with 1 item, 9 with 2), 6 borrower signatures (7,283–7,712 bytes), 21 submissions in the audit log, 1 active admin (so 2 notices per submission; the benchmark writes 3).
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip. From this PC to the live Supabase pooler, `SELECT 1` takes a median of 30.8 ms (p95 33.8 ms, 60 runs, read-only, 2026-12-23 11:25 UTC). The Vercel function's region is not in the repository.
+
+Tests on 23 Dec:
+- Server `npm test`: 234 passed. New unit tests cover the two statements with their values, a submission without a signature, and the audit-and-notices helper (order, skipped targets, no notices, incomplete entries).
+- `test:sql:submission`: 11 passed, both index states, covering:
+  - 1, 2, 3 and 10 items: the same returned row and rows, 2 statements against 7;
+  - an item listed twice; no signature (6 against 2); a reschedule;
+  - the low-stock trigger's notices before the submission's;
+  - a refused academic assignment and a missing item: the same error, nothing written.
+- `test:sql:writepath` 9, `test:sql:overhead` 13, `test:sql:expiry` 11 and `test:sql:job` 1 passed.
+- It caught 17 of 17 deliberate mutations; the no-op control survived.
+- The process harness (263 checks over every role) passes against the changed server.
+
+Not tested: concurrent submissions (they wait on the same inventory locks in both versions; not timed); the 17 check statements and COMMIT are not timed; the production round trip. Still waiting for the team's decision: the `calendar_events(borrow_request_id)` index (round 11), the template's embedded fonts (round 9), rebuilding the round 8 report, the global closure lock (round 7), the calendar RLS rule.
+
+Raw report (locally ignored, `research/sql-results/`): `submission-tail-2026-12-23T11-36-10-275Z-b1b918.json` — SHA-256 `5d385b3df6bf7f4a63f394e8ae853ebb81886e7a2acaba2ef6ffbdf96ab4c354`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round12-Report-2026-12-23.docx` (SHA-256 `bb7e2c409564ea801bbe379e752eb789f34206b0f78df7ef44fe3b7cde51b9aa`), `LMO-SQL-Optimization-Round12-Data-2026-12-23.xlsx` (SHA-256 `8d152889555d0240957f8e11bf9df74bc0f5a0db023beea9bbd3e930cfc6da83`). Build scripts, statement counts, live checks, the notice probe, the first run's raw file, the mutation run and the presentation demo (`demo/live-demo.js`, tested output alongside) are in `report-build-2026-12-23-round12/`.
+
 ## Round 11 — December 23, 2026: expiring requests in one statement
 
 `processExpiredRequests` (`server/controllers/overdueController.js`) expires borrowing requests nobody picked up by their date. The nightly job runs it, and since round 10 so does the first request list, form check, submission, status change or reschedule after a request falls due.

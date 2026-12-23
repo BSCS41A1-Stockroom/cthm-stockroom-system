@@ -878,6 +878,71 @@ test("a valid submission writes its items with two statements", async () => {
   assert.equal(statements.at(-1), "COMMIT");
 });
 
+// Round 12: after its checks a valid submission sends two statements, not seven.
+test("a valid submission writes the request in one statement and its audit and notices in another", async () => {
+  const calls = [];
+  const fixture = policyFixture();
+  const signature = { image_data: Buffer.from([1, 2, 3]), mime_type: "image/png", image_hash: "hash-1", full_name: "Student One" };
+  const client = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes("FROM public.student_signatures")) return { rows: [signature] };
+      if (sql.includes("FROM inventory")) return { rows: fixture.inventory };
+      if (sql.includes("COALESCE(SUM")) return { rows: [] };
+      if (sql.includes("FROM borrow_requests br")) return { rows: [] };
+      if (sql.includes("INSERT INTO borrow_requests")) return { rows: [{ id: "101", student_name: "Student One", borrow_date: "2026-09-14", authorization_token: "token-101" }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  const userId = "00000000-0000-4000-8000-000000000001";
+  const professorId = "00000000-0000-4000-8000-000000000003";
+  const result = await withValidation({ ...fixture.request, assignedProfessorId: professorId }, true, { async connect() { return client; } },
+    { now: fixture.now, inventoryAvailability: fixture.inventoryAvailability, userId,
+      actor: { id: userId, role: "student" }, requireStudentSignature: true, studentConsent: true });
+  assert.equal(result.validation.valid, true);
+  assert.equal(result.request.authorization_token, "token-101");
+  const firstWrite = calls.findIndex((call) => call.sql.includes("INSERT INTO borrow_requests"));
+  assert.equal(calls.slice(0, firstWrite).some((call) => /^\s*(WITH|INSERT|UPDATE)/.test(call.sql)), false);
+  const writes = calls.slice(firstWrite).map((call) => call.sql);
+  assert.equal(writes.length, 3);
+  for (const part of ["INSERT INTO borrow_requests", "INSERT INTO public.borrow_request_student_signatures",
+    "INSERT INTO public.borrow_request_authorizations", "INSERT INTO borrow_request_items", "UPDATE inventory"]) {
+    assert.ok(writes[0].includes(part), part);
+  }
+  assert.ok(writes[1].includes("INSERT INTO public.audit_logs") && writes[1].includes("INSERT INTO public.notifications"));
+  assert.equal(writes[2], "COMMIT");
+  const save = calls[firstWrite].values;
+  assert.deepEqual(save.slice(13, 19), [true, userId, "Student One", signature.image_data, "image/png", "hash-1"]);
+  assert.deepEqual(save.slice(19), [fixture.request.items.map((item) => item.inventoryId), fixture.request.items.map((item) => item.quantity)]);
+  const record = calls[firstWrite + 1].values;
+  assert.deepEqual(JSON.parse(record[0]).map((row) => [row.kind, row.user, row.relatedPath]),
+    [["user", professorId, "/professor/requests"], ["roles", undefined, "/admin/requests"]]);
+  assert.equal(save[9], professorId);
+  assert.equal(record[5], "borrowing_submitted");
+  assert.deepEqual(JSON.parse(record[9]), { id: "101", student_name: "Student One", borrow_date: "2026-09-14", authorization_token: "token-101", items: fixture.request.items });
+});
+
+test("a submission without a signature passes no signature values", async () => {
+  const calls = [];
+  const fixture = policyFixture();
+  const client = {
+    async query(sql, values) {
+      calls.push({ sql, values });
+      if (sql.includes("FROM inventory")) return { rows: fixture.inventory };
+      if (sql.includes("COALESCE(SUM")) return { rows: [] };
+      if (sql.includes("FROM borrow_requests br")) return { rows: [] };
+      if (sql.includes("INSERT INTO borrow_requests")) return { rows: [{ id: "101" }] };
+      return { rows: [] };
+    },
+    release() {},
+  };
+  await withValidation(fixture.request, true, { async connect() { return client; } },
+    { now: fixture.now, inventoryAvailability: fixture.inventoryAvailability });
+  const save = calls.find((call) => call.sql.includes("INSERT INTO borrow_requests")).values;
+  assert.deepEqual(save.slice(13, 19), [false, null, null, null, null, null]);
+});
+
 test("a one-item request keeps the original single-row statements", async () => {
   const calls = [];
   const client = { query: async (sql, values) => { calls.push({ sql, values }); return { rows: [], rowCount: 1 }; } };

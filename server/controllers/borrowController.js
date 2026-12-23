@@ -19,6 +19,7 @@ const {
 } = require("../algorithms/conflictDetection");
 const { writeAuditLog } = require("../utils/auditLog");
 const { notifyAll, notifyRoles, notifyUser } = require("../utils/notifications");
+const { auditWithNotices } = require("../utils/actionRecord");
 const { loadInventoryCommitments, usableInventoryQuantity } = require("../utils/inventoryCommitments");
 const { releaseReservedItems } = require("../utils/reservations");
 const { parseAssetQr, verifyClaimTicket, verifyReturnTicket } = require("../utils/qrCredential");
@@ -965,6 +966,94 @@ async function applyStatusInventory(client, {
   return null;
 }
 
+// Round 12 (2026-12-23): a valid submission's writes in two statements instead of seven. The
+// original (benchmarks/submissionTailBaseline.js) sent, after the checks, one statement each for
+// the request, the borrower's signature, the professor authorization, the items and their
+// reservations (round 7), the audit entry and the notices (round 10). Now:
+//   1. SAVE_SUBMISSION writes the request, signature, authorization, items (in submission order)
+//      and reservations as one statement. It returns the request row as the original
+//      INSERT ... RETURNING * did, plus the authorization's review token. loadValidationContext has
+//      locked the inventory rows FOR UPDATE in id order, as before; the foreign keys are checked
+//      at the end of the statement, when the request row exists. A repeated inventory id is summed,
+//      as before.
+//   2. auditWithNotices writes the audit entry and the two notices together. The audit entry
+//      records the returned row as JavaScript serializes it (ids as text, timestamps as ISO
+//      strings), so it needs the row first and stays a second statement.
+// The low-stock trigger still fires on the reservation, in statement 1, before the submission's
+// notices, so all notices keep their id order. Reschedule shares this path.
+const SAVE_SUBMISSION = `WITH saved AS (
+  INSERT INTO borrow_requests
+    (student_name, student_id, borrow_date, return_date, purpose, status, user_id, department_id,
+     section_id, assigned_professor_user_id, replaces_request_id, start_time, end_time)
+  VALUES ($1, $2, $3::date, $4::date, $5, $6, $7, $8, $9, $10::uuid, $11::bigint, $12::time, $13::time)
+  RETURNING *
+), signed AS (
+  INSERT INTO public.borrow_request_student_signatures
+    (request_id, student_user_id, student_name, signature_image, signature_mime_type, signature_hash, consented_at)
+  SELECT saved.id, $15::uuid, $16::text, $17::bytea, $18::text, $19::text, now() FROM saved WHERE $14::boolean
+), authz AS (
+  INSERT INTO public.borrow_request_authorizations (request_id) SELECT saved.id FROM saved RETURNING review_token
+), items AS (
+  INSERT INTO borrow_request_items (request_id, inventory_id, quantity)
+  SELECT saved.id, item.inventory_id, item.quantity
+    FROM saved CROSS JOIN unnest($20::bigint[], $21::integer[]) WITH ORDINALITY AS item(inventory_id, quantity, ord)
+   ORDER BY item.ord
+), reserved AS (
+  UPDATE inventory
+     SET reserved_quantity = reserved_quantity + item.quantity,
+         updated_at = now()
+    FROM (SELECT inventory_id, sum(quantity)::integer AS quantity
+            FROM unnest($20::bigint[], $21::integer[]) AS item(inventory_id, quantity)
+           GROUP BY inventory_id) item
+   WHERE inventory.id = item.inventory_id
+)
+SELECT saved.*, authz.review_token AS authorization_token FROM saved CROSS JOIN authz`;
+
+async function persistSubmission(client, request, validationOptions, borrowerSignature) {
+  const requestResult = await client.query(SAVE_SUBMISSION, [
+    request.studentName.trim(),
+    request.studentId.trim(),
+    request.borrowDate,
+    request.returnDate,
+    request.purpose.trim(),
+    "Pending",
+    validationOptions.userId ?? null,
+    request.departmentId,
+    request.sectionId,
+    request.assignedProfessorId,
+    validationOptions.replacesRequestId ?? null,
+    request.startTime,
+    request.endTime,
+    Boolean(borrowerSignature),
+    borrowerSignature ? validationOptions.userId : null,
+    borrowerSignature?.full_name ?? null,
+    borrowerSignature?.image_data ?? null,
+    borrowerSignature?.mime_type ?? null,
+    borrowerSignature?.image_hash ?? null,
+    request.items.map((item) => item.inventoryId),
+    request.items.map((item) => item.quantity),
+  ]);
+  const savedRequest = requestResult.rows[0];
+
+  const message = `${savedRequest.student_name} submitted a borrowing request for ${savedRequest.borrow_date}.`;
+  await auditWithNotices(client, validationOptions.actor, {
+    action: "borrowing_submitted",
+    entityType: "borrowing_request",
+    entityId: savedRequest.id,
+    newValues: { ...savedRequest, items: request.items },
+  }, [
+    { to: { user: request.assignedProfessorId }, entry: {
+      type: "borrowing_submitted", title: "New borrowing request", message,
+      relatedPath: "/professor/requests", entityType: "borrowing_request", entityId: savedRequest.id,
+    } },
+    { to: { roles: ["admin"] }, entry: {
+      type: "borrowing_submitted", title: "New borrowing request", message,
+      relatedPath: "/admin/requests", entityType: "borrowing_request", entityId: savedRequest.id,
+    } },
+  ]);
+  return savedRequest;
+}
+
 async function withValidation(body, persist, databasePool = pool, validationOptions = {}) {
   const request = normalizeRequest(body);
   const shapeErrors = validateBorrowingRequestShape(request);
@@ -1068,92 +1157,7 @@ async function withValidation(body, persist, databasePool = pool, validationOpti
       return { request, validation };
     }
 
-    const requestResult = await client.query(
-      `INSERT INTO borrow_requests
-        (
-          student_name,
-          student_id,
-          borrow_date,
-          return_date,
-          purpose,
-          status,
-          user_id,
-          department_id,
-          section_id,
-          assigned_professor_user_id
-          ,replaces_request_id
-          ,start_time
-          ,end_time
-        )
-      VALUES
-        (
-          $1,
-          $2,
-          $3::date,
-          $4::date,
-          $5,
-          $6,
-          $7,
-          $8,
-          $9,
-          $10::uuid,
-          $11::bigint,
-          $12::time,
-          $13::time
-        )
-      RETURNING *`,
-      [
-        request.studentName.trim(),
-        request.studentId.trim(),
-        request.borrowDate,
-        request.returnDate,
-        request.purpose.trim(),
-        "Pending",
-        validationOptions.userId ?? null,
-        request.departmentId,
-        request.sectionId,
-        request.assignedProfessorId,
-        validationOptions.replacesRequestId ?? null,
-        request.startTime,
-        request.endTime,
-      ]
-    );
-    const savedRequest = requestResult.rows[0];
-    if (borrowerSignature) {
-      await client.query(`INSERT INTO public.borrow_request_student_signatures
-        (request_id,student_user_id,student_name,signature_image,signature_mime_type,signature_hash,consented_at)
-        VALUES ($1,$2,$3,$4,$5,$6,now())`,[savedRequest.id,validationOptions.userId,borrowerSignature.full_name,
-        borrowerSignature.image_data,borrowerSignature.mime_type,borrowerSignature.image_hash]);
-    }
-    const authorizationResult = await client.query(
-      `INSERT INTO public.borrow_request_authorizations (request_id) VALUES ($1) RETURNING review_token`,
-      [savedRequest.id]
-    );
-    savedRequest.authorization_token = authorizationResult.rows[0].review_token;
-
-    await reserveRequestItems(client, savedRequest.id, request.items);
-
-    await writeAuditLog(client, validationOptions.actor, {
-      action: "borrowing_submitted",
-      entityType: "borrowing_request",
-      entityId: savedRequest.id,
-      newValues: { ...savedRequest, items: request.items },
-    });
-    await notifyAll(client, [
-      { to: { user: request.assignedProfessorId }, entry: {
-        type: "borrowing_submitted",
-        title: "New borrowing request",
-        message: `${savedRequest.student_name} submitted a borrowing request for ${savedRequest.borrow_date}.`,
-        relatedPath: "/professor/requests",
-        entityType: "borrowing_request",
-        entityId: savedRequest.id,
-      } },
-      { to: { roles: ["admin"] }, entry: {
-        type: "borrowing_submitted", title: "New borrowing request",
-        message: `${savedRequest.student_name} submitted a borrowing request for ${savedRequest.borrow_date}.`,
-        relatedPath: "/admin/requests", entityType: "borrowing_request", entityId: savedRequest.id,
-      } },
-    ]);
+    const savedRequest = await persistSubmission(client, request, validationOptions, borrowerSignature);
 
     await client.query("COMMIT");
     return { request: savedRequest, validation };
@@ -2734,6 +2738,7 @@ module.exports = {
   normalizeRequest,
   normalizeReturn,
   processBorrowingReturn,
+  persistSubmission,
   reserveRequestItems,
   returnErrors,
   serializeBorrowRequest,
