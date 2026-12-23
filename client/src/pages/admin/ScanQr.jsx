@@ -16,6 +16,10 @@ import {
 import { pairedTransactionReady } from "../../utils/qrPairing";
 import "../../styles/qr.css";
 
+// The USB scanner types into the focused field, so it is focused on mount like
+// autoFocus did, but without scrolling the page past its header.
+const focusWithoutScrolling = (input) => input?.focus({ preventScroll: true });
+
 export default function ScanQr() {
   const { confirm, prompt } = useFeedback();
 
@@ -2013,7 +2017,7 @@ export default function ScanQr() {
               </span>
 
               <input
-                autoFocus
+                ref={focusWithoutScrolling}
                 autoComplete="off"
                 value={scanValue}
                 onChange={(event) =>

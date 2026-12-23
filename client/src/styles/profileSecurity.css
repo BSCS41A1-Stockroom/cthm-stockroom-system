@@ -15,7 +15,7 @@
 .profile-overview-top { display: flex; align-items: center; gap: 18px; padding: 24px; }
 .profile-overview-icon,
 .profile-security-card-icon,
-.profile-section-icon { display: grid; flex: 0 0 48px; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: #eef3fb; color: #315b96; font-size: 21px; }
+.profile-section-icon { display: grid; flex: 0 0 48px; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: #f7f2e7; color: #9a7d44; border: 1px solid rgba(182, 155, 98, .3); font-size: 21px; }
 .profile-overview-heading { min-width: 0; flex: 1; }
 .profile-overview-heading h2 { overflow-wrap: anywhere; margin: 3px 0 8px; color: #17263c; font-size: 22px; line-height: 1.25; }
 .profile-role-badge,

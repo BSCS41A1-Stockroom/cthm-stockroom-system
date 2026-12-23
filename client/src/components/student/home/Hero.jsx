@@ -16,7 +16,7 @@ function manilaDate(offsetDays = 0) {
 export default function Hero() {
   const navigate = useNavigate();
   const [stats, setStats] = useState({ active: 0, dueTomorrow: 0, available: 0 });
-  const [dataStatus, setDataStatus] = useState("LOADING DATA");
+  const [dataStatus, setDataStatus] = useState("Loading…");
 
   useEffect(() => {
     let active = true;
@@ -29,7 +29,7 @@ export default function Hero() {
         const requestResult = await requestResponse.json();
         if (!active) return;
         if (inventoryResult.error || !requestResponse.ok) {
-          setDataStatus("DATA UNAVAILABLE");
+          setDataStatus("Numbers unavailable");
           return;
         }
         const inventory = inventoryResult.data || [];
@@ -42,9 +42,9 @@ export default function Hero() {
           dueTomorrow: requests.filter((request) => statusOf(request) === "borrowed" && request.returnDate === tomorrow).length,
           available: inventory.reduce((sum, item) => sum + inventoryTotals(item).available, 0),
         });
-        setDataStatus("LIVE DATA");
+        setDataStatus("");
       } catch {
-        if (active) setDataStatus("DATA UNAVAILABLE");
+        if (active) setDataStatus("Numbers unavailable");
       }
     }
     loadStats();
@@ -56,7 +56,7 @@ export default function Hero() {
       <section className="status-bar">
         <div className="status-greeting">
           <strong>Welcome back!</strong>
-          <span>CTHM Student · Manage your stockroom requests · {dataStatus}</span>
+          <span>CTHM Student · Manage your stockroom requests{dataStatus ? ` · ${dataStatus}` : ""}</span>
         </div>
         <div className="status-numbers">
           <div className="status-number"><strong>{stats.active}</strong><span>ACTIVE</span></div>

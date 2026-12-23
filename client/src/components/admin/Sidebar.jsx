@@ -75,8 +75,8 @@ export default function Sidebar({
             >
 
                 <div className="admin-sidebar-header">
-                    <div className="admin-logo">
-                        📦
+                    <div className="admin-logo" aria-hidden="true">
+                        C
                     </div>
 
                     {!sidebarCollapsed && (

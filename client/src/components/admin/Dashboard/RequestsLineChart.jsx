@@ -9,14 +9,33 @@ import {
 } from "recharts";
 
 const COLORS = {
-    gold: "#B69B62",
+    gold: "#9A7D44", // darker than the UI gold so the bars reach 3:1 on white
     navy: "#17263C",
     muted: "#697381",
     grid: "#E5E0D6",
 };
 
+const SERIES = [
+    { key: "approved", name: "Approved", color: COLORS.gold },
+    { key: "returned", name: "Returned", color: COLORS.navy },
+];
+
+const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+
+// "2026-12" -> "Dec 2026"; anything else is shown as it came.
+function monthLabel(value) {
+    const match = /^(\d{4})-(\d{2})$/.exec(String(value ?? ""));
+    return match ? MONTH.format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1))) : value;
+}
+
 export default function RequestsLineChart({ data = [] }) {
     return (
+        <>
+        <ul className="chart-legend" aria-label="Chart legend">
+            {SERIES.map((series) => (
+                <li key={series.key}><span style={{ background: series.color }} aria-hidden="true" />{series.name}</li>
+            ))}
+        </ul>
         <ResponsiveContainer width="100%" height={260}>
             <BarChart
                 data={data}
@@ -37,6 +56,7 @@ export default function RequestsLineChart({ data = [] }) {
 
                 <XAxis
                     dataKey="month"
+                    tickFormatter={monthLabel}
                     stroke={COLORS.muted}
                     tick={{
                         fill: COLORS.muted,
@@ -60,6 +80,7 @@ export default function RequestsLineChart({ data = [] }) {
                 />
 
                 <Tooltip
+                    labelFormatter={monthLabel}
                     cursor={{
                         fill: "rgba(23, 38, 60, 0.04)",
                     }}
@@ -86,7 +107,7 @@ export default function RequestsLineChart({ data = [] }) {
                     dataKey="approved"
                     name="Approved"
                     fill={COLORS.gold}
-                    radius={[5, 5, 0, 0]}
+                    radius={[4, 4, 0, 0]}
                     maxBarSize={28}
                 />
 
@@ -94,10 +115,11 @@ export default function RequestsLineChart({ data = [] }) {
                     dataKey="returned"
                     name="Returned"
                     fill={COLORS.navy}
-                    radius={[5, 5, 0, 0]}
+                    radius={[4, 4, 0, 0]}
                     maxBarSize={28}
                 />
             </BarChart>
         </ResponsiveContainer>
+        </>
     );
 }

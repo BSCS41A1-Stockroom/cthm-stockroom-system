@@ -103,13 +103,13 @@ export default function Sidebar({
             >
                 {/* BRAND */}
                 <div className="sidebar-brand">
-                    <div className="sidebar-brand-mark">
+                    <div className="sidebar-brand-mark" aria-hidden="true">
                         C
                     </div>
 
                     <div className="sidebar-brand-text">
                         <strong>CTHM</strong>
-                        <span>STOCK ROOM</span>
+                        <span>Stockroom</span>
                     </div>
 
                     <button
@@ -160,7 +160,7 @@ export default function Sidebar({
                 <div className="sidebar-bottom">
                     <div className="sidebar-bottom-content">
                         <div className="sidebar-bottom-label">
-                            CTHM STOCK ROOM
+                            CTHM Stockroom
                         </div>
 
                         <div className="sidebar-bottom-version">

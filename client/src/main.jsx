@@ -5,6 +5,8 @@ import App from "./App";
 import "./index.css";
 // Polish & motion layer: must stay after App and index.css so it loads last.
 import "./styles/polish.css";
+// Consistency layer (one shell, one page-header style, type floor): loads after polish.
+import "./styles/refine.css";
 import { AuthProvider } from "./auth/AuthContext";
 
 ReactDOM.createRoot(document.getElementById("root")).render(

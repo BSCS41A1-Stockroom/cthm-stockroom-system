@@ -44,7 +44,7 @@ export default function Topbar({
     };
 
     return (
-        <header className="topbar">
+        <header className="topbar app-topbar">
             <div className="topbar-left">
                 <button
                     type="button"
@@ -62,7 +62,7 @@ export default function Topbar({
 
                 <div className="topbar-title">
                     <span className="topbar-title-main">
-                        CTHM STOCK ROOM
+                        CTHM Stockroom
                     </span>
 
                     <span className="topbar-title-sub">

@@ -382,7 +382,7 @@ export default function Requests() {
 
                 <td>{r.student}</td>
 
-                <td>{r.item}</td>
+                <td><span className="request-items-cell" title={r.item}>{r.item}</span></td>
 
                 <td>{r.quantity}</td>
 
@@ -403,7 +403,10 @@ export default function Requests() {
                   <div className="action-buttons">
 
                     <button
+                      type="button"
                       className="view-btn"
+                      aria-label={`View request ${r.id}`}
+                      title="View request"
                       onClick={() =>
                         setSelected(r)
                       }
@@ -417,6 +420,8 @@ export default function Requests() {
 
                         <button
                           className="reject-btn"
+                          aria-label={`Reject request ${r.id}`}
+                          title="Reject request"
                           onClick={() =>
                             updateStatus(
                               r.id,

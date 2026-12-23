@@ -1,0 +1,1347 @@
+/* =========================================================
+   CTHM STOCKROOM — CONSISTENCY LAYER
+   ---------------------------------------------------------
+   Loaded after polish.css (main.jsx). The admin portal and
+   the student/professor portals grew separate shells and
+   page-header styles; this file gives them one spec:
+
+     1. one app shell: same sidebar width, brand mark, nav
+        type, a 64px topbar whose bottom edge lines up with
+        the sidebar brand row, and an avatar chip for every
+        role
+     2. one page-header style (eyebrow, serif title, subtitle)
+     3. a type floor: no running text under 11px, no button
+        label under 12px (some were 8-10px)
+     4. targeted fixes found in the visual review
+
+   common.css puts !important on most topbar controls, so the
+   shell rules here are scoped under .app-topbar (a class both
+   topbars carry) and use !important to win on specificity.
+   ========================================================= */
+
+:root {
+    --rf-navy: #17263c;
+    --rf-navy-deep: #111d30;
+    --rf-gold: #b69b62;
+    --rf-gold-ink: #8f7340;      /* gold dark enough for small text on ivory/white */
+    --rf-ivory: #f5f3ee;
+    --rf-ink: #1c2430;
+    --rf-muted: #697381;
+    --rf-line: #e7e2d8;
+    --rf-hover: #f7f3ea;
+    --rf-serif: Georgia, "Times New Roman", serif;
+    --rf-radius: 12px;
+
+    /* shell sizes, shared by both portals */
+    --sidebar-width: 260px;
+    --sidebar-collapsed-width: 80px;
+    --admin-sidebar-width: 260px;
+    --admin-sidebar-collapsed: 80px;
+    --admin-topbar-height: 64px;
+}
+
+
+/* =========================================================
+   1. SIDEBAR
+   ========================================================= */
+
+.sidebar,
+.admin-sidebar {
+    background: linear-gradient(180deg, var(--rf-navy) 0%, var(--rf-navy-deep) 100%) !important;
+}
+
+/* Brand row: same height as the topbar so the two bottom
+   borders form one line. */
+.sidebar .sidebar-brand,
+.admin-sidebar .admin-sidebar-header {
+    height: 64px !important;
+    flex: 0 0 64px !important;
+    gap: 12px !important;
+    padding: 0 20px !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.sidebar.sidebar--collapsed .sidebar-brand,
+.admin-sidebar.collapsed .admin-sidebar-header {
+    padding: 0 !important;
+    justify-content: center !important;
+}
+
+.sidebar .sidebar-brand-mark,
+.admin-sidebar .admin-logo {
+    width: 38px !important;
+    height: 38px !important;
+    flex: 0 0 38px !important;
+    border: 1px solid rgba(182, 155, 98, 0.6) !important;
+    border-radius: 10px !important;
+    background: rgba(182, 155, 98, 0.1) !important;
+    color: var(--rf-gold) !important;
+    font-family: var(--rf-serif) !important;
+    font-size: 19px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+}
+
+.sidebar .sidebar-brand-text strong,
+.admin-sidebar .admin-logo-text h2 {
+    color: #fff !important;
+    font-family: var(--rf-serif) !important;
+    font-size: 16px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.04em !important;
+    line-height: 1.1 !important;
+}
+
+.sidebar .sidebar-brand-text span,
+.admin-sidebar .admin-logo-text span {
+    margin-top: 4px !important;
+    color: #9da8b5 !important;
+    font-size: 10px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.16em !important;
+    line-height: 1 !important;
+    text-transform: uppercase !important;
+}
+
+/* Navigation: inset rounded rows in both portals. */
+.sidebar .sidebar-nav,
+.admin-sidebar nav {
+    gap: 2px !important;
+    padding: 14px 12px !important;
+}
+
+.sidebar .sidebar-nav-link,
+.admin-sidebar nav a {
+    min-height: 42px !important;
+    height: 42px !important;
+    gap: 12px !important;
+    padding: 0 12px !important;
+    border-radius: 8px !important;
+    color: #b9c2cd !important;
+    font-size: 13.5px !important;
+    font-weight: 500 !important;
+}
+
+.sidebar .sidebar-nav-link .sidebar-nav-label,
+.admin-sidebar nav a span {
+    font-size: 13.5px !important;
+}
+
+.sidebar .sidebar-nav-link:hover,
+.admin-sidebar nav a:hover {
+    background: rgba(255, 255, 255, 0.05) !important;
+    color: #fff !important;
+}
+
+.sidebar .sidebar-nav-link.active,
+.admin-sidebar nav a.active {
+    background: rgba(182, 155, 98, 0.14) !important;
+    color: #fff !important;
+    font-weight: 600 !important;
+}
+
+.sidebar .sidebar-nav-icon,
+.sidebar .sidebar-nav-icon svg,
+.admin-sidebar nav a svg {
+    width: 17px !important;
+    min-width: 17px !important;
+    height: 17px !important;
+    flex: 0 0 17px !important;
+    font-size: 17px !important;
+}
+
+.sidebar .sidebar-nav-link .sidebar-nav-icon svg,
+.admin-sidebar nav a svg {
+    color: #8f9aaa;
+}
+
+.sidebar .sidebar-nav-link:is(:hover, .active) .sidebar-nav-icon svg,
+.admin-sidebar nav a:is(:hover, .active) svg {
+    color: var(--rf-gold) !important;
+}
+
+/* Collapsed rail: icons centred. */
+.sidebar.sidebar--collapsed .sidebar-nav,
+.admin-sidebar.collapsed nav {
+    padding: 14px 12px !important;
+}
+
+.sidebar.sidebar--collapsed .sidebar-nav-link,
+.admin-sidebar.collapsed nav a {
+    justify-content: center !important;
+    padding: 0 !important;
+}
+
+.sidebar .sidebar-bottom {
+    padding: 14px 20px 18px !important;
+}
+
+.sidebar .sidebar-bottom-label {
+    font-family: var(--rf-serif) !important;
+    font-size: 12px !important;
+    letter-spacing: 0.04em !important;
+}
+
+.sidebar .sidebar-bottom-version {
+    font-size: 11px !important;
+}
+
+
+/* =========================================================
+   2. TOPBAR
+   ========================================================= */
+
+.app-topbar {
+    height: 64px !important;
+    flex: 0 0 64px !important;
+    padding: 0 24px !important;
+    background: #fff !important;
+    border-bottom: 1px solid var(--rf-line) !important;
+    box-shadow: none !important;
+}
+
+.app-topbar :is(.topbar-left, .admin-topbar-left) {
+    gap: 12px !important;
+    min-width: 0;
+}
+
+.app-topbar :is(.topbar-menu, .admin-menu-btn) {
+    width: 38px !important;
+    height: 38px !important;
+    flex: 0 0 38px !important;
+    border-radius: 9px !important;
+    background: transparent !important;
+    color: var(--rf-navy) !important;
+}
+
+.app-topbar :is(.topbar-menu, .admin-menu-btn) svg {
+    width: 19px !important;
+    height: 19px !important;
+    color: currentColor !important;
+}
+
+.app-topbar :is(.topbar-menu, .admin-menu-btn):hover {
+    background: var(--rf-hover) !important;
+    color: var(--rf-gold) !important;
+}
+
+.app-topbar .topbar-title {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.app-topbar .topbar-title-main {
+    margin: 0 !important;
+    overflow: hidden;
+    color: var(--rf-navy) !important;
+    font-family: var(--rf-serif) !important;
+    font-size: 17px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.01em !important;
+    line-height: 1.15 !important;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.app-topbar .topbar-title-sub {
+    display: block;
+    margin-top: 3px !important;
+    color: var(--rf-muted) !important;
+    font-size: 10.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.12em !important;
+    line-height: 1 !important;
+    text-transform: uppercase !important;
+    white-space: nowrap;
+}
+
+.app-topbar :is(.topbar-right, .admin-topbar-right) {
+    gap: 10px !important;
+}
+
+/* Bell: a round icon button in both portals. */
+.app-topbar :is(.topbar-right, .admin-topbar-right) .notification-button {
+    width: 40px !important;
+    height: 40px !important;
+    display: inline-grid !important;
+    place-items: center !important;
+    border-radius: 50% !important;
+    color: var(--rf-navy) !important;
+}
+
+.app-topbar :is(.topbar-right, .admin-topbar-right) .notification-button svg {
+    color: #5b6675 !important;
+}
+
+.app-topbar :is(.topbar-right, .admin-topbar-right) .notification-button:hover {
+    background: var(--rf-hover) !important;
+}
+
+.app-topbar :is(.topbar-right, .admin-topbar-right) .notification-button:hover svg {
+    color: var(--rf-gold) !important;
+}
+
+/* Account chip: avatar + name + role, identical for every role. */
+.app-topbar :is(.topbar-right, .admin-topbar-right) .profile-trigger {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    min-width: 0;
+    max-width: 240px;
+    height: 44px !important;
+    padding: 3px 12px 3px 3px !important;
+    border: 1px solid transparent !important;
+    border-radius: 999px !important;
+    background: transparent !important;
+    color: var(--rf-ink) !important;
+    text-align: left;
+}
+
+.app-topbar :is(.topbar-right, .admin-topbar-right) .profile-trigger:hover,
+.app-topbar :is(.topbar-right, .admin-topbar-right) .profile-trigger[aria-expanded="true"] {
+    border-color: var(--rf-line) !important;
+    background: #fbf9f4 !important;
+    translate: none !important;
+}
+
+.app-topbar .profile-trigger .profile-avatar {
+    width: 36px;
+    height: 36px;
+}
+
+.app-topbar .profile-trigger:hover .profile-avatar {
+    box-shadow: 0 0 0 3px var(--ui-gold-soft, rgba(182, 155, 98, 0.22));
+}
+
+.app-topbar .profile-trigger .profile-trigger-text strong {
+    color: var(--rf-navy) !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    line-height: 1.25 !important;
+}
+
+.app-topbar .profile-trigger .profile-trigger-text small {
+    margin-top: 1px !important;
+    color: var(--rf-muted) !important;
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+    opacity: 1 !important;
+}
+
+.topbar-divider {
+    height: 24px !important;
+    background: var(--rf-line) !important;
+}
+
+/* Keyboard focus: common.css removes outlines on topbar
+   buttons with !important; put the focus ring back. */
+.app-topbar button:focus-visible,
+.app-topbar .topbar-right button:focus-visible {
+    outline: 2px solid var(--rf-gold) !important;
+    outline-offset: 2px !important;
+}
+
+/* Account menu: house colours instead of the leftover blue. */
+.profile-dropdown {
+    min-width: 240px !important;
+    padding: 6px !important;
+    border: 1px solid var(--rf-line) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 18px 40px rgba(16, 27, 45, 0.16) !important;
+}
+
+.profile-dropdown-details {
+    padding: 10px 12px 12px !important;
+    border-bottom: 1px solid #efeae0 !important;
+    margin-bottom: 4px;
+}
+
+.profile-dropdown-details strong {
+    color: var(--rf-navy);
+    font-size: 14px;
+}
+
+.profile-dropdown-link,
+.profile-signout {
+    border: 0 !important;
+    border-radius: 8px !important;
+    padding: 10px 12px !important;
+    font-size: 13px !important;
+}
+
+.profile-dropdown-link svg {
+    color: var(--rf-gold);
+}
+
+.profile-dropdown-link:hover,
+.profile-dropdown-link:focus-visible {
+    background: var(--rf-hover) !important;
+    color: var(--rf-navy) !important;
+}
+
+.signout-confirm-dialog h3 {
+    color: var(--rf-navy);
+    font-family: var(--rf-serif);
+    font-weight: 600;
+}
+
+.signout-confirm-actions .signout-cancel {
+    border: 1px solid var(--rf-line);
+    background: #fff;
+    color: var(--rf-ink);
+}
+
+.signout-confirm-actions .signout-submit {
+    border: 1px solid #9a4f4f;
+    background: #9a4f4f;
+    color: #fff;
+}
+
+/* Phones: the avatar stands for the account; the bar keeps the
+   portal title readable instead of cutting it off. */
+@media (max-width: 640px) {
+    .app-topbar {
+        height: 60px !important;
+        flex-basis: 60px !important;
+        padding: 0 12px !important;
+    }
+
+    .app-topbar .profile-trigger .profile-trigger-text,
+    .app-topbar .topbar-divider {
+        display: none !important;
+    }
+
+    .app-topbar :is(.topbar-right, .admin-topbar-right) .profile-trigger {
+        padding: 3px !important;
+        height: 42px !important;
+    }
+
+    .app-topbar :is(.topbar-left, .admin-topbar-left) {
+        gap: 8px !important;
+    }
+
+    .app-topbar .topbar-title-main {
+        font-size: 16px !important;
+    }
+
+    .app-topbar .topbar-title-sub {
+        font-size: 9.5px !important;
+    }
+
+    .app-topbar :is(.topbar-right, .admin-topbar-right) {
+        gap: 4px !important;
+    }
+}
+
+
+/* =========================================================
+   3. PAGE HEADERS
+   Every module: optional gold eyebrow, serif title, muted
+   subtitle.
+   ========================================================= */
+
+:is(.dashboard-header h1,
+    .reports-header h2,
+    .accountability-header h1,
+    .audit-page > header h1,
+    .users-page > header h1,
+    .profile-security-header h1,
+    .borrow-header h1,
+    .student-requests-page .requests-header h1,
+    .inventory-title h2,
+    .requests-title h2,
+    .calendar-page-title h2,
+    .professor-page-header h1,
+    .scan-page > header h1) {
+    margin: 0 !important;
+    color: var(--rf-navy) !important;
+    font-family: var(--rf-serif) !important;
+    font-size: 30px !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.005em !important;
+    line-height: 1.15 !important;
+}
+
+:is(.dashboard-header > div > p,
+    .reports-header > div > p:not(.report-period),
+    .accountability-subtitle,
+    .audit-page > header p,
+    .users-page > header p,
+    .profile-security-header p,
+    .borrow-subtitle,
+    .student-requests-page .requests-subtitle,
+    .inventory-title p,
+    .requests-title p,
+    .calendar-page-title p,
+    .professor-page-header p,
+    .scan-page > header p) {
+    margin: 6px 0 0 !important;
+    color: var(--rf-muted) !important;
+    font-size: 14px !important;
+    font-weight: 400 !important;
+    line-height: 1.5 !important;
+}
+
+:is(.accountability-eyebrow,
+    .profile-security-header > span,
+    .inventory-title-label,
+    .professor-page-eyebrow) {
+    display: block;
+    margin: 0 0 6px !important;
+    color: var(--rf-gold-ink) !important;
+    font-size: 11px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.14em !important;
+    line-height: 1.2 !important;
+    text-transform: uppercase;
+}
+
+.reports-header .report-period {
+    margin-top: 8px !important;
+    color: var(--rf-gold-ink) !important;
+    font-size: 11px !important;
+    letter-spacing: 0.1em !important;
+}
+
+/* Pages that padded themselves inside the already padded
+   content area sat further in than every other page. */
+.admin-page > .inventory-page {
+    padding: 0 !important;
+}
+
+.profile-security-page {
+    margin: 0 !important;
+    padding: 0 0 40px !important;
+}
+
+/* The scanner header carried an icon tile no other page has. */
+.scan-page > header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+@media (max-width: 640px) {
+    :is(.dashboard-header h1,
+        .reports-header h2,
+        .accountability-header h1,
+        .audit-page > header h1,
+        .users-page > header h1,
+        .profile-security-header h1,
+        .borrow-header h1,
+        .student-requests-page .requests-header h1,
+        .inventory-title h2,
+        .requests-title h2,
+        .calendar-page-title h2,
+        .professor-page-header h1,
+        .scan-page > header h1) {
+        font-size: 25px !important;
+    }
+
+    :is(.dashboard-header > div > p,
+        .accountability-subtitle,
+        .audit-page > header p,
+        .users-page > header p,
+        .profile-security-header p,
+        .borrow-subtitle,
+        .student-requests-page .requests-subtitle,
+        .inventory-title p,
+        .requests-title p,
+        .calendar-page-title p,
+        .professor-page-header p,
+        .scan-page > header p) {
+        font-size: 13.5px !important;
+    }
+}
+
+/* Section headings on the student home match the serif
+   headings used in every other portal. */
+.page-content :is(.section-heading h2, .services-header h2, .announcements-header h2) {
+    font-family: var(--rf-serif) !important;
+    font-weight: 600 !important;
+}
+
+
+/* =========================================================
+   4. TYPE FLOOR
+   Measured on every route at 1440px and 390px: these were
+   8-10px. Labels go to 11px, body/meta to 11.5-12px, button
+   labels to at least 12px.
+   ========================================================= */
+
+/* Table headers everywhere */
+:is(.page-content, .admin-page) th {
+    font-size: 11px !important;
+    letter-spacing: 0.06em;
+}
+
+/* Status chips */
+:is(.status-badge, .inventory-status, .accountability-status, .qr-active-badge,
+    .signature-status, .scanner-mode-badge, .admin-card .status) {
+    font-size: 11px !important;
+}
+
+/* Uppercase labels and meta text */
+:is(.feature-number, .announcement-meta span, .announcement-meta time, .status-number span,
+    .requested-at, .accountability-item span, .accountability-student span, .borrow-item span,
+    .request-limit, .mobile-step-kicker, .scanner-step, .qr-card-eyebrow, .qr-summary-label,
+    .signature-card-label, .camera-placeholder span, .qr-scan-label span,
+    .calendar-weekdays > div, .mini-weekdays > div, .notification-badge) {
+    font-size: 11px !important;
+}
+
+.inventory-page :is(.col-item, .col-number, .col-available, .col-status) span:not(.inventory-status) {
+    font-size: 11px;
+}
+
+:is(.qr-security-note span, .input-label-with-icon, .profile-security-page small,
+    .accountability-page td span, .accountability-page td small) {
+    font-size: 11.5px !important;
+}
+
+/* Calendar event chips (9px before) */
+:is(.calendar-cell .calendar-event, .calendar-event .event-title) {
+    font-size: 11px !important;
+}
+
+/* Professor dashboard ran at 8-10px */
+.professor-stat-content span { font-size: 12px !important; }
+.professor-stat-content small { font-size: 11px !important; }
+.professor-request-info strong { font-size: 13px !important; }
+.professor-request-info span { font-size: 12px !important; }
+.professor-request-info small { font-size: 11px !important; }
+.professor-empty-state strong { font-size: 13px !important; }
+.professor-empty-state span { font-size: 12px !important; }
+:is(.professor-request-avatar, .professor-student-avatar) { font-size: 12px !important; }
+.professor-card-header p,
+.professor-quick-action p,
+.professor-quick-action span { font-size: 12px !important; }
+
+/* Button labels */
+:is(.accountability-view-btn, .view-btn, .action-btn, .action-btn span, .professor-review-btn,
+    .professor-view-all, .professor-header-calendar-btn, .professor-header-calendar-btn span,
+    .expand-table-btn, .scanner-actions button, .feature-button, .status-tab,
+    .accountability-filter, .scan-mode-tabs button, .professor-qr-mode-bar button,
+    .professor-request-actions :is(a, button), .qr-primary-btn, .toolbar-btn,
+    .inventory-toolbar-btn, .inventory-toolbar-btn span, .camera-placeholder button,
+    .scan-page form button) {
+    font-size: 12px !important;
+}
+
+.borrow-footer-actions .borrow-action-btn {
+    font-size: 13px !important;
+}
+
+/* Small action buttons get a comfortable hit area. */
+:is(.action-btn, .accountability-view-btn, .view-btn, .professor-review-btn) {
+    min-height: 32px;
+}
+
+
+/* =========================================================
+   5. TARGETED FIXES
+   ========================================================= */
+
+/* Inventory: item names were cut at 100px ("Stainless Steel ...")
+   although the column had room; show up to two lines. */
+@media (min-width: 901px) {
+    .inventory-page .item-name {
+        max-width: 320px !important;
+        display: -webkit-box !important;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        white-space: normal !important;
+        font-size: 13px !important;
+    }
+}
+
+/* Admin requests: a long item list made rows 8 lines tall.
+   Three lines here; the full list is in the request view. */
+@media (min-width: 901px) {
+    .admin-page .requests-table .request-items-cell {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 3;
+        line-clamp: 3;
+        overflow: hidden;
+        max-width: 320px;
+    }
+}
+
+/* Calendar chips: edit/delete used to sit inside every chip and
+   leave three letters of the title ("Foo..."). With a mouse they
+   now appear over the chip on hover or keyboard focus; on touch
+   screens they stay visible as before. */
+@media (hover: hover) and (pointer: fine) {
+    .calendar-event:has(.calendar-actions) {
+        position: relative;
+        padding-right: 8px !important;
+    }
+
+    .calendar-event .calendar-actions {
+        position: absolute;
+        top: 50%;
+        right: 3px;
+        translate: 0 -50%;
+        padding-left: 10px;
+        background: inherit;
+        border-radius: inherit;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity var(--ui-fast, 140ms) ease;
+    }
+
+    .calendar-event:is(:hover, :focus-within) .calendar-actions {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+/* Dashboard: requests by status as a ranked bar list
+   (components/admin/Dashboard/RequestsPieChart.jsx). */
+.status-bars {
+    padding: 4px 2px 6px;
+}
+
+.status-bars-total {
+    margin: 0 0 14px;
+    color: var(--rf-muted);
+    font-size: 13px;
+}
+
+.status-bars-total strong {
+    margin-right: 4px;
+    color: var(--rf-navy);
+    font-family: var(--rf-serif);
+    font-size: 26px;
+    font-weight: 600;
+}
+
+.status-bars-list {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.status-bars-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 5px 12px;
+    align-items: baseline;
+}
+
+.status-bars-name {
+    color: var(--rf-ink);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.status-bars-value {
+    color: var(--rf-navy);
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.status-bars-value small {
+    margin-left: 6px;
+    color: var(--rf-muted);
+    font-size: 11.5px;
+    font-weight: 500;
+}
+
+.status-bars-track {
+    grid-column: 1 / -1;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #f0ece3;
+}
+
+.status-bars-fill {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--rf-navy);
+    transition: width var(--ui-slow, 420ms) var(--ui-ease, ease);
+}
+
+.status-bars-row:hover .status-bars-fill {
+    background: var(--rf-gold);
+}
+
+.status-bars-empty {
+    margin: 0;
+    padding: 36px 0;
+    color: var(--rf-muted);
+    font-size: 13px;
+    text-align: center;
+}
+
+/* File pickers: styled button instead of the bare browser one. */
+input[type="file"] {
+    color: var(--rf-muted);
+    font-size: 13px;
+}
+
+input[type="file"]::file-selector-button {
+    margin-right: 12px;
+    padding: 8px 14px;
+    border: 1px solid var(--rf-line);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--rf-navy);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color var(--ui-base, 220ms) ease, border-color var(--ui-base, 220ms) ease;
+}
+
+input[type="file"]::file-selector-button:hover {
+    border-color: var(--rf-gold);
+    background: var(--rf-hover);
+}
+
+/* Dashboard bar chart legend (two series: Approved, Returned). */
+.chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+    margin: -4px 0 12px;
+    padding: 0;
+    list-style: none;
+    color: var(--rf-muted);
+    font-size: 12.5px;
+}
+
+.chart-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.chart-legend span {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+}
+
+/* Sidebar shadow left a pale band down the content edge in the
+   student/professor portals; the admin rail has none. */
+@media (min-width: 901px) {
+    .sidebar {
+        box-shadow: none !important;
+    }
+}
+
+.professor-quick-action strong {
+    font-size: 13.5px !important;
+}
+
+/* Inventory: rows with four actions (serialized items) wrap
+   inside the cell instead of running into its edge. */
+.inventory-page .inventory-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 6px;
+}
+
+/* Admin requests: icon-only row actions had 9px icons. */
+.admin-page .requests-table .action-buttons :is(button, a) {
+    min-width: 32px;
+    min-height: 32px;
+}
+
+.admin-page .requests-table .action-buttons svg {
+    width: 14px;
+    height: 14px;
+}
+
+/* Month grid: three chips plus the date used to overflow the
+   cell, cutting the third chip in half. */
+.calendar-cell .calendar-event {
+    margin-top: 4px !important;
+    padding: 4px 8px !important;
+    line-height: 1.35 !important;
+    border-radius: 6px;
+}
+
+/* Calendar page header button matches the other page actions. */
+.calendar-page-header :is(button, a) {
+    font-size: 13px;
+}
+
+
+/* =========================================================
+   6. PHONE TABLES AS CARDS
+   Admin requests hid the item, status and dates on phones
+   (and the hidden text still made rows 200px tall); activity
+   logs and accountability squeezed six columns into 360px.
+   Each row becomes a compact card: key facts first, action
+   on the right.
+   ========================================================= */
+
+@media (max-width: 700px) {
+    :is(.admin-requests-page .requests-table, .audit-table, .accountability-table) {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        border: 0 !important;
+    }
+
+    :is(.admin-requests-page .requests-table, .audit-table, .accountability-table) thead {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        overflow: hidden !important;
+        clip: rect(0 0 0 0) !important;
+        white-space: nowrap !important;
+    }
+
+    :is(.admin-requests-page .requests-table, .audit-table, .accountability-table) tbody {
+        display: block !important;
+    }
+
+    :is(.admin-requests-page .requests-table, .audit-table, .accountability-table) tbody tr {
+        display: grid !important;
+        gap: 6px 12px;
+        align-items: center;
+        padding: 14px 16px !important;
+        border-bottom: 1px solid #eee9df !important;
+        background: #fff;
+    }
+
+    :is(.admin-requests-page .requests-table, .audit-table, .accountability-table) tbody td {
+        display: block !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        height: auto !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        text-align: left !important;
+        visibility: visible !important;
+        overflow: visible !important;
+        white-space: normal !important;
+    }
+
+    /* Empty / loading rows stay a single centred line. */
+    :is(.admin-requests-page .requests-table, .audit-table, .accountability-table) tbody tr:has(td[colspan]) {
+        display: block !important;
+    }
+
+    :is(.admin-requests-page .requests-table, .audit-table, .accountability-table) tbody td[colspan] {
+        padding: 18px 0 !important;
+        text-align: center !important;
+    }
+
+    /* --- Admin borrow requests ------------------------------ */
+    .admin-requests-page .requests-table tbody tr {
+        grid-template-columns: auto auto 1fr auto;
+        grid-template-areas:
+            "id id id status"
+            "student student student student"
+            "items items items items"
+            "borrow return qty actions";
+    }
+
+    .admin-requests-page .requests-table td:nth-child(1) { grid-area: id; color: var(--rf-navy); font-weight: 700; }
+    .admin-requests-page .requests-table td:nth-child(2) { grid-area: student; color: var(--rf-ink); font-size: 14px; font-weight: 600; }
+    .admin-requests-page .requests-table td:nth-child(3) { grid-area: items; color: var(--rf-muted); font-size: 13px; }
+    .admin-requests-page .requests-table td:nth-child(4) { grid-area: qty; }
+    .admin-requests-page .requests-table td:nth-child(5) { grid-area: borrow; }
+    .admin-requests-page .requests-table td:nth-child(6) { grid-area: return; }
+    .admin-requests-page .requests-table td:nth-child(7) { grid-area: status; justify-self: end; }
+    .admin-requests-page .requests-table td:nth-child(8) { grid-area: actions; justify-self: end; }
+
+    .admin-requests-page .requests-table .request-items-cell {
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        overflow: hidden;
+    }
+
+    .admin-requests-page .requests-table :is(td:nth-child(4), td:nth-child(5), td:nth-child(6)) {
+        color: var(--rf-ink);
+        font-size: 12.5px;
+        white-space: nowrap !important;
+    }
+
+    .admin-requests-page .requests-table :is(td:nth-child(4), td:nth-child(5), td:nth-child(6))::before {
+        display: block;
+        color: var(--rf-muted);
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+    }
+
+    .admin-requests-page .requests-table td:nth-child(4)::before { content: "Qty"; }
+    .admin-requests-page .requests-table td:nth-child(5)::before { content: "Borrow"; }
+    .admin-requests-page .requests-table td:nth-child(6)::before { content: "Return"; }
+
+    /* --- Activity logs ------------------------------------- */
+    .audit-table tbody tr {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "user change"
+            "action action"
+            "record record"
+            "when when";
+    }
+
+    .audit-table td:nth-child(1) { grid-area: when; color: var(--rf-muted); font-size: 12px; }
+    .audit-table td:nth-child(2) { grid-area: user; }
+    .audit-table td:nth-child(3) { grid-area: action; }
+    .audit-table td:nth-child(4) { grid-area: record; font-size: 13px; }
+    .audit-table td:nth-child(5) { grid-area: change; align-self: start; }
+
+    .audit-table td:nth-child(4) :is(small, span) {
+        display: inline;
+        margin-left: 4px;
+    }
+
+    /* --- Accountability (5 columns for students, 6 for staff) */
+    .accountability-table tbody tr {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "who status"
+            "item item"
+            "issue issue"
+            "date action";
+    }
+
+    .accountability-table td:nth-last-child(6) { grid-area: who; }
+    .accountability-table td:nth-last-child(5) { grid-area: item; }
+    .accountability-table td:nth-last-child(4) { grid-area: issue; color: var(--rf-muted); font-size: 13px; }
+    .accountability-table td:nth-last-child(3) { grid-area: date; color: var(--rf-muted); font-size: 12px; }
+    .accountability-table td:nth-last-child(2) { grid-area: status; justify-self: end; }
+    .accountability-table td:nth-last-child(1) { grid-area: action; justify-self: end; }
+
+    /* Student view has no student column: item leads the card. */
+    .accountability-table tr:not(:has(td:nth-last-child(6))) {
+        grid-template-areas:
+            "item status"
+            "issue issue"
+            "date action";
+    }
+
+    .accountability-table-wrap,
+    .admin-requests-page .requests-table-wrapper,
+    .audit-table-wrap {
+        overflow: visible !important;
+    }
+}
+
+/* --- Inventory on phones ------------------------------------
+   The 825px table hid Status and every action behind a
+   sideways scroll. Rows become cards; the header stays as a
+   compact strip so select-all and column sorting still work. */
+@media (max-width: 700px) {
+    .inventory-page .inventory-table {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .inventory-page .inventory-table colgroup,
+    .inventory-page .inventory-table thead th:is(.col-image, .col-actions) {
+        display: none !important;
+    }
+
+    .inventory-page .inventory-table :is(thead, tbody) {
+        display: block !important;
+    }
+
+    .inventory-page .inventory-table thead tr {
+        display: flex !important;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 16px;
+        padding: 10px 16px !important;
+        border-bottom: 1px solid #eee9df;
+        background: #faf8f4;
+    }
+
+    .inventory-page .inventory-table thead th {
+        display: block !important;
+        width: auto !important;
+        min-width: 0 !important;
+        height: auto !important;
+        padding: 0 !important;
+        border: 0 !important;
+        position: static !important;
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+
+    .inventory-page .inventory-table tbody tr {
+        display: grid !important;
+        grid-template-columns: 28px 56px auto auto minmax(0, 1fr);
+        grid-template-areas:
+            "check img item item item"
+            "check img qty avail status"
+            "actions actions actions actions actions";
+        gap: 6px 12px;
+        align-items: center;
+        align-content: start;
+        height: auto !important;
+        min-height: 0 !important;
+        padding: 14px 16px !important;
+        border-bottom: 1px solid #eee9df;
+    }
+
+    .inventory-page .inventory-table tbody td {
+        display: block !important;
+        width: auto !important;
+        min-width: 0 !important;
+        height: auto !important;
+        min-height: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        position: static !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        text-align: left !important;
+    }
+
+    .inventory-page .inventory-table tbody tr:hover > td:first-child {
+        box-shadow: none !important;
+    }
+
+    .inventory-page .inventory-table td.col-checkbox { grid-area: check; align-self: start; padding-top: 4px !important; }
+    .inventory-page .inventory-table td.col-image { grid-area: img; align-self: start; }
+    .inventory-page .inventory-table td.col-item { grid-area: item; }
+    .inventory-page .inventory-table td.col-number { grid-area: qty; }
+    .inventory-page .inventory-table td.col-available { grid-area: avail; }
+    .inventory-page .inventory-table td.col-status { grid-area: status; justify-self: end; }
+    .inventory-page .inventory-table td.col-actions { grid-area: actions; }
+
+    .inventory-page .inventory-table td.col-image :is(img, div) {
+        max-width: 56px;
+        max-height: 56px;
+    }
+
+    .inventory-page .inventory-table .item-name {
+        max-width: none !important;
+        display: -webkit-box !important;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        line-clamp: 2;
+        white-space: normal !important;
+        font-size: 14px !important;
+    }
+
+    .inventory-page .inventory-table :is(td.col-number, td.col-available) {
+        white-space: nowrap;
+        font-size: 13px;
+    }
+
+    .inventory-page .inventory-table :is(td.col-number, td.col-available)::before {
+        margin-right: 4px;
+        color: var(--rf-muted);
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .inventory-page .inventory-table td.col-number::before { content: "Total"; }
+    .inventory-page .inventory-table td.col-available::before { content: "Available"; }
+
+    .inventory-page .inventory-table .inventory-actions {
+        justify-content: flex-start !important;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .inventory-page .inventory-table .inventory-actions .action-btn {
+        min-height: 36px;
+        padding: 0 12px;
+    }
+}
+
+/* --- Users --------------------------------------------------- */
+.users-table-wrap td:nth-child(3) {
+    text-transform: capitalize;
+}
+
+.users-table-wrap td:nth-child(6) {
+    white-space: nowrap;
+}
+
+@media (min-width: 901px) {
+    /* Emails broke mid-word over three lines. */
+    .users-table-wrap td:nth-child(2) small {
+        display: block;
+        max-width: 230px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        overflow-wrap: normal;
+        word-break: normal;
+    }
+}
+
+/* --- Borrow Items ------------------------------------------- */
+/* Card headings in the serif used by every other card. */
+.borrow-page h2:has(> .desktop-borrow-copy) {
+    color: var(--rf-navy);
+    font-family: var(--rf-serif) !important;
+    font-weight: 600 !important;
+}
+
+.borrow-page .inventory-view-controls :is(.inventory-view-btn, .expand-table-btn) {
+    min-height: 38px;
+    font-size: 13px !important;
+}
+
+
+/* =========================================================
+   7. DIALOGS AND MENUS
+   ========================================================= */
+
+/* Inventory dialogs (add, edit, delete, assets, inspection,
+   maintenance, physical count, availability) used save-btn /
+   cancel-btn / delete-btn, which no stylesheet defined, so
+   they rendered as bare browser buttons. */
+.admin-page :is(.save-btn, .cancel-btn, .delete-btn, .maintenance-retire) {
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 0 16px;
+    border: 1px solid var(--rf-line);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--rf-ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.admin-page .save-btn {
+    border-color: var(--rf-navy);
+    background: var(--rf-navy);
+    color: #fff;
+}
+
+.admin-page .save-btn:not(:disabled):hover {
+    border-color: #213650;
+    background: #213650;
+}
+
+.admin-page .cancel-btn:not(:disabled):hover {
+    border-color: #d6cfc1;
+    background: var(--rf-hover);
+}
+
+.admin-page :is(.delete-btn, .maintenance-retire) {
+    border-color: #eccaca;
+    background: #fbf3f3;
+    color: #9a4f4f;
+}
+
+.admin-page :is(.delete-btn, .maintenance-retire):not(:disabled):hover {
+    border-color: #dfb6b6;
+    background: #f5dada;
+}
+
+.admin-page :is(.save-btn, .cancel-btn, .delete-btn, .maintenance-retire):disabled {
+    opacity: 0.6;
+}
+
+.admin-page .modal-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+/* Inventory dialog close button and modal-btn labels (11px). */
+.inventory-page .modal-btn {
+    min-height: 38px;
+    font-size: 13px !important;
+}
+
+/* Layering. On desktop the student/professor sidebar sat at
+   z-index 9999 even though it never overlaps the page, so
+   dialogs and confirmations left it undimmed; the request
+   dialog (999) even opened under the topbar (1000). The
+   phone drawer keeps its high z-index. */
+@media (min-width: 901px) {
+    .layout .sidebar {
+        z-index: 900 !important;
+    }
+}
+
+.student-requests-page .modal-overlay,
+.professor-modal-overlay {
+    z-index: 3500 !important;
+}
+
+/* Notifications: house colours instead of the leftover blue. */
+.notification-panel {
+    border-color: var(--rf-line) !important;
+    border-radius: 12px !important;
+    box-shadow: 0 18px 40px rgba(16, 27, 45, 0.16) !important;
+}
+
+.notification-panel > header {
+    border-bottom-color: #efeae0 !important;
+}
+
+.notification-panel h3 {
+    color: var(--rf-navy);
+    font-family: var(--rf-serif);
+    font-weight: 600;
+}
+
+.notification-panel header button,
+.notification-state button {
+    color: var(--rf-gold-ink) !important;
+    font-weight: 600;
+}
+
+.notification-panel header button:hover {
+    text-decoration: underline;
+}
+
+.notification-item {
+    border-bottom-color: #f2eee6 !important;
+}
+
+.notification-item:hover {
+    background: #fbf9f4 !important;
+}
+
+.notification-item.unread {
+    background: #fbf7ee !important;
+}
+
+.notification-item.unread .notification-indicator {
+    background: var(--rf-gold) !important;
+}
+
+.notification-item strong {
+    color: var(--rf-navy) !important;
+}
+
+.notification-item time {
+    color: #8a8275 !important;
+    font-size: 11px !important;
+}
+
+@media (max-width: 640px) {
+    .notification-panel {
+        top: 66px !important;
+    }
+}
