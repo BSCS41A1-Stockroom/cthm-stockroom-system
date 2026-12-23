@@ -1,6 +1,7 @@
 "use strict";
 
-async function createTransactionReceipt(client, { requestId, receiptType, returnId = null, createdBy = null }) {
+// transactionMethod is "qr" (borrower's QR scanned) or "manual"; a manual claim carries its reason.
+async function createTransactionReceipt(client, { requestId, receiptType, returnId = null, createdBy = null, transactionMethod = null, manualReason = null }) {
   const hasValidReturnId = /^[1-9]\d*$/.test(String(returnId ?? ""));
   if (!client || !/^[1-9]\d*$/.test(String(requestId)) || !["claim", "return"].includes(receiptType)
       || (receiptType === "return" ? !hasValidReturnId : returnId != null)) throw new TypeError("A valid receipt transaction is required.");
@@ -10,6 +11,7 @@ async function createTransactionReceipt(client, { requestId, receiptType, return
        'requestId',request.id,'studentName',request.student_name,'studentId',request.student_id,
        'borrowDate',request.borrow_date,'returnDate',request.return_date,'purpose',request.purpose,
        'processedBy',processor.full_name,
+       'transactionMethod',$5::text,'manualReason',$6::text,
        'items',CASE WHEN $2='claim' THEN
          (SELECT COALESCE(jsonb_agg(jsonb_build_object('inventoryId',item.inventory_id,'name',inventory.item_name,
            'quantity',item.quantity,'assets',(SELECT COALESCE(jsonb_agg(jsonb_build_object('assetNumber',asset.asset_number,'serialNumber',asset.serial_number) ORDER BY asset.asset_number),'[]'::jsonb)
@@ -25,7 +27,7 @@ async function createTransactionReceipt(client, { requestId, receiptType, return
        FROM public.borrow_requests request LEFT JOIN public.profiles processor ON processor.user_id=$4
       WHERE request.id=$1
      ON CONFLICT DO NOTHING RETURNING *`,
-    [requestId, receiptType, returnId, createdBy]
+    [requestId, receiptType, returnId, createdBy, transactionMethod, manualReason]
   );
   if (result.rowCount) return result.rows[0];
   const existing = await client.query(`SELECT * FROM public.transaction_receipts WHERE request_id=$1 AND (($2='claim' AND receipt_type='claim') OR ($2='return' AND return_id=$3))`, [requestId, receiptType, returnId]);

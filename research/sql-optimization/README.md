@@ -1,5 +1,345 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 12 — December 23, 2026: a submission's writes in two statements
+
+`withValidation` (`server/controllers/borrowController.js`) checks a submitted borrowing request and then writes it. Submitting a request and rescheduling one (which submits its replacement) both go through it.
+- **Before:** seven write statements after the checks: the request (`INSERT … RETURNING *`), the borrower's signature, the professor authorization row (returning its review token), the items and the reserved units (round 7: one statement each), the audit entry, and the notices (round 10: one statement). Six without a signature.
+- **Now:** two (`persistSubmission`):
+  1. `SAVE_SUBMISSION` writes the request, signature, authorization, items (in submission order) and reservations as data-modifying CTEs. It returns the request row as `RETURNING *` did, plus the review token. Foreign keys are checked at the end of the statement, when the request row exists. The request's BEFORE INSERT trigger runs per row as before, and the low-stock AFTER trigger fires at the end of statement 1, before the submission's notices.
+  2. `auditWithNotices` (`server/utils/actionRecord.js`, new) writes the audit entry and the notices as one statement: `AUDIT_WITH_NOTICES` = the audit INSERT in a CTE in front of round 10's `NOTIFY_ALL`.
+  - The audit entry stores the returned row as JavaScript serializes it (ids as text, ISO timestamps), so it has to wait for that row: two statements, not one.
+- `writeAuditLog` and `notifyAll` send exactly what they sent before. Their text and values were moved into `AUDIT_INSERT`/`auditValues` (`utils/auditLog.js`) and `noticeRows`/`noticesJson` (`utils/notifications.js`) so they can be shared.
+- The checks before the writes are unchanged. The original tail is kept unchanged in `server/benchmarks/submissionTailBaseline.js`. No migration is needed.
+
+**Finding: the benchmark's profiles lacked the live indexes.**
+- The synthetic `profiles` (shared by every round's harness) had only their primary key. The live table, read-only, also has `profiles_role_active_idx (role, is_active)` (migration 009) and partial indexes for active professors and staff by department.
+- So the notices' lookup of the admins read all 20,050 synthetic profiles. On the server the notices statement took 2.29 ms without those indexes and 0.45 ms with them; with the audit entry in front, 2.59 ms → 0.44 ms (median of 15 EXPLAIN ANALYZE runs).
+- `submissionIndexes` (`benchmarks/submissionTailSupport.js`) now adds them. `profiles_professor_section_idx` is left out because the synthetic profiles have no `section_id`.
+- The first full run, made without them, is kept as evidence. Original medians, first run → second run: 1 item 4.67 ms → 2.69 ms, 2 items 5.29 ms → 2.87 ms, 3 items 4.89 ms → 2.89 ms, 10 items 5.22 ms → 3.42 ms. A ÷ B in the first run: 1.06×, 1.06×, 1.08×, 1.04×.
+- Round 10's notice benchmark had the same gap in both versions. It was not re-measured.
+
+Harness `benchmarks/submissionTail.js` (`npm run benchmark:sql:submission`):
+- Design: {original, round 12} × {live indexes, + 050–052}, for one submission with K items and the borrower's signature (7,712 bytes, the live median).
+- Data: 100,000 synthetic requests; the written tables have the live columns, defaults, checks, foreign keys and insert triggers.
+- 30 timed runs and 5 warm-ups per cell, in shuffled order, on one pooled connection.
+- Each run: sequences reset, BEGIN, inventory rows locked (untimed), the tail (timed), ROLLBACK.
+- Before timing, every row both versions wrote was identical in every workload.
+- Bootstrap 95% CIs (5,000 resamples) of the ratio of medians.
+
+| Items | Statements | Live indexes A → B, A ÷ B | + 050–052 C → D, C ÷ D | Modelled at 30.8 ms RTT |
+| --- | --- | --- | --- | --- |
+| 1 | 7 → 2 | 2.69 ms → 2.72 ms, 0.99× (CI 0.95–1.07) | 2.65 ms → 2.55 ms, 1.04× (CI 0.93–1.13) | 218 ms → 64.3 ms |
+| 2 | 7 → 2 | 2.87 ms → 2.60 ms, 1.10× (CI 1.04–1.20) | 2.97 ms → 2.77 ms, 1.07× (CI 1.01–1.13) | 218 ms → 64.2 ms |
+| 3 | 7 → 2 | 2.89 ms → 2.62 ms, 1.10× (CI 1.02–1.16) | 2.95 ms → 2.74 ms, 1.08× (CI 0.97–1.17) | 218 ms → 64.2 ms |
+| 10 | 7 → 2 | 3.42 ms → 3.00 ms, 1.14× (CI 0.96–1.23) | 3.52 ms → 3.11 ms, 1.13× (CI 1.01–1.24) | 219 ms → 64.6 ms |
+
+- Faster with 95% confidence in 4/8 comparisons, slower in 0, no clear difference in 4. On the database alone the gain is small, and one item (the live system's most common case) shows no clear difference.
+- One EXPLAIN per workload shows more server time for round 12 in 7 of 8 workloads: the larger statement plans slower in all of them.
+- The gain is the five saved round trips: 218 ms → 64.3 ms per submission at the measured round trip (model).
+
+**Whole actions (statements counted by driving the real server over HTTP at b2edb7e and after, local copy of the live schema, fictional data):**
+- submission: create, 1 item: 25 → 20 (−5, about 154 ms at the measured round trip, model).
+- submission: create, 2 items: 25 → 20 (−5, about 154 ms at the measured round trip, model).
+- submission: create, 3 items: 25 → 20 (−5, about 154 ms at the measured round trip, model).
+- reschedule, 1 item: 36 → 31 (−5, about 154 ms at the measured round trip, model).
+- reschedule, 2 items: 36 → 31 (−5, about 154 ms at the measured round trip, model).
+- reschedule, 3 items: 36 → 31 (−5, about 154 ms at the measured round trip, model).
+- The other 42 counted actions are unchanged.
+
+**Live database (read-only, 2026-12-23 11:17 UTC):** 26 requests (17 with 1 item, 9 with 2), 6 borrower signatures (7,283–7,712 bytes), 21 submissions in the audit log, 1 active admin (so 2 notices per submission; the benchmark writes 3).
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip. From this PC to the live Supabase pooler, `SELECT 1` takes a median of 30.8 ms (p95 33.8 ms, 60 runs, read-only, 2026-12-23 11:25 UTC). The Vercel function's region is not in the repository.
+
+Tests on 23 Dec:
+- Server `npm test`: 234 passed. New unit tests cover the two statements with their values, a submission without a signature, and the audit-and-notices helper (order, skipped targets, no notices, incomplete entries).
+- `test:sql:submission`: 11 passed, both index states, covering:
+  - 1, 2, 3 and 10 items: the same returned row and rows, 2 statements against 7;
+  - an item listed twice; no signature (6 against 2); a reschedule;
+  - the low-stock trigger's notices before the submission's;
+  - a refused academic assignment and a missing item: the same error, nothing written.
+- `test:sql:writepath` 9, `test:sql:overhead` 13, `test:sql:expiry` 11 and `test:sql:job` 1 passed.
+- It caught 17 of 17 deliberate mutations; the no-op control survived.
+- The process harness (263 checks over every role) passes against the changed server.
+
+Not tested: concurrent submissions (they wait on the same inventory locks in both versions; not timed); the 17 check statements and COMMIT are not timed; the production round trip. Still waiting for the team's decision: the `calendar_events(borrow_request_id)` index (round 11), the template's embedded fonts (round 9), rebuilding the round 8 report, the global closure lock (round 7), the calendar RLS rule.
+
+Raw report (locally ignored, `research/sql-results/`): `submission-tail-2026-12-23T11-36-10-275Z-b1b918.json` — SHA-256 `5d385b3df6bf7f4a63f394e8ae853ebb81886e7a2acaba2ef6ffbdf96ab4c354`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round12-Report-2026-12-23.docx` (SHA-256 `bb7e2c409564ea801bbe379e752eb789f34206b0f78df7ef44fe3b7cde51b9aa`), `LMO-SQL-Optimization-Round12-Data-2026-12-23.xlsx` (SHA-256 `8d152889555d0240957f8e11bf9df74bc0f5a0db023beea9bbd3e930cfc6da83`). Build scripts, statement counts, live checks, the notice probe, the first run's raw file, the mutation run and the presentation demo (`demo/live-demo.js`, tested output alongside) are in `report-build-2026-12-23-round12/`.
+
+## Round 11 — December 23, 2026: expiring requests in one statement
+
+`processExpiredRequests` (`server/controllers/overdueController.js`) expires borrowing requests nobody picked up by their date. The nightly job runs it, and since round 10 so does the first request list, form check, submission, status change or reschedule after a request falls due.
+- **Before:** BEGIN, try-lock, `SELECT … FOR UPDATE`, then for each expired request: lock its items, give each item's reserved units back (`releaseReservedItems`), mark it Expired, delete its calendar events, notify the student, write the audit entry; COMMIT. That is 4 + 5 or 6 statements per request (6 with an account to notify).
+- **Now:** the same BEGIN, try-lock and SELECT, then one statement of nine common table expressions for all the expired requests, then COMMIT: 5 statements however many expire, 4 (unchanged) when none do.
+  - Items are locked request by request in item order (`MATERIALIZED … ORDER BY … FOR UPDATE`); inventory rows in id order; reserved units are subtracted once per row as the sum over the requests.
+  - The notices and audit entries are inserted in the original order (`unnest … WITH ORDINALITY`, `ORDER BY ord`), so their ids come out as before.
+  - Where a row holds fewer reserved units than the requests give back, the server rolls back the whole transaction and names the request the original would have stopped at (`Inventory reservation is inconsistent for expired request '…'.`), as before.
+- The inventory triggers stay quiet: the audit trigger skips the server's writes (`auth.uid()` is null), and the low-stock trigger fires only when available units fall.
+- The original function is kept unchanged in `server/benchmarks/expiryBatchBaseline.js`. No migration is needed.
+
+**Finding: the original read two whole tables per request.** Under the live indexes (synthetic 100,000 requests, 199,923 items, 143,332 events):
+- `calendar_events` has no index that starts with `borrow_request_id` that a plain `WHERE borrow_request_id = $1` can use: the only one is partial (`event_type IN ('borrowing','return_due')`). Each request's event delete was a sequential scan: 11.9 ms, 3,111 pages.
+- `borrow_request_items` has only an `(inventory_id, request_id)` index, so locking one request's items walked all of it: 3.28 ms, 773 pages (0.03 ms with migration 050's `(request_id, inventory_id)`).
+- Round 11 reads each once for all the expired requests. With one request there is nothing to share, and it plans one larger statement (1.65 ms planning).
+
+Harness `benchmarks/expiryBatch.js` (`npm run benchmark:sql:expiry`): {original, round 11} × {live indexes, + 050–052}, 30 timed runs and 5 warm-ups per cell in shuffled order, one pooled connection whose COMMIT becomes ROLLBACK. Before timing, the rows each version would commit were identical (hash) in every workload. Bootstrap 95% CIs (5,000 resamples) of the ratio of medians.
+
+| Due | Statements | Live indexes A → B, A ÷ B | + 050–052 C → D, C ÷ D | Modelled at 32.0 ms RTT |
+| --- | --- | --- | --- | --- |
+| 0 | 4 → 4 | 0.58 ms → 0.59 ms, 0.99× (CI 0.83–1.11) | 0.44 ms → 0.44 ms, 1.01× (CI 0.90–1.10) | 129 ms → 129 ms |
+| 1 | 10 → 5 | 19.3 ms → 20.2 ms, 0.95× (CI 0.89–0.99) | 15.1 ms → 16.8 ms, 0.90× (CI 0.85–0.93) | 340 ms → 180 ms |
+| 3 | 22 → 5 | 59.5 ms → 37.9 ms, 1.57× (CI 1.46–1.65) | 46.2 ms → 20.1 ms, 2.30× (CI 2.09–2.50) | 764 ms → 198 ms |
+| 10 | 64 → 5 | 171 ms → 34.3 ms, 4.99× (CI 4.86–5.24) | 147 ms → 19.8 ms, 7.42× (CI 6.43–8.05) | 2.22 s → 194 ms |
+| 30 | 184 → 5 | 525 ms → 38.2 ms, 13.7× (CI 12.24–14.29) | 439 ms → 22.1 ms, 19.8× (CI 18.54–20.27) | 6.42 s → 198 ms |
+
+- Faster with 95% confidence in 6/10 comparisons; **slower in 2** (1 due, live indexes: 0.95×; 1 due, with 050–052: 0.90×). One expired request at a time is the live system's usual case: on the database alone round 11 is slightly slower there, and the five saved round trips outweigh that on every modelled network, 1 ms included (29.3 ms → 25.2 ms); break-even is a round trip of about 0.19 ms (0.34 ms with 050–052).
+
+**Index probe (not proposed as a migration yet; decision for the team):** an index on `calendar_events(borrow_request_id)`, under the live indexes, 15 runs per cell:
+
+| Due | Original without → with | Round 11 without → with | Original ÷ round 11 |
+| --- | --- | --- | --- |
+| 1 | 20.5 ms → 8.11 ms | 21.8 ms → 8.14 ms | 0.94× → 1.00× |
+| 10 | 179 ms → 55.3 ms | 36.7 ms → 22.3 ms | 4.87× → 2.48× |
+| 30 | 565 ms → 163 ms | 41.1 ms → 25.0 ms | 13.7× → 6.50× |
+
+- The event delete becomes an index scan (0.03–0.14 ms). The index helps the original most; round 11 stays faster from 10 due, and equal at 1.
+
+**Whole actions (statements counted by driving the real server over HTTP at 24331fd and after, local copy of the live schema, fictional data):**
+- list: staff (1 due, expired): 13 → 8 (−5, about 160 ms at the measured round trip, model).
+- list: staff (3 due, expired): 25 → 8 (−17, about 545 ms at the measured round trip, model).
+- overdue job (3 expired: K=1,2,3): 34 → 17 (−17, about 545 ms at the measured round trip, model).
+- The other 42 counted actions are unchanged (nothing due).
+
+**Live database (read-only, 2026-12-23 10:30 UTC):** 26 requests (1 borrowed, 7 expired, 3 rejected, 15 returned); 0 expirable now. Every past expiry run expired exactly one request (5 runs); expired requests held 1 item (5) or 2 (2); 2 had no account to notify. Neither the `borrow_request_id` event index nor a request-first item index exists live.
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip. From this PC to the live Supabase pooler, `SELECT 1` takes a median of 32.0 ms (p95 33.8 ms, 60 runs, read-only, 2026-12-23 10:39 UTC). The Vercel function's region is not in the repository.
+
+Tests on 23 Dec:
+- Server `npm test`: 229 passed (new unit tests: same statements for 1 or 300 requests, none when nothing expired, the named request on a short reservation).
+- `test:sql:expiry`: 11 passed, both index states, covering:
+  - 0, 1, 2, 5 and 25 expired requests (same rows, statement counts as above), and each active status alone;
+  - an item listed twice, a request without an account, a notice that already exists;
+  - short reservations: an exact fit, the second request short, no reservation recorded (same error, same request named, nothing committed);
+  - another session holding the expiry lock;
+  - reserved units and an item quantity changed by another session while the expiry waits for its row lock (both versions see the committed values).
+- `test:sql:overhead`: 13 passed; `test:sql:job` passes.
+- It caught 16 of 18 deliberate mutations; the no-op control survived. Survivors: “items: locked in the plan's order”, “inventory: not locked before the update” — lock order, which one session cannot observe.
+- The process harness (263 checks over every role) passes against the changed server.
+
+Not tested: whether the new lock order avoids deadlocks with other paths (argued: inventory rows in id order, as the other multi-row paths lock them since round 8); lock waiting and COMMIT are not timed; the production round trip. Still waiting for the team's decision: the `calendar_events(borrow_request_id)` index (this round), the template's embedded fonts (round 9), rebuilding the round 8 report, the global closure lock (round 7), the calendar RLS rule.
+
+Raw report (locally ignored, `research/sql-results/`): `expiry-batch-2026-12-23T10-29-42-678Z-1a4a6f.json` — SHA-256 `1a2204042515547af9d46bffa015b88022491ae56cb843c3eb67de239e2ac86e`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round11-Report-2026-12-23.docx` (SHA-256 `a494f631cbf7c875e50d848a72982133d9d0abfbbe68d252a1173ba3fadf71f1`), `LMO-SQL-Optimization-Round11-Data-2026-12-23.xlsx` (SHA-256 `b46d092b9bca0d9ef4e508e2b785f48cdae8f19506fd83152f6aade90cb34ff3`). Build scripts, statement counts, live checks, the index probe, the mutation run and the presentation demo (`demo/live-demo.js`, tested output alongside) are in `report-build-2026-12-23-round11/`.
+
+## Round 10 — December 23, 2026: the lazy expiry and an action's notices
+
+Work that many actions repeat, whatever the request:
+- **Lazy expiry.** Five handlers in `server/controllers/borrowController.js` (request list, form check, submission, status change, reschedule) called `processExpiredRequests` first: BEGIN, try-lock, `SELECT … FOR UPDATE`, COMMIT — 4 statements even when nothing has expired (almost always).
+  - They now call `expireDueRequests` (`server/controllers/overdueController.js`). It asks one read-only question first and runs the unchanged original only when a request is due: 4 → 1 statement in the usual case, +1 when a request is due.
+  - The question is `LEAST(min(borrow_date) per active status) < today (Manila)`: each `min()` reads one entry of the live `borrow_requests_status_dates_idx`.
+  - The nightly job still calls `processExpiredRequests`.
+- **Notices.** `notifyAll` (`server/utils/notifications.js`) sends two or more notices of one action as one `INSERT … SELECT` over a JSON array read into typed columns (`jsonb_to_recordset … WITH ORDINALITY`), ordered by the notice's position.
+  - It finds the same recipients with the same conditions (active profiles; role; department and role) and skips the same missing targets.
+  - It checks every entry before sending anything. One notice keeps its original statement.
+  - Changed: professor authorization 3 → 1, staff verification 2 → 1, submission 2 → 1, cancellation of a validated request 3 → 1, release without the QR 2 → 1.
+
+**Finding: `EXISTS` was the wrong probe.** The first version asked `SELECT EXISTS (… status IN (…) AND borrow_date < today)`.
+- The planner expects a match and plans a sequential scan that stops at the first one. When nothing is due (the usual case) it reads the whole table.
+- At 100,000 requests: 15.8 ms and 2,223 pages, against 0.02 ms for the original's own SELECT (index).
+- The `min()` form reads 9 pages (0.055 ms) at any size.
+
+**Second plan lesson (notices):** reading the JSON fields inside the profile scan's filter re-read them for each of 20,000 profiles: 4.000 ms server-side against 3.242 ms for the three original statements; typed columns once per notice: 3.369 ms (planning + execution, median of 35, local).
+- Live (read-only, 26 requests): every form is a few hundredths of a millisecond.
+
+The originals are kept: `processExpiredRequests` is unchanged, and `server/benchmarks/actionOverheadBaseline.js` makes the notice calls the handlers made. No migration is needed.
+
+Harness `benchmarks/actionOverhead.js` (`npm run benchmark:sql:overhead`, support in `actionOverheadSupport.js`):
+- Expiry runs go through a counting pool whose COMMIT becomes ROLLBACK. Notices run inside a rolled-back transaction. One pooled connection.
+- Vacuum: before each workload; between runs only a plain VACUUM after runs that wrote rows. A first full run that ran `VACUUM (ANALYZE)` after every run is not used: the ANALYZE added about 2 ms to the next run's first statement (measured).
+- Before timing, the rows each version would commit or wrote were identical in every workload.
+
+| Code | Case | Statements | Live indexes A → B, A ÷ B | + 050–052 C ÷ D | Modelled at 33.1 ms RTT |
+| --- | --- | --- | --- | --- | --- |
+| lazy expiry | 0 due | 4 → 1 | 0.700 → 0.610 ms, 1.15× (CI 1.05–1.28) | 0.97× (CI 0.95–0.99) | 133 ms → 33.8 ms |
+| lazy expiry | 1 due | 10 → 11 | 17.937 → 18.709 ms, 0.96× (CI 0.92–1.00) | 0.98× (CI 0.88–1.10) | 349 ms → 383 ms |
+| lazy expiry | 10 due | 64 → 65 | 181.763 → 179.903 ms, 1.01× (CI 0.94–1.07) | 1.00× (CI 0.96–1.07) | 2.30 s → 2.33 s |
+| notices | submission | 2 → 1 | 2.830 → 2.793 ms, 1.01× (CI 0.89–1.09) | 0.99× (CI 0.91–1.05) | 69.1 ms → 35.9 ms |
+| notices | professor authorization | 3 → 1 | 4.187 → 4.129 ms, 1.01× (CI 0.95–1.10) | 1.02× (CI 0.89–1.16) | 104 ms → 37.3 ms |
+| notices | staff verification | 2 → 1 | 2.308 → 2.497 ms, 0.92× (CI 0.88–1.01) | 0.97× (CI 0.92–1.03) | 68.6 ms → 35.6 ms |
+| notices | cancellation (validated) | 3 → 1 | 3.876 → 3.817 ms, 1.02× (CI 0.91–1.14) | 1.02× (CI 0.93–1.09) | 103 ms → 37.0 ms |
+
+- Faster with 95% confidence in 1/14 comparisons; slower in 1 (lazy expiry 0 due with 050–052 0.97×).
+- With requests due, round 10 sends one statement more and then does the original's work.
+
+**Whole actions (statements counted by driving the real server over HTTP at 7a568ff and after, local copy of the live schema, fictional data, nothing due):**
+- Each action that runs the expiry check saves 3: form check 3, submission 4 (with its notices), each request list 3, QR release 3, release without QR 4, staff rejection 3.
+- Notices alone: professor authorization 2, verification 1, cancellation of a validated request 2.
+- Approval, return, withdrawal, professor rejection and the nightly job are unchanged (controls).
+- A one-item request from form check to return: 143 → 130 statements, 13 round trips, about 431 ms at the measured round trip (model).
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip.
+- From this PC to the live Supabase pooler, `SELECT 1` takes a median of 33.1 ms (p95 40.9 ms, 60 runs, read-only, 2026-12-22 23:44 UTC).
+- The Vercel function's region is not in the repository, so the production round trip is unknown.
+
+Tests on 23 Dec:
+- Server `npm test`: 227 passed.
+- `test:sql:overhead`: 13 passed, both index states, covering:
+  - nothing due (nothing committed, 4 → 1);
+  - 1, 3 and 10 due, and one due request alone in each active status (same rows, +1);
+  - another session holding the expiry lock;
+  - each action's notices (same rows in id order and as a set);
+  - inactive and missing recipients, one notice (same statement), none;
+  - invalid entries and malformed ids.
+- It caught 19 of 20 deliberate mutations; the no-op control passed. The survivor (notifyAll: no ORDER BY (order left to the plan)) is unobservable: the plan already keeps array order.
+- The process harness (263 checks over every role) passes against the changed server.
+
+Not timed: lock waiting, COMMIT. Not changed: the nightly job's expiry; notices separated by other statements (a return's incident notices, the low-stock trigger). Still waiting for the team's decision: the template's embedded fonts (round 9), rebuilding the round 8 report with full code sections, the global closure lock (round 7).
+
+Raw report (locally ignored, `research/sql-results/`): `action-overhead-2026-12-22T23-37-58-908Z-8d275e.json` — SHA-256 `5a35e9301837a36d1e6d5b7f29c45fbfdc2c31051e69e60786295137b169eb34`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round10-Report-2026-12-23.docx` (SHA-256 `f9378af98b8454ec81dd59f0973440de44fe815bf2066fae5c1142fe95beff4a`), `LMO-SQL-Optimization-Round10-Data-2026-12-23.xlsx` (SHA-256 `3e9ef4c9932ce4f0580cb77184a62da0334ea727c6e0c7bdc6c6e12687c6a11d`). Build scripts, statement counts, the round-trip and probe-plan measurements, and the presentation demo (`demo/live-demo.js`, tested output alongside) are in `report-build-2026-12-23-round10/`.
+
+## Round 9 — December 23, 2026: return lines and the form archive
+
+Two places still sent more statements than they need:
+- **Return lines.** `recordReturnItems`, taken out of `processBorrowingReturn` in `server/controllers/borrowController.js`, sent 2 statements per returned item (an INSERT of the line, an UPDATE of the counters). For two or more items it now sends 2 statements in all:
+  - `INSERT … SELECT FROM unnest(...) WITH ORDINALITY … ORDER BY ord`, so the lines keep submission order;
+  - `UPDATE … FROM unnest(...)` with the original guard on every row; the error names the first short item in submission order.
+  - The inventory rows were already locked `FOR UPDATE` in id order earlier in the handler, so no lock is added or reordered.
+  - A return never lowers usable stock, so the low-stock trigger cannot fire.
+  - Accountability cases (3 statements per incident) and one-item returns are unchanged.
+- **Form archive.** `archiveBorrowingDocument` (`server/utils/borrowingDocumentArchive.js`) read the next version in a separate statement. It is now a column of the document read: 4 → 3 statements per archive, at professor authorization, staff verification, admin approval, release and every return.
+  - The advisory lock stays a separate, earlier statement. Under READ COMMITTED a read that waited for the lock inside itself would not see an archive committed meanwhile (the round 7 lesson); the two-session test and a mutation confirm this.
+
+The originals are kept in `server/benchmarks/returnPathBaseline.js` (the return loop byte for byte from e51d4a9, and the archive module of e51d4a9). No migration is needed.
+
+Harness `benchmarks/returnPath.js` (`npm run benchmark:sql:return`, support in `returnPathSupport.js`):
+- It builds the return or the archived request inside a rolled-back transaction (untimed), calls each piece of code as the app does on one pooled connection, and counts statements.
+- Before timing, the answers and every row written (lines, counters, cases, audit, notices, the stored archive and its document) were identical in every workload.
+
+| Code | Size | Statements | Live indexes A → B, A ÷ B | + 050–052 C ÷ D | Modelled at 32.3 ms RTT |
+| --- | --- | --- | --- | --- | --- |
+| return lines, all good | K = 1 | 2 → 2 | 0.805 → 0.822 ms, 0.98× (CI 0.87–1.17) | 0.97× (CI 0.92–1.06) | 65.4 ms → 65.4 ms |
+| return lines, all good | K = 2 | 4 → 2 | 1.228 → 0.976 ms, 1.26× (CI 1.09–1.44) | 1.26× (CI 1.14–1.41) | 130 ms → 65.6 ms |
+| return lines, all good | K = 3 | 6 → 2 | 1.552 → 0.872 ms, 1.78× (CI 1.55–1.98) | 2.09× (CI 1.95–2.27) | 195 ms → 65.5 ms |
+| return lines, all good | K = 10 | 20 → 2 | 4.638 → 1.048 ms, 4.43× (CI 4.04–4.70) | 4.90× (CI 4.52–5.36) | 651 ms → 65.7 ms |
+| return lines, each damaged | K = 1 | 5 → 5 | 2.263 → 2.371 ms, 0.95× (CI 0.78–1.24) | 0.99× (CI 0.95–1.05) | 164 ms → 164 ms |
+| return lines, each damaged | K = 2 | 10 → 8 | 2.882 → 2.609 ms, 1.10× (CI 1.03–1.25) | 1.07× (CI 1.02–1.15) | 326 ms → 261 ms |
+| return lines, each damaged | K = 3 | 15 → 11 | 3.818 → 3.211 ms, 1.19× (CI 1.10–1.32) | 1.25× (CI 1.17–1.31) | 488 ms → 359 ms |
+| return lines, each damaged | K = 10 | 50 → 32 | 11.351 → 7.909 ms, 1.44× (CI 1.31–1.52) | 1.49× (CI 1.36–1.58) | 1.63 s → 1.04 s |
+| archive the form | K = 1 | 4 → 3 | 139.405 → 131.750 ms, 1.06× (CI 0.98–1.09) | 0.96× (CI 0.93–1.05) | 269 ms → 229 ms |
+| archive the form | K = 2 | 4 → 3 | 106.704 → 107.049 ms, 1.00× (CI 0.94–1.04) | 0.96× (CI 0.90–1.01) | 236 ms → 204 ms |
+| archive the form | K = 3 | 4 → 3 | 108.058 → 110.278 ms, 0.98× (CI 0.92–1.08) | 1.01× (CI 0.94–1.08) | 237 ms → 207 ms |
+| archive the form | K = 10 | 4 → 3 | 114.896 → 108.986 ms, 1.05× (CI 0.97–1.10) | 1.00× (CI 0.95–1.03) | 244 ms → 206 ms |
+
+- Faster with 95% confidence in 12/24 comparisons; slower in 0. K = 1 return lines send the same statements in both versions.
+- The archive's local ratio is noise around 1: building and storing the 5 MB form dominates. Its saving is one round trip, exact by count.
+
+**Whole actions (statements counted by driving the real server over HTTP at e51d4a9 and after, local copy of the live schema, fictional data):**
+- Authorization, verification, approval and release save 1 each. A return saves 1 + 2(K − 1): a 2-item return goes 27 → 24. Rejections, cancellations, withdrawals and the nightly job are unchanged (controls).
+- A one-item request's whole life saves 5 round trips, about 162 ms at the measured round trip (model).
+- Live, read-only on 23 Dec: 19 returns (16 × 1 item; 3 × 2 items); averaged over them a return saves 1.32 statements. Small today.
+
+**Finding: the archived forms are 87% of the live database** (157.11 MB of 181.53 MB, read-only):
+- 30 forms of 5.03 MB–5.06 MB each. The template `server/templates/LOA-Borrowers-Form.docx` (5.02 MB) embeds 12 font files.
+- The fonts are already compressed, so neither DEFLATE nor PostgreSQL's TOAST shrinks them.
+- Measured on scratch copies (the committed template was not changed):
+
+  | Template | One form | Sent to the live pooler (this PC, read-only) |
+  | --- | --- | --- |
+  | as committed | 5.02 MB | 868 ms |
+  | no embedded fonts | 51.7 kB | 46.6 ms |
+  | only EB Garamond embedded | 642.7 kB | 154 ms |
+
+- Rendering in Word on this PC: Word opened all three forms and exported them to PDF, 2 pages each. With only EB Garamond embedded the pages are pixel for pixel the same as the committed template's form. Without embedded fonts 0.42% and 0.77% of the pixels differ (pages 1 and 2, 100 dpi), all in the top quarter of the page: the only text set in EB Garamond is one space character at the top of each page, and with a substitute font the lines below it move by about a pixel. No visible text changes font, and we could not see the difference at normal size. This PC has the standard Windows and Office fonts installed; a computer without them, a phone or a Mac was not tested.
+- If the project is on Supabase's Free plan (500 MB; not checked), the space left holds roughly 63 more archives.
+- The choice changes how the official form looks on some computers, so it is left to the team.
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip.
+- From this PC to the live Supabase pooler, `SELECT 1` takes a median of 32.3 ms (p95 42.7 ms, 60 runs, read-only, 2026-12-22 21:08 UTC).
+- The Vercel function's region and bandwidth are not in the repository, so the production round trip and upload time are unknown.
+
+Tests on 23 Dec:
+- Server `npm test`: 221 passed.
+- `test:sql:return`: 9 passed, both index states, covering:
+  - return lines for 1, 2 and 10 items, out of id order, partial, previously partly returned, with incidents and an existing case;
+  - short counters on the first, second, second and third, and out-of-order items (same error);
+  - archives with 0, 3 and 1 earlier versions (same row, same .docx part by part), a missing request;
+  - two sessions archiving the same request: the waiter takes the next version.
+- It caught 12 of 13 deliberate mutations; the no-op control passed. The survivor (return lines: no ORDER BY submission order) is unobservable: unnest returns rows in order today.
+- The process harness (263 checks over every role) passes against the changed server.
+
+Not timed: lock waiting, COMMIT (and its WAL write of the 5 MB form), serialized assets. Not changed: the accountability-case loop of a return; the template's embedded fonts (the team's decision); the global closure lock (round 7 finding).
+
+Raw report (locally ignored, `research/sql-results/`): `return-path-2026-12-22T20-57-40-742Z-748d9f.json` — SHA-256 `4d37be8d8e20cea4489bf9cadf4f890b4a2e4b7e960f0fdb271fd26426964a59`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round9-Report-2026-12-23.docx` (SHA-256 `9ecca0adf161a55efc3dc9595f13e2d4ede2086ee5cf5f04ce9f10f7b06bed1c`), `LMO-SQL-Optimization-Round9-Data-2026-12-23.xlsx` (SHA-256 `a4b9b44e236c2032f810d3a0da4b6fd5a9b37a10ccb25ba42294d5aef104fb21`). Build scripts, statement counts, the round-trip and archive measurements, and the presentation demo (`demo/live-demo.js`, tested output alongside) are in `report-build-2026-12-23-round9/`.
+
+## Round 8 — December 23, 2026: handing items over and giving reservations back
+
+The actions after a submission worked one item at a time, each statement a round trip inside a transaction holding row locks:
+- A staff status change (`applyStatusInventory`, taken out of `updateBorrowRequestStatus` in `server/controllers/borrowController.js`) locked each inventory row, ran the commitment query for it at release, and updated its counters: 3K statements at release, 2K at a rejection. It now locks all rows in one `SELECT … WHERE id = ANY($1) ORDER BY id FOR UPDATE`, reads all commitments in one query, runs the same per-item checks in JavaScript in the same order, and writes all counters in one `UPDATE … FROM unnest(...)`: 3 and 2 statements. Serialized assets are still written per asset.
+- The commitment query (the event-based peak-demand thesis query, rounds 1–2) has a multi-item form, `byInventory` in `server/utils/peakDemandQueries.js`: `= ANY($1)`, `PARTITION BY inventory_id`, and a zero row for an item without bookings. `loadInventoryCommitments` (`server/utils/inventoryCommitments.js`) uses it for two or more items.
+  A plain join was slower than the separate queries from 3 items in a first, discarded run (commitment check 0.61×, release 0.73× at K = 3): the planner under-estimated active requests (about 9,600 estimated against 31,000) and hashed all of them. Each line now looks its request up by primary key in a `CROSS JOIN LATERAL (… OFFSET 0)`, the single-item query's plan; the plain join stays faster only from about 10 items (exploratory 15-run comparison: 10 items 34.1 against 38.1 ms), which no live request reaches.
+- Giving reservations back (cancellation, withdrawal, professor rejection, reschedule, nightly expiry) sent one UPDATE per item from four copies of the same loop. `releaseReservedItems` (`server/utils/reservations.js`) now sends one statement: a MATERIALIZED CTE locks the rows `ORDER BY id FOR UPDATE`, then one UPDATE; the error names the same first short item.
+- One item keeps the original statements everywhere.
+
+Lock order is kept: every new multi-row statement locks in inventory id order before writing (a bare `UPDATE … FROM` locks in plan order). READ COMMITTED re-checks a row changed by a committed concurrent transaction, so such a change is counted. Both are tested with two sessions.
+
+The originals are kept in `server/benchmarks/handoverBaseline.js` (the release loop byte for byte from 05ef765). No migration is needed.
+
+Harness `benchmarks/handover.js` (`npm run benchmark:sql:handover`, support in `handoverSupport.js`):
+- It builds the request inside a rolled-back transaction (untimed), calls each piece of code as the app does on one pooled connection, and counts statements.
+- The live inventory triggers are reproduced.
+- Before timing, the answers and every row written were identical in every workload.
+
+| Code | Size | Statements | Live indexes A → B, A ÷ B | + 050–052 C ÷ D | Modelled at 32.2 ms RTT |
+| --- | --- | --- | --- | --- | --- |
+| staff release | K = 1 | 3 → 3 | 7.688 → 7.548 ms, 1.02× (CI 0.95–1.05) | 1.00× (CI 0.90–1.14) | 104 ms → 104 ms |
+| staff release | K = 2 | 6 → 3 | 13.419 → 11.347 ms, 1.18× (CI 1.12–1.26) | 1.20× (CI 1.15–1.26) | 207 ms → 108 ms |
+| staff release | K = 3 | 9 → 3 | 17.754 → 14.586 ms, 1.22× (CI 1.15–1.28) | 1.33× (CI 1.21–1.38) | 308 ms → 111 ms |
+| staff release | K = 10 | 30 → 3 | 54.070 → 35.326 ms, 1.53× (CI 1.42–1.58) | 1.40× (CI 1.32–1.46) | 1.02 s → 132 ms |
+| staff rejection | K = 1 | 2 → 2 | 0.534 → 0.620 ms, 0.86× (CI 0.80–1.00) | 1.01× (CI 0.92–1.04) | 64.9 ms → 65.0 ms |
+| staff rejection | K = 2 | 4 → 2 | 0.969 → 0.634 ms, 1.53× (CI 1.41–1.65) | 1.56× (CI 1.46–1.66) | 130 ms → 65.0 ms |
+| staff rejection | K = 3 | 6 → 2 | 1.354 → 0.632 ms, 2.14× (CI 2.02–2.24) | 2.12× (CI 2.01–2.23) | 195 ms → 65.0 ms |
+| staff rejection | K = 10 | 20 → 2 | 4.128 → 0.765 ms, 5.40× (CI 5.21–5.79) | 6.00× (CI 5.57–6.42) | 648 ms → 65.2 ms |
+| give reservations back | K = 1 | 1 → 1 | 0.293 → 0.314 ms, 0.93× (CI 0.83–1.21) | 0.98× (CI 0.94–1.04) | 32.5 ms → 32.5 ms |
+| give reservations back | K = 2 | 2 → 1 | 0.511 → 0.517 ms, 0.99× (CI 0.89–1.08) | 1.03× (CI 0.98–1.11) | 64.9 ms → 32.7 ms |
+| give reservations back | K = 3 | 3 → 1 | 0.726 → 0.523 ms, 1.39× (CI 1.28–1.46) | 1.44× (CI 1.31–1.50) | 97.3 ms → 32.7 ms |
+| give reservations back | K = 10 | 10 → 1 | 2.136 → 0.666 ms, 3.21× (CI 2.96–3.45) | 4.00× (CI 3.66–4.25) | 324 ms → 32.9 ms |
+| commitment check | K = 1 | 1 → 1 | 6.658 → 6.784 ms, 0.98× (CI 0.93–1.03) | 0.93× (CI 0.87–1.04) | 38.9 ms → 39.0 ms |
+| commitment check | K = 2 | 2 → 1 | 12.220 → 10.704 ms, 1.14× (CI 1.08–1.20) | 1.20× (CI 1.09–1.33) | 76.6 ms → 42.9 ms |
+| commitment check | K = 3 | 3 → 1 | 17.736 → 14.306 ms, 1.24× (CI 1.19–1.37) | 1.21× (CI 1.17–1.25) | 114 ms → 46.5 ms |
+| commitment check | K = 10 | 10 → 1 | 55.246 → 42.252 ms, 1.31× (CI 1.18–1.36) | 1.36× (CI 1.30–1.43) | 377 ms → 74.5 ms |
+
+- Faster with 95% confidence in 22/32 comparisons; slower in 0. K = 1 sends the same statements in both versions.
+
+**Whole actions (statements counted by driving the real server over HTTP at 05ef765 and after, local copy of the live schema, fictional data):**
+- A release saves 3(K − 1), a staff rejection 2(K − 1), a cancellation, withdrawal or professor rejection K − 1, the nightly job K − 1 per expired request. A 2-item release goes 31 → 28; the job with three expired requests of 1, 2 and 3 items goes 37 → 34.
+- Live, read-only on 23 Dec: 26 requests with items (1 Borrowed × 2; 5 Expired × 1; 2 Expired × 2; 2 Rejected × 1; 1 Rejected × 2; 10 Returned × 1; 5 Returned × 2); none has more than 2 items; no serialized assets. Averaged over the 16 released requests a release saves 1.12 statements, about 36.2 ms at the measured round trip (model). Small today; it grows per item.
+
+**Network (model, not measured from production):** modelled time = local median + statements × round trip.
+- From this PC to the live Supabase pooler, `SELECT 1` takes a median of 32.2 ms (p95 37.6 ms, 60 runs, read-only, 2026-12-22 20:30 UTC).
+- The Vercel function's region is not in the repository, so the production round trip is unknown.
+
+Tests on 23 Dec:
+- Server `npm test`: 221 passed.
+- `test:sql:handover`: 9 passed, both index states, covering:
+  - the multi-item commitment query against the single-item one for every item, including malformed bookings and a backwards date range;
+  - status changes for 1, 2 and 10 items, a repeated item, serialized and bulk items together, every refusal on the second item, short counters;
+  - giving back 1, 2 and 10 items, one or two short items, a missing row;
+  - two sessions: lock order (lowest id held and moved to the end of the heap) and a concurrent committed change kept.
+- It caught 15 of 15 deliberate mutations; the no-op control passed.
+- The process harness (263 checks over every role) passes against the changed server.
+
+Not timed: lock waiting, COMMIT, serialized assets. Not changed: returns (`processBorrowingReturn`) still write per item; the global closure lock (round 7 finding).
+
+Raw report (locally ignored, `research/sql-results/`): `handover-2026-12-22T20-02-15-167Z-3b4850.json` — SHA-256 `93a48bf82dcb7f849ca19f117d234bfb7408c2ce52d70e7e3d1b1d4f439f3412`
+
+Report and data (outside the repo, `Projects/Optimized docu/`): `LMO-SQL-Optimization-Round8-Report-2026-12-23.docx` (SHA-256 `e8912572942f0eaf0fcdde7673dfba17f5f180db6c2127ed8e7b22cafd6f5885`), `LMO-SQL-Optimization-Round8-Data-2026-12-23.xlsx` (SHA-256 `16b2bbdd0736c7a7bae9b6644b5237129a2f5039cad4e05d1f96ad9c9864383a`). Build scripts, statement counts, the round-trip measurement and the presentation demo (`demo/live-demo.js`, tested output alongside) are in `report-build-2026-12-23-round8/`.
+
 ## Round 7 — December 23, 2026: the borrowing write path
 
 The actions people wait for sent part of their work one statement per row, each a round trip inside a transaction that holds locks:

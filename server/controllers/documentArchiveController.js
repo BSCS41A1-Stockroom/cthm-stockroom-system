@@ -35,5 +35,13 @@ async function verifyDocument(req,res,next) {
     const document=result.rows[0] ?? null; return res.status(document?200:404).json({valid:Boolean(document),document});
   } catch(error){return next(error);}
 }
+async function verifyDocumentPublic(req,res,next) {
+  const sha256=String(req.params.sha256 ?? "").trim().toLowerCase();
+  if(!/^[0-9a-f]{64}$/.test(sha256))return res.status(400).json({valid:false,message:"A borrowing form fingerprint is a 64-character SHA-256 value."});
+  try { const result=await pool.query(`SELECT request_id,version,document_state,created_at FROM public.borrowing_document_archives WHERE sha256=$1 ORDER BY id LIMIT 1`,[sha256]);
+    const document=result.rows[0] ?? null;
+    return res.status(document?200:404).json(document?{valid:true,document}:{valid:false,message:"No archived borrowing form matches this file. It may have been edited, or it was not issued by the system."});
+  } catch(error){return next(error);}
+}
 function hashDocument(buffer){return crypto.createHash("sha256").update(buffer).digest("hex");}
-module.exports={downloadDocument,hashDocument,listDocuments,verifyDocument};
+module.exports={downloadDocument,hashDocument,listDocuments,verifyDocument,verifyDocumentPublic};

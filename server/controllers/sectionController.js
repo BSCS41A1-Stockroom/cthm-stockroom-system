@@ -2,6 +2,7 @@
 "use strict";
 
 const pool = require("../config/db");
+const { writeAuditLog } = require("../utils/auditLog");
 
 function normalizeSection(body = {}) {
     return {
@@ -216,6 +217,8 @@ async function updateSection(
         });
     }
 
+    let client = null;
+
     try {
         if (
             !(await departmentExists(
@@ -230,8 +233,49 @@ async function updateSection(
             });
         }
 
+        client = await pool.connect();
+        await client.query("BEGIN");
+
+        const current = await client.query(
+            "SELECT * FROM public.academic_sections WHERE id = $1 FOR UPDATE",
+            [req.params.id]
+        );
+
+        if (!current.rowCount) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({
+                error:
+                    "SECTION_NOT_FOUND",
+                message:
+                    "Section was not found.",
+            });
+        }
+
+        // Students, teaching assignments and requests carry the section's department with them;
+        // moving a section that still has any of these would leave them pointing at two departments.
+        if (String(current.rows[0].department_id) !== String(section.departmentId)) {
+            const usage = await client.query(
+                `SELECT
+                    (SELECT count(*) FROM public.profiles WHERE section_id = $1)::int AS members,
+                    (SELECT count(*) FROM public.professor_section_assignments WHERE section_id = $1 AND is_active = true)::int AS assignments,
+                    (SELECT count(*) FROM public.borrow_requests WHERE section_id = $1
+                        AND status IN ('Pending', 'Validated', 'Approved', 'Borrowed'))::int AS open_requests`,
+                [req.params.id]
+            );
+            const { members, assignments, open_requests: openRequests } = usage.rows[0];
+            if (members || assignments || openRequests) {
+                await client.query("ROLLBACK");
+                return res.status(409).json({
+                    error:
+                        "SECTION_IN_USE",
+                    message:
+                        `This section still has ${members} student account(s), ${assignments} active professor assignment(s) and ${openRequests} open request(s). Create the section under the other department instead.`,
+                });
+            }
+        }
+
         const result =
-            await pool.query(
+            await client.query(
                 `
                 UPDATE
                     public.academic_sections
@@ -254,20 +298,23 @@ async function updateSection(
                 ]
             );
 
-        if (!result.rowCount) {
-            return res.status(404).json({
-                error:
-                    "SECTION_NOT_FOUND",
-                message:
-                    "Section was not found.",
-            });
-        }
+        await writeAuditLog(client, req.user, {
+            action: "academic_section_updated",
+            entityType: "academic_section",
+            entityId: req.params.id,
+            oldValues: current.rows[0],
+            newValues: result.rows[0],
+        });
+
+        await client.query("COMMIT");
 
         return res.json({
             section:
                 result.rows[0],
         });
     } catch (error) {
+        if (client) await client.query("ROLLBACK").catch(() => {});
+
         if (
             error.code === "23505"
         ) {
@@ -280,6 +327,8 @@ async function updateSection(
         }
 
         return next(error);
+    } finally {
+        if (client) client.release();
     }
 }
 

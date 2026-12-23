@@ -40,6 +40,7 @@ export default function BorrowingInterface() {
   const { profile } = useAuth();
 
   const [items, setItems] = useState([]);
+  const [roomDepartments, setRoomDepartments] = useState({});
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
@@ -240,6 +241,13 @@ export default function BorrowingInterface() {
       setItems(data || []);
     }
 
+    // Room -> department, so the list shows only items kept in the chosen department's rooms.
+    // If this lookup fails the list stays unfiltered; the server still refuses other departments' items.
+    const rooms = await supabase.from("laboratory_rooms").select("id,department_id");
+    if (!rooms.error) {
+      setRoomDepartments(Object.fromEntries((rooms.data || []).map((room) => [String(room.id), room.department_id])));
+    }
+
     setLoading(false);
   }
 
@@ -252,16 +260,24 @@ export default function BorrowingInterface() {
   const filteredItems = useMemo(() => {
     const keyword = deferredSearch.trim().toLowerCase();
 
+    // Items in a room of another department cannot be requested; rooms with no department are shared.
+    const departmentItems = departmentId
+      ? items.filter((item) => {
+          const roomDepartment = roomDepartments[String(item.room_id)];
+          return roomDepartment == null || String(roomDepartment) === String(departmentId);
+        })
+      : items;
+
     if (!keyword) {
-      return items;
+      return departmentItems;
     }
 
-    return items.filter((item) =>
+    return departmentItems.filter((item) =>
       String(item.item_name || "")
         .toLowerCase()
         .includes(keyword)
     );
-  }, [items, deferredSearch]);
+  }, [items, deferredSearch, departmentId, roomDepartments]);
 
   /*
    * ============================================================
@@ -1932,6 +1948,7 @@ function printBorrowerFormPreview() {
               <textarea
                 rows={3}
                 value={purpose}
+                maxLength={500}
                 onChange={(e) =>
                   setPurpose(
                     e.target.value

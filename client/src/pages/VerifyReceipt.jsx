@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { FaArrowLeft, FaCheckCircle, FaReceipt, FaSearch, FaShieldAlt, FaTimesCircle } from "react-icons/fa";
+import { FaArrowLeft, FaCheckCircle, FaFileWord, FaReceipt, FaSearch, FaShieldAlt, FaTimesCircle } from "react-icons/fa";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { API_URL } from "../lib/api";
 import "../styles/receipt-verification.css";
@@ -12,6 +12,25 @@ export default function VerifyReceipt() {
   const navigate = useNavigate();
   const [input, setInput] = useState(routeCode);
   const [state, setState] = useState({ status: routeCode ? "loading" : "idle", receipt: null, message: "" });
+  const [form, setForm] = useState({ status: "idle", document: null, message: "" });
+
+  // The file is fingerprinted in the browser; only its SHA-256 is sent, never the file.
+  async function verifyForm(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setForm({ status: "loading", document: null, message: "" });
+    try {
+      const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
+      const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const response = await fetch(`${API_URL}/api/document-archives/verify/${sha256}`);
+      const body = await response.json();
+      if (!response.ok || !body.valid) { setForm({ status: "invalid", document: null, message: body.message || "This form could not be verified." }); return; }
+      setForm({ status: "verified", document: body.document, message: "" });
+    } catch {
+      setForm({ status: "error", document: null, message: "The verification service could not be reached. Check your connection and try again." });
+    }
+  }
 
   const verify = useCallback(async (candidate) => {
     const code = String(candidate || "").trim().toLowerCase();
@@ -55,6 +74,11 @@ export default function VerifyReceipt() {
       {state.status === "loading" && <div className="verify-loading" role="status"><span /><p>Checking the official receipt registry…</p></div>}
       {state.status === "verified" && <article className="verification-result verified"><FaCheckCircle /><div><span>Authentic system receipt</span><h2>{state.receipt.receipt_number}</h2><dl><div><dt>Transaction</dt><dd>{state.receipt.receipt_type === "claim" ? "Item claim" : "Item return"}</dd></div><div><dt>Request reference</dt><dd>BR-{String(state.receipt.request_id).padStart(3, "0")}</dd></div><div><dt>Recorded</dt><dd>{formatDate(state.receipt.created_at)}</dd></div></dl><p>This record exists in the official immutable receipt registry.</p></div></article>}
       {(state.status === "invalid" || state.status === "error") && <article className={`verification-result ${state.status}`} role="alert"><FaTimesCircle /><div><span>{state.status === "invalid" ? "Receipt not verified" : "Verification unavailable"}</span><h2>{state.status === "invalid" ? "No authentic record found" : "Please try again"}</h2><p>{state.message}</p><button type="button" onClick={() => verify(input)}>Try Again</button></div></article>}
+      <div className="verify-heading"><div><FaFileWord /></div><h2>Verify a borrowing form file</h2><p>Choose a downloaded Borrower&apos;s Form (.docx). Any edit to the file, even one character, makes it fail.</p></div>
+      <form onSubmit={(event) => event.preventDefault()}><label htmlFor="form-file">Borrower&apos;s Form file</label><div><input id="form-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={verifyForm} disabled={form.status === "loading"} /></div></form>
+      {form.status === "loading" && <div className="verify-loading" role="status"><span /><p>Checking the archived forms…</p></div>}
+      {form.status === "verified" && <article className="verification-result verified"><FaCheckCircle /><div><span>Unchanged system form</span><h2>BR-{String(form.document.request_id).padStart(3, "0")} · version {form.document.version}</h2><dl><div><dt>Stage</dt><dd>{String(form.document.document_state).replaceAll("_", " ")}</dd></div><div><dt>Archived</dt><dd>{formatDate(form.document.created_at)}</dd></div></dl><p>This file is identical to the copy the system archived.</p></div></article>}
+      {(form.status === "invalid" || form.status === "error") && <article className={`verification-result ${form.status}`} role="alert"><FaTimesCircle /><div><span>{form.status === "invalid" ? "Form not verified" : "Verification unavailable"}</span><h2>{form.status === "invalid" ? "No matching archived form" : "Please try again"}</h2><p>{form.message}</p></div></article>}
       <footer>Verification intentionally excludes borrower names, student IDs, and item details to protect personal information.</footer>
     </section>
   </main>;

@@ -137,6 +137,8 @@ async function listRooms(req, res, next) {
 async function saveEvent(req, res, next) {
   const event = normalizeEvent(req.body ?? {});
   const eventId = req.params.id ?? null;
+  // Custodians and professors work inside their own department; only the Custodian Head is unscoped.
+  const departmentScoped = ["staff", "professor"].includes(req.user.role);
   const client = await pool.connect();
 
   try {
@@ -149,7 +151,11 @@ async function saveEvent(req, res, next) {
         return res.status(404).json({ error: "EVENT_NOT_FOUND", message: "Calendar event was not found." });
       }
       previousEvent = existing.rows[0];
-      if (req.user.role === "staff") {
+      if (previousEvent.borrow_request_id) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "EVENT_NOT_EDITABLE", message: "Linked borrowing events are managed through the borrowing request." });
+      }
+      if (departmentScoped) {
         const permitted = await client.query(`SELECT 1 FROM public.calendar_events event
           LEFT JOIN public.laboratory_rooms room ON room.id=event.room_id
           LEFT JOIN public.borrow_requests request ON request.id=event.borrow_request_id
@@ -159,7 +165,7 @@ async function saveEvent(req, res, next) {
       }
     }
 
-    if (req.user.role === "staff" && event.roomId) {
+    if (departmentScoped && event.roomId) {
       const room = await client.query(`SELECT 1 FROM public.laboratory_rooms WHERE id=$1 AND department_id=$2 AND is_active=true`, [event.roomId, req.user.department_id]);
       if (!room.rowCount) { await client.query("ROLLBACK"); return res.status(422).json({ error: "INVALID_ROOM", reasons: ["Select an active laboratory room in your department."] }); }
     }
@@ -241,7 +247,7 @@ async function deleteEvent(req, res, next) {
             SELECT 1 FROM laboratory_rooms room WHERE room.id=event.room_id AND room.department_id=$3::bigint
           ))
       RETURNING *`,
-      [req.params.id, req.user.role === "staff", req.user.department_id]
+      [req.params.id, ["staff", "professor"].includes(req.user.role), req.user.department_id ?? null]
     );
     if (result.rowCount === 0) {
       await client.query("ROLLBACK");

@@ -18,10 +18,12 @@ const {
   detectBorrowingConflicts,
 } = require("../algorithms/conflictDetection");
 const { writeAuditLog } = require("../utils/auditLog");
-const { notifyDepartmentRole, notifyRoles, notifyUser } = require("../utils/notifications");
-const { loadInventoryCommitment, usableInventoryQuantity } = require("../utils/inventoryCommitments");
-const { parseAssetQr, verifyClaimTicket } = require("../utils/qrCredential");
-const { processExpiredRequests } = require("./overdueController");
+const { notifyAll, notifyRoles, notifyUser } = require("../utils/notifications");
+const { auditWithNotices } = require("../utils/actionRecord");
+const { loadInventoryCommitments, usableInventoryQuantity } = require("../utils/inventoryCommitments");
+const { releaseReservedItems } = require("../utils/reservations");
+const { parseAssetQr, verifyClaimTicket, verifyReturnTicket } = require("../utils/qrCredential");
+const { expireDueRequests } = require("./overdueController");
 const { createTransactionReceipt } = require("../utils/transactionReceipt");
 const { archiveBorrowingDocument } = require("../utils/borrowingDocumentArchive");
 const { findClosure } = require("../utils/calendarClosures");
@@ -64,9 +66,10 @@ const STATUS_TRANSITIONS = Object.freeze({
 
 async function loadTransactionSignature(client, userId) {
   const result = await client.query(`SELECT profile.full_name,
-      COALESCE(custodian.image_data, admin.image_data) AS image_data,
-      COALESCE(custodian.mime_type, admin.mime_type) AS mime_type,
-      COALESCE(custodian.image_hash, admin.image_hash) AS image_hash
+      -- The signature of the current role: a former custodian now acting as admin signs as admin.
+      CASE WHEN profile.role='admin' THEN admin.image_data ELSE custodian.image_data END AS image_data,
+      CASE WHEN profile.role='admin' THEN admin.mime_type ELSE custodian.mime_type END AS mime_type,
+      CASE WHEN profile.role='admin' THEN admin.image_hash ELSE custodian.image_hash END AS image_hash
     FROM public.profiles profile
     LEFT JOIN public.custodian_signatures custodian ON custodian.custodian_user_id=profile.user_id
     LEFT JOIN public.admin_signatures admin ON admin.admin_user_id=profile.user_id
@@ -211,10 +214,11 @@ function normalizeReturn(body) {
         : Number.NaN;
 
   return {
+    // "qr_return" only when the client says so (and it must then carry a return ticket).
     transactionSource:
-      source.transactionSource === "manual_return"
-        ? "manual_return"
-        : "qr_return",
+      source.transactionSource === "qr_return"
+        ? "qr_return"
+        : "manual_return",
 
     remarks:
       typeof source.remarks === "string"
@@ -547,6 +551,44 @@ function validatePolicyConstraints({
   });
 }
 
+// Rules from migration 014 (one waiting request per account; the live database never got its
+// unique index, so it is enforced here) and from the department stockroom model (a request only
+// takes items kept in its own department's rooms; rooms with no department are shared).
+async function checkRequestRules(client, request, userId) {
+  if (userId) {
+    // Same lock loadValidationContext takes, so two submissions by one student run one at a time.
+    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`user:${userId}`]);
+    const waiting = await client.query(
+      `SELECT id FROM public.borrow_requests
+        WHERE user_id=$1::uuid AND status IN ('Pending','Validated','Approved')
+        ORDER BY created_at,id LIMIT 1`, [userId]);
+    if (waiting.rowCount) {
+      return {
+        code: "ACTIVE_REQUEST_EXISTS",
+        message: `You already have request BR-${String(waiting.rows[0].id).padStart(3, "0")} waiting for review or claim. Withdraw it, or claim it first, before submitting another.`,
+      };
+    }
+  }
+  const departmentId = String(request.departmentId ?? "");
+  const inventoryIds = [...new Set(request.items.map((item) => String(item.inventoryId)).filter(Boolean))];
+  if (/^[1-9]\d*$/.test(departmentId) && inventoryIds.length) {
+    const foreign = await client.query(
+      `SELECT inventory.id,inventory.item_name FROM public.inventory
+         JOIN public.laboratory_rooms room ON room.id=inventory.room_id
+        WHERE inventory.id::text = ANY($1::text[])
+          AND room.department_id IS NOT NULL AND room.department_id <> $2::bigint
+        ORDER BY inventory.id LIMIT 1`, [inventoryIds, departmentId]);
+    if (foreign.rowCount) {
+      return {
+        code: "ITEM_OUTSIDE_DEPARTMENT",
+        inventoryId: String(foreign.rows[0].id),
+        message: `${foreign.rows[0].item_name} is kept by another department's stockroom and cannot be requested here.`,
+      };
+    }
+  }
+  return null;
+}
+
 async function loadValidationContext(client, request, userId = null) {
   const inventoryIds = [...new Set(request.items.map((item) => String(item.inventoryId)).filter(Boolean))];
   if (inventoryIds.length === 0) return {
@@ -716,6 +758,302 @@ async function reserveRequestItems(client, requestId, items) {
   );
 }
 
+// Round 8 (2026-12-23): the inventory side of a staff status change (a release, or a rejection
+// that gives the reserved units back). The original loop (benchmarks/handoverBaseline.js) sent,
+// per item, a row lock, at release the item's commitment query, and a counter UPDATE: 2 or 3
+// statements an item. Two or more items now take:
+//   1. the row locks in one statement, in inventory id order as before;
+//   2. at release, every item's commitment in one statement (loadInventoryCommitments; the same
+//      numbers as the per-item query, and read after the locks, as before);
+//   3. the per-item checks, in item order, with the same responses; serialized assets are written
+//      per asset, unchanged; the counter guard (no count below zero) is checked here on the locked
+//      rows, item by item, so an inconsistent item still stops the loop where it did;
+//   4. one UPDATE of all the counters (each row is already locked).
+// One item runs the original three statements. Returns null, or { status, body } for a refusal;
+// the caller rolls back and sends it.
+async function applyStatusInventory(client, {
+  requestId, request, nextStatus, items, scannedAssets, consumedAssetIds, releaseReturnDate, userId,
+}) {
+  const ids = [...new Set(items.map((item) => String(item.inventory_id)))];
+  const lockedById = new Map();
+  if (ids.length === 1) {
+    const locked = await client.query(
+      `SELECT *
+         FROM inventory
+        WHERE id = $1
+        FOR UPDATE`,
+      [items[0].inventory_id]
+    );
+    if (locked.rowCount) lockedById.set(ids[0], locked.rows[0]);
+  } else if (ids.length) {
+    const locked = await client.query(
+      `SELECT *
+         FROM inventory
+        WHERE id = ANY($1::bigint[])
+        ORDER BY id
+        FOR UPDATE`,
+      [ids]
+    );
+    for (const row of locked.rows) lockedById.set(String(row.id), row);
+  }
+
+  // As before, an item whose row is gone stops the loop before its commitment is used.
+  const commitments = nextStatus === "Borrowed"
+    ? await loadInventoryCommitments(client, ids.filter((id) => lockedById.has(id)), requestId)
+    : new Map();
+
+  const counters = new Map();
+  for (const item of items) {
+    const id = String(item.inventory_id);
+    const lockedRow = lockedById.get(id);
+    if (!lockedRow) {
+      throw new Error(
+        `Inventory item '${item.inventory_id}' no longer exists.`
+      );
+    }
+
+    if (nextStatus === "Borrowed") {
+      const commitment = commitments.get(id);
+      const required = commitment.borrowed + Number(item.quantity);
+
+      if (!commitment.valid || !Number.isSafeInteger(required)) {
+        return { status: 409, body: {
+          error: "INVALID_COMMITMENT_DATA",
+          message:
+            "Existing borrowing commitments are inconsistent. The release was not processed.",
+        } };
+      }
+
+      if (usableInventoryQuantity(lockedRow) < required) {
+        return { status: 409, body: {
+          error: "INSUFFICIENT_INVENTORY_AT_RELEASE",
+          message:
+            `Inventory item '${item.inventory_id}' no longer has enough physical units for release.`,
+        } };
+      }
+
+      if (lockedRow.tracking_type === "serialized") {
+        const matchingAssets = scannedAssets.filter(
+          (asset) => String(asset.inventory_id) === String(item.inventory_id)
+        );
+
+        if (matchingAssets.length !== Number(item.quantity)) {
+          return { status: 409, body: {
+            error: "SERIALIZED_ASSET_COUNT_MISMATCH",
+            message:
+              `Scan exactly ${item.quantity} serialized asset(s) for '${lockedRow.item_name}'.`,
+          } };
+        }
+
+        const unavailable = matchingAssets.find(
+          (asset) =>
+            asset.status !== "available" ||
+            !["good", "fair"].includes(asset.condition) ||
+            (
+              asset.next_inspection_date &&
+              String(asset.next_inspection_date).slice(0, 10) <= releaseReturnDate
+            )
+        );
+
+        if (unavailable) {
+          return { status: 409, body: {
+            error: "ASSET_NOT_AVAILABLE",
+            message:
+              `${unavailable.asset_number} is borrowed, under maintenance, retired, due for inspection, or not in releasable condition.`,
+          } };
+        }
+
+        for (const asset of matchingAssets) {
+          consumedAssetIds.add(String(asset.id));
+
+          await client.query(
+            `INSERT INTO public.borrowing_asset_assignments
+              (
+                request_id,
+                inventory_id,
+                asset_id,
+                released_by
+              )
+             VALUES ($1,$2,$3,$4)`,
+            [requestId, item.inventory_id, asset.id, userId]
+          );
+
+          const assigned = await client.query(
+            `UPDATE public.inventory_assets
+                SET status='borrowed',
+                    current_borrow_request_id=$1,
+                    current_borrower_user_id=$2,
+                    updated_at=now()
+              WHERE id=$3
+                AND status='available'
+                AND (
+                  next_inspection_date IS NULL
+                  OR next_inspection_date > $4::date
+                )
+           RETURNING id`,
+            [requestId, request.user_id, asset.id, releaseReturnDate]
+          );
+
+          if (!assigned.rowCount) {
+            throw new Error(
+              `Serialized asset '${asset.asset_number}' changed while it was being released.`
+            );
+          }
+        }
+      }
+    }
+
+    // The original UPDATE's guard, on the locked row and the changes before it.
+    const delta = inventoryDeltas(request.status, nextStatus, Number(item.quantity));
+    const counter = counters.get(id) ?? {
+      reserved: Number(lockedRow.reserved_quantity),
+      borrowed: Number(lockedRow.borrowed_quantity),
+      deltaReserved: 0,
+      deltaBorrowed: 0,
+    };
+    if (counter.reserved + delta.reserved < 0 || counter.borrowed + delta.borrowed < 0) {
+      throw new Error(
+        `Inventory counters are inconsistent for item '${item.inventory_id}'.`
+      );
+    }
+    counter.reserved += delta.reserved;
+    counter.borrowed += delta.borrowed;
+    counter.deltaReserved += delta.reserved;
+    counter.deltaBorrowed += delta.borrowed;
+    counters.set(id, counter);
+  }
+
+  const changes = [...counters.entries()];
+  if (changes.length === 1) {
+    const [[id, counter]] = changes;
+    const inventoryResult = await client.query(
+      `UPDATE inventory
+          SET reserved_quantity =
+                reserved_quantity + $1,
+              borrowed_quantity =
+                borrowed_quantity + $2,
+              updated_at = now()
+        WHERE id = $3
+          AND reserved_quantity + $1 >= 0
+          AND borrowed_quantity + $2 >= 0
+      RETURNING id`,
+      [counter.deltaReserved, counter.deltaBorrowed, id]
+    );
+    if (!inventoryResult.rowCount) {
+      throw new Error(`Inventory counters are inconsistent for item '${id}'.`);
+    }
+  } else if (changes.length) {
+    const inventoryResult = await client.query(
+      `UPDATE inventory
+          SET reserved_quantity = inventory.reserved_quantity + change.reserved,
+              borrowed_quantity = inventory.borrowed_quantity + change.borrowed,
+              updated_at = now()
+         FROM unnest($1::bigint[], $2::integer[], $3::integer[]) AS change(id, reserved, borrowed)
+        WHERE inventory.id = change.id
+          AND inventory.reserved_quantity + change.reserved >= 0
+          AND inventory.borrowed_quantity + change.borrowed >= 0
+      RETURNING inventory.id`,
+      [
+        changes.map(([id]) => id),
+        changes.map(([, counter]) => counter.deltaReserved),
+        changes.map(([, counter]) => counter.deltaBorrowed),
+      ]
+    );
+    if (inventoryResult.rowCount !== changes.length) {
+      throw new Error("Inventory counters are inconsistent for this request.");
+    }
+  }
+  return null;
+}
+
+// Round 12 (2026-12-23): a valid submission's writes in two statements instead of seven. The
+// original (benchmarks/submissionTailBaseline.js) sent, after the checks, one statement each for
+// the request, the borrower's signature, the professor authorization, the items and their
+// reservations (round 7), the audit entry and the notices (round 10). Now:
+//   1. SAVE_SUBMISSION writes the request, signature, authorization, items (in submission order)
+//      and reservations as one statement. It returns the request row as the original
+//      INSERT ... RETURNING * did, plus the authorization's review token. loadValidationContext has
+//      locked the inventory rows FOR UPDATE in id order, as before; the foreign keys are checked
+//      at the end of the statement, when the request row exists. A repeated inventory id is summed,
+//      as before.
+//   2. auditWithNotices writes the audit entry and the two notices together. The audit entry
+//      records the returned row as JavaScript serializes it (ids as text, timestamps as ISO
+//      strings), so it needs the row first and stays a second statement.
+// The low-stock trigger still fires on the reservation, in statement 1, before the submission's
+// notices, so all notices keep their id order. Reschedule shares this path.
+const SAVE_SUBMISSION = `WITH saved AS (
+  INSERT INTO borrow_requests
+    (student_name, student_id, borrow_date, return_date, purpose, status, user_id, department_id,
+     section_id, assigned_professor_user_id, replaces_request_id, start_time, end_time)
+  VALUES ($1, $2, $3::date, $4::date, $5, $6, $7, $8, $9, $10::uuid, $11::bigint, $12::time, $13::time)
+  RETURNING *
+), signed AS (
+  INSERT INTO public.borrow_request_student_signatures
+    (request_id, student_user_id, student_name, signature_image, signature_mime_type, signature_hash, consented_at)
+  SELECT saved.id, $15::uuid, $16::text, $17::bytea, $18::text, $19::text, now() FROM saved WHERE $14::boolean
+), authz AS (
+  INSERT INTO public.borrow_request_authorizations (request_id) SELECT saved.id FROM saved RETURNING review_token
+), items AS (
+  INSERT INTO borrow_request_items (request_id, inventory_id, quantity)
+  SELECT saved.id, item.inventory_id, item.quantity
+    FROM saved CROSS JOIN unnest($20::bigint[], $21::integer[]) WITH ORDINALITY AS item(inventory_id, quantity, ord)
+   ORDER BY item.ord
+), reserved AS (
+  UPDATE inventory
+     SET reserved_quantity = reserved_quantity + item.quantity,
+         updated_at = now()
+    FROM (SELECT inventory_id, sum(quantity)::integer AS quantity
+            FROM unnest($20::bigint[], $21::integer[]) AS item(inventory_id, quantity)
+           GROUP BY inventory_id) item
+   WHERE inventory.id = item.inventory_id
+)
+SELECT saved.*, authz.review_token AS authorization_token FROM saved CROSS JOIN authz`;
+
+async function persistSubmission(client, request, validationOptions, borrowerSignature) {
+  const requestResult = await client.query(SAVE_SUBMISSION, [
+    request.studentName.trim(),
+    request.studentId.trim(),
+    request.borrowDate,
+    request.returnDate,
+    request.purpose.trim(),
+    "Pending",
+    validationOptions.userId ?? null,
+    request.departmentId,
+    request.sectionId,
+    request.assignedProfessorId,
+    validationOptions.replacesRequestId ?? null,
+    request.startTime,
+    request.endTime,
+    Boolean(borrowerSignature),
+    borrowerSignature ? validationOptions.userId : null,
+    borrowerSignature?.full_name ?? null,
+    borrowerSignature?.image_data ?? null,
+    borrowerSignature?.mime_type ?? null,
+    borrowerSignature?.image_hash ?? null,
+    request.items.map((item) => item.inventoryId),
+    request.items.map((item) => item.quantity),
+  ]);
+  const savedRequest = requestResult.rows[0];
+
+  const message = `${savedRequest.student_name} submitted a borrowing request for ${savedRequest.borrow_date}.`;
+  await auditWithNotices(client, validationOptions.actor, {
+    action: "borrowing_submitted",
+    entityType: "borrowing_request",
+    entityId: savedRequest.id,
+    newValues: { ...savedRequest, items: request.items },
+  }, [
+    { to: { user: request.assignedProfessorId }, entry: {
+      type: "borrowing_submitted", title: "New borrowing request", message,
+      relatedPath: "/professor/requests", entityType: "borrowing_request", entityId: savedRequest.id,
+    } },
+    { to: { roles: ["admin"] }, entry: {
+      type: "borrowing_submitted", title: "New borrowing request", message,
+      relatedPath: "/admin/requests", entityType: "borrowing_request", entityId: savedRequest.id,
+    } },
+  ]);
+  return savedRequest;
+}
+
 async function withValidation(body, persist, databasePool = pool, validationOptions = {}) {
   const request = normalizeRequest(body);
   const shapeErrors = validateBorrowingRequestShape(request);
@@ -768,6 +1106,11 @@ async function withValidation(body, persist, databasePool = pool, validationOpti
         reasons: [{ code: "CALENDAR_DATE_CLOSED", message: `The borrowing or return date falls on ${closedDate.title}. Choose an open date.` }],
       } };
     }
+    const rulesError = await checkRequestRules(client, request, validationOptions.userId ?? null);
+    if (rulesError) {
+      await client.query("ROLLBACK");
+      return { request, validation: { valid: false, status: "Rejected", reasons: [rulesError], assignment: null, checkedConstraints: [], conflicts: [] } };
+    }
     const context = await loadValidationContext(client, request, validationOptions.userId ?? null);
     const cspValidation = validateBorrowingRequest({ request, ...context });
     const policyValidation = validatePolicyConstraints({
@@ -814,90 +1157,7 @@ async function withValidation(body, persist, databasePool = pool, validationOpti
       return { request, validation };
     }
 
-    const requestResult = await client.query(
-      `INSERT INTO borrow_requests
-        (
-          student_name,
-          student_id,
-          borrow_date,
-          return_date,
-          purpose,
-          status,
-          user_id,
-          department_id,
-          section_id,
-          assigned_professor_user_id
-          ,replaces_request_id
-          ,start_time
-          ,end_time
-        )
-      VALUES
-        (
-          $1,
-          $2,
-          $3::date,
-          $4::date,
-          $5,
-          $6,
-          $7,
-          $8,
-          $9,
-          $10::uuid,
-          $11::bigint,
-          $12::time,
-          $13::time
-        )
-      RETURNING *`,
-      [
-        request.studentName.trim(),
-        request.studentId.trim(),
-        request.borrowDate,
-        request.returnDate,
-        request.purpose.trim(),
-        "Pending",
-        validationOptions.userId ?? null,
-        request.departmentId,
-        request.sectionId,
-        request.assignedProfessorId,
-        validationOptions.replacesRequestId ?? null,
-        request.startTime,
-        request.endTime,
-      ]
-    );
-    const savedRequest = requestResult.rows[0];
-    if (borrowerSignature) {
-      await client.query(`INSERT INTO public.borrow_request_student_signatures
-        (request_id,student_user_id,student_name,signature_image,signature_mime_type,signature_hash,consented_at)
-        VALUES ($1,$2,$3,$4,$5,$6,now())`,[savedRequest.id,validationOptions.userId,borrowerSignature.full_name,
-        borrowerSignature.image_data,borrowerSignature.mime_type,borrowerSignature.image_hash]);
-    }
-    const authorizationResult = await client.query(
-      `INSERT INTO public.borrow_request_authorizations (request_id) VALUES ($1) RETURNING review_token`,
-      [savedRequest.id]
-    );
-    savedRequest.authorization_token = authorizationResult.rows[0].review_token;
-
-    await reserveRequestItems(client, savedRequest.id, request.items);
-
-    await writeAuditLog(client, validationOptions.actor, {
-      action: "borrowing_submitted",
-      entityType: "borrowing_request",
-      entityId: savedRequest.id,
-      newValues: { ...savedRequest, items: request.items },
-    });
-    await notifyUser(client, request.assignedProfessorId, {
-      type: "borrowing_submitted",
-      title: "New borrowing request",
-      message: `${savedRequest.student_name} submitted a borrowing request for ${savedRequest.borrow_date}.`,
-      relatedPath: "/professor/requests",
-      entityType: "borrowing_request",
-      entityId: savedRequest.id,
-    });
-    await notifyRoles(client, ["admin"], {
-      type: "borrowing_submitted", title: "New borrowing request",
-      message: `${savedRequest.student_name} submitted a borrowing request for ${savedRequest.borrow_date}.`,
-      relatedPath: "/admin/requests", entityType: "borrowing_request", entityId: savedRequest.id,
-    });
+    const savedRequest = await persistSubmission(client, request, validationOptions, borrowerSignature);
 
     await client.query("COMMIT");
     return { request: savedRequest, validation };
@@ -911,7 +1171,7 @@ async function withValidation(body, persist, databasePool = pool, validationOpti
 
 async function validateBorrowRequest(req, res, next) {
   try {
-    await processExpiredRequests();
+    await expireDueRequests();
     const result = await withValidation(
       authenticatedStudentRequest(req.body, req.user),
       false,
@@ -926,7 +1186,7 @@ async function validateBorrowRequest(req, res, next) {
 
 async function listBorrowRequests(req, res, next) {
   try {
-    await processExpiredRequests();
+    await expireDueRequests();
     const studentOnly = req.user.role === "student";
     const result = await pool.query(
       borrowListQueries.optimized /* optimized 2026-12-22; original: borrowListQueries.baseline */,
@@ -981,14 +1241,7 @@ async function cancelBorrowRequest(req, res, next) {
       "SELECT inventory_id,quantity FROM public.borrow_request_items WHERE request_id=$1 ORDER BY inventory_id FOR UPDATE",
       [requestId]
     );
-    for (const item of items.rows) {
-      const released = await client.query(
-        `UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1,updated_at=now()
-          WHERE id=$2 AND reserved_quantity >= $1 RETURNING id`,
-        [Number(item.quantity), item.inventory_id]
-      );
-      if (!released.rowCount) throw new Error(`Inventory counters are inconsistent for item '${item.inventory_id}'.`);
-    }
+    await releaseReservedItems(client, items.rows, (id) => `Inventory counters are inconsistent for item '${id}'.`);
 
     const nextStatus = withdrawal ? "Withdrawn" : "Cancelled";
     const reason = reasonInput || "Withdrawn by student.";
@@ -1017,12 +1270,12 @@ async function cancelBorrowRequest(req, res, next) {
       relatedPath: "/admin/requests",
       entityType: "borrowing_request", entityId: requestId,
     };
-    if (!withdrawal) await notifyUser(client, request.user_id, { ...notice, relatedPath: "/my-requests" });
-    if (request.status === "Pending") await notifyUser(client, request.assigned_professor_user_id, { ...notice, relatedPath: "/professor/requests" });
-    if (request.status === "Validated") {
-      await notifyDepartmentRole(client, request.department_id, "staff", notice);
-      await notifyRoles(client, ["admin"], notice);
-    }
+    await notifyAll(client, [
+      ...(!withdrawal ? [{ to: { user: request.user_id }, entry: { ...notice, relatedPath: "/my-requests" } }] : []),
+      ...(request.status === "Pending" ? [{ to: { user: request.assigned_professor_user_id }, entry: { ...notice, relatedPath: "/professor/requests" } }] : []),
+      ...(request.status === "Validated" ? [{ to: { departmentId: request.department_id, role: "staff" }, entry: notice },
+        { to: { roles: ["admin"] }, entry: notice }] : []),
+    ]);
 
     await client.query("COMMIT");
     return res.json({ request: updated.rows[0] });
@@ -1049,7 +1302,7 @@ async function updateBorrowRequestStatus(req, res, next) {
   }
 
   try {
-    await processExpiredRequests();
+    await expireDueRequests();
   } catch (error) {
     return next(error);
   }
@@ -1155,17 +1408,18 @@ async function updateBorrowRequestStatus(req, res, next) {
       }
     }
 
+    // Every rejection needs a reason the student can read, whoever rejects.
+    const rejectionReason = String(req.body?.reason ?? "").trim();
     if (
       nextStatus === "Rejected" &&
-      req.user.role === "professor" &&
-      String(req.body?.reason ?? "").trim().length < 5
+      (rejectionReason.length < 5 || rejectionReason.length > 500)
     ) {
       await client.query("ROLLBACK");
 
       return res.status(422).json({
         error: "REJECTION_REASON_REQUIRED",
         message:
-          "Provide a rejection reason of at least 5 characters.",
+          "Provide a rejection reason between 5 and 500 characters.",
       });
     }
 
@@ -1190,6 +1444,7 @@ async function updateBorrowRequestStatus(req, res, next) {
     let releaseDateKey = null;
     let releaseReturnDate = null;
     let releasingSignature = null;
+    let manualReleaseReason = null;
 
     if (nextStatus === "Borrowed") {
       if (!["staff", "admin"].includes(req.user.role)) {
@@ -1225,6 +1480,24 @@ async function updateBorrowRequestStatus(req, res, next) {
           message:
             "Confirm the borrower's identity before releasing items.",
         });
+      }
+
+      // Releasing without the borrower's QR is allowed (forgotten or damaged card), but must say why.
+      if (transactionSource === "manual") {
+        manualReleaseReason = String(req.body?.manualReason ?? "").trim();
+        if (manualReleaseReason.length < 5 || manualReleaseReason.length > 500) {
+          await client.query("ROLLBACK");
+
+          await auditTransactionAttempt(null, req.user, "claim_attempt", requestId, {
+            transactionMethod: "manual",
+          }, { code: "MANUAL_REASON_REQUIRED" });
+
+          return res.status(422).json({
+            error: "MANUAL_REASON_REQUIRED",
+            message:
+              "Explain why the items are released without the borrower's QR (5 to 500 characters).",
+          });
+        }
       }
 
       if (transactionSource === "qr") {
@@ -1348,6 +1621,22 @@ async function updateBorrowRequestStatus(req, res, next) {
         return res.status(409).json(
           claimWindowError
         );
+      }
+
+      // Items go out on or after the borrow date, never before it (Manila calendar day).
+      const borrowDateKey = String(request.borrow_date ?? "").slice(0, 10);
+      if (borrowDateKey > releaseDateKey) {
+        await client.query("ROLLBACK");
+
+        await auditTransactionAttempt(null, req.user, "claim_attempt", requestId, {
+          borrowDate: borrowDateKey,
+          todayDate: releaseDateKey,
+        }, { code: "CLAIM_NOT_YET_OPEN" });
+
+        return res.status(409).json({
+          error: "CLAIM_NOT_YET_OPEN",
+          message: `This request is for ${borrowDateKey}. Items can be released from that day.`,
+        });
       }
 
       releasingSignature =
@@ -1478,195 +1767,12 @@ async function updateBorrowRequestStatus(req, res, next) {
       }
     }
 
-    for (const item of itemsResult.rows) {
-      const lockedInventory = await client.query(
-        `SELECT *
-           FROM inventory
-          WHERE id = $1
-          FOR UPDATE`,
-        [item.inventory_id]
-      );
-
-      if (!lockedInventory.rowCount) {
-        throw new Error(
-          `Inventory item '${item.inventory_id}' no longer exists.`
-        );
-      }
-
-      if (nextStatus === "Borrowed") {
-        const commitment =
-          await loadInventoryCommitment(
-            client,
-            item.inventory_id,
-            requestId
-          );
-
-        const required =
-          commitment.borrowed +
-          Number(item.quantity);
-
-        if (
-          !commitment.valid ||
-          !Number.isSafeInteger(required)
-        ) {
-          await client.query("ROLLBACK");
-
-          return res.status(409).json({
-            error: "INVALID_COMMITMENT_DATA",
-            message:
-              "Existing borrowing commitments are inconsistent. The release was not processed.",
-          });
-        }
-
-        if (
-          usableInventoryQuantity(
-            lockedInventory.rows[0]
-          ) < required
-        ) {
-          await client.query("ROLLBACK");
-
-          return res.status(409).json({
-            error:
-              "INSUFFICIENT_INVENTORY_AT_RELEASE",
-            message:
-              `Inventory item '${item.inventory_id}' no longer has enough physical units for release.`,
-          });
-        }
-
-        if (
-          lockedInventory.rows[0].tracking_type ===
-          "serialized"
-        ) {
-          const matchingAssets =
-            scannedAssets.filter(
-              (asset) =>
-                String(asset.inventory_id) ===
-                String(item.inventory_id)
-            );
-
-          if (
-            matchingAssets.length !==
-            Number(item.quantity)
-          ) {
-            await client.query("ROLLBACK");
-
-            return res.status(409).json({
-              error:
-                "SERIALIZED_ASSET_COUNT_MISMATCH",
-              message:
-                `Scan exactly ${item.quantity} serialized asset(s) for '${lockedInventory.rows[0].item_name}'.`,
-            });
-          }
-
-          const unavailable =
-            matchingAssets.find(
-              (asset) =>
-                asset.status !== "available" ||
-                !["good", "fair"].includes(
-                  asset.condition
-                ) ||
-                (
-                  asset.next_inspection_date &&
-                  String(
-                    asset.next_inspection_date
-                  ).slice(0, 10) <=
-                    releaseReturnDate
-                )
-            );
-
-          if (unavailable) {
-            await client.query("ROLLBACK");
-
-            return res.status(409).json({
-              error: "ASSET_NOT_AVAILABLE",
-              message:
-                `${unavailable.asset_number} is borrowed, under maintenance, retired, due for inspection, or not in releasable condition.`,
-            });
-          }
-
-          for (const asset of matchingAssets) {
-            consumedAssetIds.add(
-              String(asset.id)
-            );
-
-            await client.query(
-              `INSERT INTO public.borrowing_asset_assignments
-                (
-                  request_id,
-                  inventory_id,
-                  asset_id,
-                  released_by
-                )
-               VALUES ($1,$2,$3,$4)`,
-              [
-                requestId,
-                item.inventory_id,
-                asset.id,
-                req.user.id,
-              ]
-            );
-
-            const assigned =
-              await client.query(
-                `UPDATE public.inventory_assets
-                    SET status='borrowed',
-                        current_borrow_request_id=$1,
-                        current_borrower_user_id=$2,
-                        updated_at=now()
-                  WHERE id=$3
-                    AND status='available'
-                    AND (
-                      next_inspection_date IS NULL
-                      OR next_inspection_date > $4::date
-                    )
-               RETURNING id`,
-                [
-                  requestId,
-                  request.user_id,
-                  asset.id,
-                  releaseReturnDate,
-                ]
-              );
-
-            if (!assigned.rowCount) {
-              throw new Error(
-                `Serialized asset '${asset.asset_number}' changed while it was being released.`
-              );
-            }
-          }
-        }
-      }
-
-      const delta = inventoryDeltas(
-        request.status,
-        nextStatus,
-        Number(item.quantity)
-      );
-
-      const inventoryResult =
-        await client.query(
-          `UPDATE inventory
-              SET reserved_quantity =
-                    reserved_quantity + $1,
-                  borrowed_quantity =
-                    borrowed_quantity + $2,
-                  updated_at = now()
-            WHERE id = $3
-              AND reserved_quantity + $1 >= 0
-              AND borrowed_quantity + $2 >= 0
-          RETURNING id`,
-          [
-            delta.reserved,
-            delta.borrowed,
-            item.inventory_id,
-          ]
-        );
-
-      if (!inventoryResult.rowCount) {
-        throw new Error(
-          `Inventory counters are inconsistent for item '${item.inventory_id}'.`
-        );
-      }
+    const inventoryRefusal = await applyStatusInventory(client, {
+      requestId, request, nextStatus, items: itemsResult.rows, scannedAssets, consumedAssetIds, releaseReturnDate, userId: req.user.id,
+    });
+    if (inventoryRefusal) {
+      await client.query("ROLLBACK");
+      return res.status(inventoryRefusal.status).json(inventoryRefusal.body);
     }
 
     const updatedResult = await client.query(
@@ -1941,6 +2047,7 @@ async function updateBorrowRequestStatus(req, res, next) {
       },
       newValues: {
         status: nextStatus,
+        reason: nextStatus === "Rejected" ? rejectionReason : undefined,
         transactionSource:
           nextStatus === "Borrowed"
             ? (
@@ -1977,10 +2084,22 @@ async function updateBorrowRequestStatus(req, res, next) {
         staffName: req.user.full_name,
         borrowerId: request.user_id,
         departmentId: request.department_id,
+        manualReason: manualReleaseReason,
       },
     });
 
-    await notifyUser(client, request.user_id, {
+    // The Custodian Head sees every release made without the borrower's QR.
+    // Round 10: that notice and the borrower's go in one statement (notifyAll).
+    const manualReleaseNotice = manualReleaseReason ? [{ to: { roles: ["admin"] }, entry: {
+      type: "manual_release",
+      title: "Items released without QR",
+      message: `BR-${String(requestId).padStart(3, "0")} was released by ${req.user.full_name} without the borrower's QR. Reason: ${manualReleaseReason}`,
+      relatedPath: "/admin/requests",
+      entityType: "borrowing_request",
+      entityId: requestId,
+    } }] : [];
+
+    await notifyAll(client, [...manualReleaseNotice, { to: { user: request.user_id }, entry: {
       type: `borrowing_${String(
         nextStatus
       ).toLowerCase()}`,
@@ -2007,12 +2126,12 @@ async function updateBorrowRequestStatus(req, res, next) {
               "0"
             )} is now ${String(
               nextStatus
-            ).toLowerCase()}.`,
+            ).toLowerCase()}.${nextStatus === "Rejected" ? ` Reason: ${rejectionReason}` : ""}`,
 
       relatedPath: "/my-requests",
       entityType: "borrowing_request",
       entityId: requestId,
-    });
+    } }]);
 
     const receipt =
       nextStatus === "Borrowed"
@@ -2022,6 +2141,8 @@ async function updateBorrowRequestStatus(req, res, next) {
               requestId,
               receiptType: "claim",
               createdBy: req.user.id,
+              transactionMethod: manualReleaseReason ? "manual" : "qr",
+              manualReason: manualReleaseReason,
             }
           )
         : null;
@@ -2069,6 +2190,81 @@ async function updateBorrowRequestStatus(req, res, next) {
     return next(error);
   } finally {
     client.release();
+  }
+}
+
+// Round 9 (2026-12-23): record a return's items. The original loop (kept in
+// benchmarks/returnPathBaseline.js) sent, per item, an INSERT of the return line and an UPDATE
+// of the inventory counters (2K statements), then the item's accountability cases. Two or more
+// items now go as one INSERT (in submission order, so the lines get their ids in the same order)
+// and one UPDATE, then the same cases in the same order:
+//   - the inventory rows were locked FOR UPDATE in id order earlier in the handler, so the one
+//     UPDATE takes no new row lock and cannot change the lock order;
+//   - each row keeps the original guard (enough units borrowed); an item that fails it is
+//     reported by the same message, naming the first such item in submission order;
+//   - a return never lowers an item's usable stock (it changes by the good units), so the
+//     low-stock trigger on inventory never fires here, whatever order the UPDATE visits rows in.
+// Item ids are distinct (returnErrors rejects a repeated item). One item keeps the original
+// statements. `previous` (units already accounted for per item) is updated as before.
+const RECORD_RETURN_ITEMS = `INSERT INTO borrowing_return_items
+    (return_id, request_id, inventory_id, good_quantity, damaged_quantity, missing_quantity, condition_note)
+  SELECT $1, $2, item.inventory_id, item.good_quantity, item.damaged_quantity, item.missing_quantity, item.condition_note
+    FROM unnest($3::bigint[], $4::integer[], $5::integer[], $6::integer[], $7::text[])
+      WITH ORDINALITY AS item(inventory_id, good_quantity, damaged_quantity, missing_quantity, condition_note, ord)
+   ORDER BY item.ord`;
+const RETURN_INVENTORY_COUNTERS = `UPDATE inventory
+    SET borrowed_quantity = inventory.borrowed_quantity - change.accounted,
+        breakage = COALESCE(inventory.breakage, 0) + change.damaged,
+        missing = COALESCE(inventory.missing, 0) + change.missing,
+        updated_at = now()
+   FROM unnest($1::bigint[], $2::integer[], $3::integer[], $4::integer[]) AS change(id, accounted, damaged, missing)
+  WHERE inventory.id = change.id AND inventory.borrowed_quantity >= change.accounted
+  RETURNING inventory.id::text AS id`;
+
+async function recordReturnItems(client, { requestId, returnId, request, user, items, previous }) {
+  const accountedOf = (item) => item.goodQuantity + item.damagedQuantity + item.missingQuantity;
+  if (items.length === 1) {
+    const [item] = items;
+    await client.query(
+      `INSERT INTO borrowing_return_items
+        (return_id, request_id, inventory_id, good_quantity, damaged_quantity, missing_quantity, condition_note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [returnId, requestId, item.inventoryId, item.goodQuantity, item.damagedQuantity, item.missingQuantity, item.conditionNote || null]
+    );
+    const inventoryResult = await client.query(
+      `UPDATE inventory SET borrowed_quantity = borrowed_quantity - $1,
+          breakage = COALESCE(breakage, 0) + $2, missing = COALESCE(missing, 0) + $3, updated_at = now()
+        WHERE id = $4 AND borrowed_quantity >= $1 RETURNING id`,
+      [accountedOf(item), item.damagedQuantity, item.missingQuantity, item.inventoryId]
+    );
+    if (!inventoryResult.rowCount) throw new Error(`Inventory counters are inconsistent for item '${item.inventoryId}'.`);
+  } else if (items.length > 1) {
+    await client.query(RECORD_RETURN_ITEMS, [returnId, requestId, items.map((item) => item.inventoryId),
+      items.map((item) => item.goodQuantity), items.map((item) => item.damagedQuantity), items.map((item) => item.missingQuantity),
+      items.map((item) => item.conditionNote || null)]);
+    const updated = await client.query(RETURN_INVENTORY_COUNTERS, [items.map((item) => item.inventoryId),
+      items.map(accountedOf), items.map((item) => item.damagedQuantity), items.map((item) => item.missingQuantity)]);
+    const done = new Set(updated.rows.map((row) => String(row.id)));
+    const short = items.find((item) => !done.has(String(item.inventoryId)));
+    if (short) throw new Error(`Inventory counters are inconsistent for item '${short.inventoryId}'.`);
+  }
+  for (const item of items) {
+    for (const [incidentType, affectedQuantity] of [["damaged", item.damagedQuantity], ["missing", item.missingQuantity]]) {
+      if (affectedQuantity <= 0) continue;
+      const accountability = await client.query(
+        `INSERT INTO public.accountability_cases
+          (request_id,return_id,inventory_id,user_id,incident_type,affected_quantity,description,evidence_notes,opened_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8)
+         ON CONFLICT (return_id,inventory_id,incident_type) WHERE return_id IS NOT NULL DO NOTHING
+         RETURNING id,case_number`,
+        [requestId,returnId,item.inventoryId,request.user_id,incidentType,affectedQuantity,item.conditionNote,user.id]
+      );
+      if (accountability.rowCount) {
+        await writeAuditLog(client,user,{ action:"accountability_case_created",entityType:"accountability_case",entityId:accountability.rows[0].id,newValues:{caseNumber:accountability.rows[0].case_number,requestId,incidentType,affectedQuantity} });
+        await notifyUser(client,request.user_id,{ type:"accountability_created",title:"Accountability case opened",message:`${accountability.rows[0].case_number} was opened for ${affectedQuantity} ${incidentType} unit(s). Review the case details and coordinate with the stockroom.`,relatedPath:"/my-accountability",entityType:"accountability_case",entityId:accountability.rows[0].id });
+      }
+    }
+    previous.set(String(item.inventoryId), (previous.get(String(item.inventoryId)) ?? 0) + accountedOf(item));
   }
 }
 
@@ -2136,6 +2332,22 @@ async function processBorrowingReturn(req, res, next) {
       }, { code: "REQUEST_NOT_BORROWED" });
 
       return res.status(409).json({ error: "REQUEST_NOT_BORROWED", message: "Only borrowed requests can be returned." });
+    }
+    if (returnData.transactionSource === "qr_return") {
+      // A QR return must follow a scan of this borrower's current QR by this staff member.
+      let ticket = null;
+      try { ticket = verifyReturnTicket(req.body?.returnToken, { staffId: req.user.id }); }
+      catch (error) { if (error.code !== "QR_NOT_CONFIGURED") throw error; }
+      const borrower = ticket && String(ticket.userId) === String(request.user_id)
+        ? (await client.query("SELECT qr_version,qr_status,qr_revoked_at FROM public.profiles WHERE user_id=$1", [request.user_id])).rows[0]
+        : null;
+      if (!borrower || borrower.qr_version !== ticket.qrVersion || borrower.qr_status !== "active" || borrower.qr_revoked_at) {
+        await client.query("ROLLBACK");
+        await auditTransactionAttempt(null, req.user, "return_attempt", requestId, {
+          transactionMethod: "qr_return", ticketValid: Boolean(ticket),
+        }, { code: "VERIFIED_QR_REQUIRED" });
+        return res.status(403).json({ error: "VERIFIED_QR_REQUIRED", message: "Scan the borrower's current QR again, or record this as a manual return." });
+      }
     }
     const receivingSignature = await loadTransactionSignature(client, req.user.id);
     if (!receivingSignature?.image_data) {
@@ -2240,38 +2452,7 @@ async function processBorrowingReturn(req, res, next) {
       (request_id,transaction_type,return_id,staff_user_id,staff_name,signature_image,signature_mime_type,signature_hash)
       VALUES ($1,'return',$2,$3,$4,$5,$6,$7)`,[requestId,returnResult.rows[0].id,req.user.id,receivingSignature.full_name,
       receivingSignature.image_data,receivingSignature.mime_type,receivingSignature.image_hash]);
-    for (const item of submittedItems) {
-      const accounted = item.goodQuantity + item.damagedQuantity + item.missingQuantity;
-      await client.query(
-        `INSERT INTO borrowing_return_items
-          (return_id, request_id, inventory_id, good_quantity, damaged_quantity, missing_quantity, condition_note)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [returnResult.rows[0].id, requestId, item.inventoryId, item.goodQuantity, item.damagedQuantity, item.missingQuantity, item.conditionNote || null]
-      );
-      const inventoryResult = await client.query(
-        `UPDATE inventory SET borrowed_quantity = borrowed_quantity - $1,
-            breakage = COALESCE(breakage, 0) + $2, missing = COALESCE(missing, 0) + $3, updated_at = now()
-          WHERE id = $4 AND borrowed_quantity >= $1 RETURNING id`,
-        [accounted, item.damagedQuantity, item.missingQuantity, item.inventoryId]
-      );
-      if (!inventoryResult.rowCount) throw new Error(`Inventory counters are inconsistent for item '${item.inventoryId}'.`);
-      for (const [incidentType, affectedQuantity] of [["damaged", item.damagedQuantity], ["missing", item.missingQuantity]]) {
-        if (affectedQuantity <= 0) continue;
-        const accountability = await client.query(
-          `INSERT INTO public.accountability_cases
-            (request_id,return_id,inventory_id,user_id,incident_type,affected_quantity,description,evidence_notes,opened_by)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8)
-           ON CONFLICT (return_id,inventory_id,incident_type) WHERE return_id IS NOT NULL DO NOTHING
-           RETURNING id,case_number`,
-          [requestId,returnResult.rows[0].id,item.inventoryId,request.user_id,incidentType,affectedQuantity,item.conditionNote,req.user.id]
-        );
-        if (accountability.rowCount) {
-          await writeAuditLog(client,req.user,{ action:"accountability_case_created",entityType:"accountability_case",entityId:accountability.rows[0].id,newValues:{caseNumber:accountability.rows[0].case_number,requestId,incidentType,affectedQuantity} });
-          await notifyUser(client,request.user_id,{ type:"accountability_created",title:"Accountability case opened",message:`${accountability.rows[0].case_number} was opened for ${affectedQuantity} ${incidentType} unit(s). Review the case details and coordinate with the stockroom.`,relatedPath:"/my-accountability",entityType:"accountability_case",entityId:accountability.rows[0].id });
-        }
-      }
-      previous.set(String(item.inventoryId), (previous.get(String(item.inventoryId)) ?? 0) + accounted);
-    }
+    await recordReturnItems(client, { requestId, returnId: returnResult.rows[0].id, request, user: req.user, items: submittedItems, previous });
     for (const asset of returnedAssetRows) {
       const damaged = asset.submitted.condition === "damaged";
       await client.query(
@@ -2414,7 +2595,8 @@ async function processBorrowingReturn(req, res, next) {
       relatedPath: "/my-requests", entityType: "borrowing_request", entityId: requestId,
     });
 
-    const receipt = await createTransactionReceipt(client, { requestId, receiptType: "return", returnId: returnResult.rows[0].id, createdBy: req.user.id });
+    const receipt = await createTransactionReceipt(client, { requestId, receiptType: "return", returnId: returnResult.rows[0].id, createdBy: req.user.id,
+      transactionMethod: returnData.transactionSource === "qr_return" ? "qr" : "manual" });
     await writeAuditLog(client, req.user, {
       action: "transaction_receipt_created",
       entityType: "transaction_receipt",
@@ -2447,7 +2629,7 @@ async function processBorrowingReturn(req, res, next) {
 
 async function createBorrowRequest(req, res, next) {
   try {
-    await processExpiredRequests();
+    await expireDueRequests();
     const result = await withValidation(
       authenticatedStudentRequest(req.body, req.user),
       true,
@@ -2474,7 +2656,7 @@ async function rescheduleBorrowRequest(req, res, next) {
     return res.status(422).json({ message: "Confirm that your saved signature may be applied to the replacement request." });
   }
   try {
-    await processExpiredRequests();
+    await expireDueRequests();
     const source = await pool.query(
       `SELECT br.*, COALESCE(json_agg(json_build_object('inventoryId', item.inventory_id, 'quantity', item.quantity)
         ORDER BY item.inventory_id) FILTER (WHERE item.inventory_id IS NOT NULL), '[]'::json) AS items
@@ -2511,13 +2693,7 @@ async function rescheduleBorrowRequest(req, res, next) {
             !== JSON.stringify(original.items.map((item) => [String(item.inventoryId), Number(item.quantity)]))) {
           throw Object.assign(new Error("Request items changed. Refresh and try again."), { status: 409 });
         }
-        for (const item of items.rows) {
-          const released = await client.query(
-            `UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1,updated_at=now()
-              WHERE id=$2 AND reserved_quantity >= $1 RETURNING id`, [item.quantity, item.inventory_id]
-          );
-          if (!released.rowCount) throw new Error("Inventory reservation is inconsistent.");
-        }
+        await releaseReservedItems(client, items.rows, () => "Inventory reservation is inconsistent.");
         await client.query(
           `UPDATE public.borrow_requests SET status='Withdrawn',cancelled_by=$2,cancelled_at=now(),
              cancellation_reason=$3,cancellation_type='withdrawn',updated_at=now() WHERE id=$1`,
@@ -2548,6 +2724,8 @@ async function rescheduleBorrowRequest(req, res, next) {
 // ... cancellation and other functions remain the same ...
 
 module.exports = {
+  applyStatusInventory,
+  recordReturnItems,
   authenticatedStudentRequest,
   cancelBorrowRequest,
   createBorrowRequest,
@@ -2560,6 +2738,7 @@ module.exports = {
   normalizeRequest,
   normalizeReturn,
   processBorrowingReturn,
+  persistSubmission,
   reserveRequestItems,
   returnErrors,
   serializeBorrowRequest,

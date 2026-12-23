@@ -21,6 +21,8 @@ function availableQuantity(item) {
     - Number(item.total_loss ?? 0);
 }
 
+const MAX_PURPOSE_LENGTH = 500;
+
 function validateBorrowingRequestShape(request) {
   const candidate = request && typeof request === "object" ? request : {};
   const errors = [];
@@ -48,6 +50,8 @@ function validateBorrowingRequestShape(request) {
   }
   if (typeof candidate.purpose !== "string" || !candidate.purpose.trim()) {
     errors.push({ code: "PURPOSE_REQUIRED", message: "Purpose is required." });
+  } else if (candidate.purpose.trim().length > MAX_PURPOSE_LENGTH) {
+    errors.push({ code: "PURPOSE_TOO_LONG", message: `Purpose cannot exceed ${MAX_PURPOSE_LENGTH} characters.` });
   }
   if (requestedItems.length === 0) errors.push({ code: "ITEMS_REQUIRED", message: "At least one inventory item is required." });
 

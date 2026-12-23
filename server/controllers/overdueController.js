@@ -3,7 +3,6 @@
 const crypto = require("node:crypto");
 const pool = require("../config/db");
 const { queries: deadlineReminderQueries } = require("../utils/deadlineReminderQueries");
-const { writeAuditLog } = require("../utils/auditLog");
 
 function authorizedCronRequest(authorization, secret = process.env.CRON_SECRET) {
   if (!secret || typeof authorization !== "string" || !authorization.startsWith("Bearer ")) return false;
@@ -50,8 +49,9 @@ async function processOverdueBorrowings(databasePool = pool) {
       const dayLabel = (request) => `${request.days_overdue} day${request.days_overdue === 1 ? "" : "s"}`;
       const ids = requests.map((request) => String(request.id));
 
-      // Student notice (when the request has an account) and one notice per active
-      // professor and admin, for every overdue request, in one INSERT.
+      // Student notice (when the request has an account) and one notice per person who can act
+      // on it: the assigned professor, the custodians of the request's department, and the
+      // Custodian Head (admin), for every overdue request, in one INSERT.
       const notices = await client.query(
         `WITH request AS (
            SELECT * FROM unnest($1::bigint[], $2::uuid[], $3::text[], $4::text[]) WITH ORDINALITY
@@ -63,10 +63,14 @@ async function processOverdueBorrowings(databasePool = pool) {
             WHERE request.user_id IS NOT NULL
            UNION ALL
            SELECT request.ord, 1, request.id, profile.user_id, 'staff',
-                  'Overdue borrowing detected', request.staff_message, '/admin/requests'
+                  'Overdue borrowing detected', request.staff_message,
+                  CASE WHEN profile.role = 'professor' THEN '/professor/requests' ELSE '/admin/requests' END
              FROM request
-            CROSS JOIN public.profiles profile
-            WHERE profile.role IN ('professor', 'admin') AND profile.is_active = true
+             JOIN public.borrow_requests borrowing ON borrowing.id = request.id
+             JOIN public.profiles profile ON profile.is_active = true
+              AND (profile.role = 'admin'
+                OR (profile.role = 'staff' AND profile.department_id = borrowing.department_id)
+                OR (profile.role = 'professor' AND profile.user_id = borrowing.assigned_professor_user_id))
          )
          INSERT INTO public.notifications
            (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)
@@ -205,6 +209,99 @@ async function processUpcomingDeadlines(databasePool = pool) {
   }
 }
 
+// Round 11 (2026-12-23): every expired request in one statement. The original
+// (benchmarks/expiryBatchBaseline.js) sent five or six statements per expired request inside this
+// transaction: lock its items, give back its reservations, mark it Expired, delete its calendar
+// events, notify the student (when the request has an account) and write an audit entry. This
+// sends them as one statement with data-modifying CTEs, whatever the number of requests:
+//   - items: the expired requests' items locked in the original's order (request id, then
+//     inventory id), all before any inventory row, as the per-request reads locked them;
+//   - locked/released: each inventory row's total over all the expired requests, locked in
+//     inventory id order and given back only where enough units are reserved (utils/reservations.js,
+//     round 8). Subtracting each request's units in turn, as the original did, succeeds exactly
+//     when the total fits, because every quantity is positive;
+//   - marked, cleared, notified, audited: the request update, the event delete, the notices and the
+//     audit entries, the notices and the entries in request order (their ids keep the original's
+//     order). Message text and notice keys are still built here, as the original built them.
+// Neither inventory trigger acts on it: the audit trigger skips the server's writes
+// (auth.uid() is null) and the low-stock notice fires only when available units fall.
+// Statements per run: 4 + 5 or 6 per expired request before, 5 now (4, unchanged, when none expired).
+// When an item does not have enough units reserved the transaction is rolled back, as before, and
+// the error names the request the original would have stopped at: the first, in id order, whose
+// units bring the running total of a short item above what was reserved.
+const EXPIRE_REQUESTS = `WITH expired AS (
+    SELECT * FROM unnest($1::bigint[], $2::uuid[], $3::text[], $4::text[], $5::text[]) WITH ORDINALITY
+      AS request(id, user_id, status, message, notification_key, ord)
+  ), items AS MATERIALIZED (
+    SELECT item.request_id, item.inventory_id, item.quantity, expired.ord
+      FROM public.borrow_request_items item
+      JOIN expired ON expired.id = item.request_id
+     ORDER BY expired.ord, item.inventory_id
+       FOR UPDATE OF item
+  ), locked AS MATERIALIZED (
+    SELECT inventory.id, inventory.reserved_quantity AS reserved, wanted.quantity
+      FROM public.inventory
+      JOIN (SELECT inventory_id, sum(quantity)::integer AS quantity FROM items GROUP BY inventory_id) wanted
+        ON wanted.inventory_id = inventory.id
+     ORDER BY inventory.id
+       FOR UPDATE OF inventory
+  ), released AS (
+    UPDATE public.inventory
+       SET reserved_quantity = inventory.reserved_quantity - locked.quantity,
+           updated_at = now()
+      FROM locked
+     WHERE inventory.id = locked.id
+       AND inventory.reserved_quantity >= locked.quantity
+    RETURNING inventory.id
+  ), marked AS (
+    UPDATE public.borrow_requests SET status='Expired', updated_at=now() WHERE id = ANY($1::bigint[])
+  ), cleared AS (
+    DELETE FROM public.calendar_events WHERE borrow_request_id = ANY($1::bigint[])
+  ), notified AS (
+    INSERT INTO public.notifications
+      (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)
+    SELECT expired.user_id, 'borrowing_expired', 'Borrowing request expired', expired.message, '/my-requests',
+           'borrowing_request', expired.id::text, expired.notification_key
+      FROM expired
+     WHERE expired.user_id IS NOT NULL
+     ORDER BY expired.ord
+    ON CONFLICT (notification_key) WHERE notification_key IS NOT NULL DO NOTHING
+    RETURNING id
+  ), audited AS (
+    INSERT INTO public.audit_logs
+      (actor_user_id, actor_email, actor_name, actor_role, action, entity_type,
+       entity_id, old_values, new_values, metadata)
+    SELECT NULL, NULL, NULL, NULL, 'borrowing_request_expired', 'borrowing_request',
+           expired.id::text, jsonb_build_object('status', expired.status), '{"status":"Expired"}'::jsonb,
+           '{"source":"automatic_cleanup"}'::jsonb
+      FROM expired
+     ORDER BY expired.ord
+  ), short AS (
+    SELECT locked.id, locked.reserved FROM locked
+     WHERE NOT EXISTS (SELECT 1 FROM released WHERE released.id = locked.id)
+  )
+  SELECT (SELECT count(*) FROM notified)::integer AS notices,
+         (SELECT json_agg(json_build_object('id', short.id::text, 'reserved', short.reserved)) FROM short) AS short,
+         CASE WHEN EXISTS (SELECT 1 FROM short) THEN
+           (SELECT json_agg(json_build_object('request', items.request_id::text, 'inventory', items.inventory_id::text,
+                                              'quantity', items.quantity) ORDER BY items.ord, items.inventory_id) FROM items)
+         END AS items`;
+
+// The request the original's loop would have stopped at (see above).
+function firstShortRequest(requests, items, short) {
+  const reserved = new Map(short.map((row) => [row.id, row.reserved]));
+  const used = new Map();
+  for (const request of requests) {
+    for (const item of items.filter((row) => row.request === String(request.id))) {
+      if (!reserved.has(item.inventory)) continue;
+      used.set(item.inventory, (used.get(item.inventory) ?? 0) + Number(item.quantity));
+      const available = reserved.get(item.inventory);
+      if (available == null || used.get(item.inventory) > available) return request;
+    }
+  }
+  return requests.find((request) => items.some((item) => item.request === String(request.id) && reserved.has(item.inventory)));
+}
+
 async function processExpiredRequests(databasePool = pool) {
   const client = await databasePool.connect();
   try {
@@ -223,30 +320,20 @@ async function processExpiredRequests(databasePool = pool) {
         ORDER BY id FOR UPDATE`
     );
     let notificationsCreated = 0;
-    for (const request of expired.rows) {
-      const items = await client.query(
-        `SELECT inventory_id, quantity FROM public.borrow_request_items WHERE request_id=$1 ORDER BY inventory_id FOR UPDATE`, [request.id]
-      );
-      for (const item of items.rows) {
-        const adjusted = await client.query(
-          `UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1, updated_at=now()
-            WHERE id=$2 AND reserved_quantity >= $1 RETURNING id`, [item.quantity, item.inventory_id]
-        );
-        if (!adjusted.rowCount) throw new Error(`Inventory reservation is inconsistent for expired request '${request.id}'.`);
+    const requests = expired.rows;
+    if (requests.length > 0) {
+      const written = (await client.query(EXPIRE_REQUESTS, [
+        requests.map((request) => String(request.id)),
+        requests.map((request) => request.user_id || null),
+        requests.map((request) => request.status),
+        requests.map((request) => `BR-${String(request.id).padStart(3, "0")} was not completed before its scheduled borrowing date passed. Its reservation has been released.`),
+        requests.map((request) => `request-expired:${request.id}:${request.user_id}`),
+      ])).rows[0];
+      if (written.short) {
+        const request = firstShortRequest(requests, written.items, written.short);
+        throw new Error(`Inventory reservation is inconsistent for expired request '${request.id}'.`);
       }
-      await client.query(`UPDATE public.borrow_requests SET status='Expired', updated_at=now() WHERE id=$1`, [request.id]);
-      await client.query(`DELETE FROM public.calendar_events WHERE borrow_request_id=$1`, [request.id]);
-      if (request.user_id) {
-        const notice = await client.query(
-          `INSERT INTO public.notifications
-            (recipient_user_id, type, title, message, related_path, entity_type, entity_id, notification_key)
-           VALUES ($1, 'borrowing_expired', 'Borrowing request expired', $2, '/my-requests', 'borrowing_request', $3, $4)
-           ON CONFLICT (notification_key) WHERE notification_key IS NOT NULL DO NOTHING RETURNING id`,
-          [request.user_id, `BR-${String(request.id).padStart(3, "0")} was not completed before its scheduled borrowing date passed. Its reservation has been released.`, String(request.id), `request-expired:${request.id}:${request.user_id}`]
-        );
-        notificationsCreated += notice.rowCount;
-      }
-      await writeAuditLog(client, null, { action: "borrowing_request_expired", entityType: "borrowing_request", entityId: request.id, oldValues: { status: request.status }, newValues: { status: "Expired" }, metadata: { source: "automatic_cleanup" } });
+      notificationsCreated = written.notices;
     }
     await client.query("COMMIT");
     return { processed: expired.rowCount, notificationsCreated, skipped: false };
@@ -254,6 +341,35 @@ async function processExpiredRequests(databasePool = pool) {
     await client.query("ROLLBACK");
     throw error;
   } finally { client.release(); }
+}
+
+// 2026-12-23 (round 10): the lazy expiry that list reads, submissions, validations, status
+// changes and reschedules run first. processExpiredRequests opens its own transaction (BEGIN,
+// try-lock, SELECT ... FOR UPDATE, COMMIT: 4 statements) even when nothing has expired, which is
+// almost always. This asks first, in one read-only statement, and runs processExpiredRequests
+// only when a request is due. The question is the original's condition (an active request whose borrow date
+// is before today in Manila) asked as "is the earliest borrow date of an active status before
+// today": each min() reads one entry of borrow_requests_status_dates_idx (status, borrow_date, ...).
+// An EXISTS over the same condition was measured and rejected: the planner expects a match and
+// chooses a sequential scan that stops at the first one, so when none is due (the usual case) it
+// reads the whole table (100,000 requests: 16 ms against 0.04 ms). When none is due the original
+// would also have found none: it reads the same committed rows. A request that becomes due between
+// the two is expired by the next call, as one that becomes due just after the original's SELECT
+// is. The nightly job keeps calling processExpiredRequests directly.
+const EXPIRY_DUE_PROBE = `SELECT LEAST(
+    (SELECT min(borrow_date) FROM public.borrow_requests WHERE status = 'Pending'),
+    (SELECT min(borrow_date) FROM public.borrow_requests WHERE status = 'Validated'),
+    (SELECT min(borrow_date) FROM public.borrow_requests WHERE status = 'Approved')
+  ) < (now() AT TIME ZONE 'Asia/Manila')::date AS due`;
+
+async function expireDueRequests(databasePool = pool) {
+  // One connection checkout and one statement, as pool.query would send; through connect() so
+  // that the connection is the same kind the original takes.
+  const client = await databasePool.connect();
+  let due;
+  try { due = (await client.query(EXPIRY_DUE_PROBE)).rows[0]?.due === true; } finally { client.release(); }
+  if (!due) return { processed: 0, notificationsCreated: 0, skipped: false };
+  return processExpiredRequests(databasePool);
 }
 
 const processExpiredClaims = processExpiredRequests;
@@ -309,4 +425,4 @@ async function runOverdueMonitoring(req, res, next) {
   }
 }
 
-module.exports = { authorizedCronRequest, processExpiredClaims, processExpiredRequests, processInspectionAlerts, processUpcomingDeadlines, processOverdueBorrowings, runOverdueMonitoring };
+module.exports = { authorizedCronRequest, EXPIRE_REQUESTS, EXPIRY_DUE_PROBE, expireDueRequests, processExpiredClaims, processExpiredRequests, processInspectionAlerts, processUpcomingDeadlines, processOverdueBorrowings, runOverdueMonitoring };

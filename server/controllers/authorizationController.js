@@ -3,10 +3,11 @@
 const crypto = require("node:crypto");
 const pool = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLog");
-const { notifyDepartmentRole, notifyRoles, notifyUser } = require("../utils/notifications");
+const { notifyAll, notifyUser } = require("../utils/notifications");
 const generateBorrowerForm = require("../generateBorrowerForm");
 const { archiveBorrowingDocument } = require("../utils/borrowingDocumentArchive");
 const { findClosure } = require("../utils/calendarClosures");
+const { releaseReservedItems } = require("../utils/reservations");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const IMAGE = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/;
@@ -54,12 +55,22 @@ async function getMySignature(req, res, next) {
 async function saveMySignature(req, res, next) {
   const signature = decodeSignature(req.body?.image);
   if (!signature) return res.status(422).json({ error: "INVALID_SIGNATURE", message: "Upload a valid PNG or JPEG signature no larger than 256 KB." });
+  // Audited like the student, custodian and Custodian Head signatures.
+  const client = await pool.connect();
   try {
-    await pool.query(`INSERT INTO public.professor_signatures (professor_user_id,image_data,mime_type,image_hash,updated_at)
+    await client.query("BEGIN");
+    const previous = await client.query(`SELECT image_hash,updated_at FROM public.professor_signatures WHERE professor_user_id=$1 FOR UPDATE`, [req.user.id]);
+    await client.query(`INSERT INTO public.professor_signatures (professor_user_id,image_data,mime_type,image_hash,updated_at)
       VALUES ($1,$2,$3,$4,now()) ON CONFLICT (professor_user_id) DO UPDATE SET image_data=excluded.image_data,mime_type=excluded.mime_type,image_hash=excluded.image_hash,updated_at=now()`,
       [req.user.id, signature.data, signature.mimeType, signature.imageHash]);
+    await writeAuditLog(client, req.user, { action: previous.rowCount ? "professor_signature_replaced" : "professor_signature_created",
+      entityType: "professor_signature", entityId: req.user.id,
+      oldValues: previous.rowCount ? { imageHash: previous.rows[0].image_hash, updatedAt: previous.rows[0].updated_at } : null,
+      newValues: { imageHash: signature.imageHash } });
+    await client.query("COMMIT");
     return res.json({ configured: true, imageHash: signature.imageHash });
-  } catch (error) { return next(error); }
+  } catch (error) { await client.query("ROLLBACK"); return next(error); }
+  finally { client.release(); }
 }
 
 async function getMyStudentSignature(req, res, next) {
@@ -238,8 +249,8 @@ async function verifyCustodianRequest(req, res, next) {
     await archiveBorrowingDocument(client,{requestId:row.id,state:"staff_verified",actorId:req.user.id});
     await writeAuditLog(client,req.user,{ action:"borrowing_custodian_verified",entityType:"borrowing_request",entityId:row.id,
       newValues:{ verifiedBy:row.current_staff_name,signatureHash:row.current_signature_hash } });
-    await notifyUser(client,row.user_id,{ type:"custodian_verified",title:"Request verified by stockroom",message:`BR-${String(row.id).padStart(3,"0")} is awaiting final Custodian Head approval.`,relatedPath:"/my-requests",entityType:"borrowing_request",entityId:row.id });
-    await notifyRoles(client,["admin"],{ type:"custodian_head_approval_ready",title:"Request ready for final approval",message:`BR-${String(row.id).padStart(3,"0")} was verified by ${row.current_staff_name}.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.id });
+    await notifyAll(client,[{ to:{ user:row.user_id },entry:{ type:"custodian_verified",title:"Request verified by stockroom",message:`BR-${String(row.id).padStart(3,"0")} is awaiting final Custodian Head approval.`,relatedPath:"/my-requests",entityType:"borrowing_request",entityId:row.id } },
+      { to:{ roles:["admin"] },entry:{ type:"custodian_head_approval_ready",title:"Request ready for final approval",message:`BR-${String(row.id).padStart(3,"0")} was verified by ${row.current_staff_name}.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.id } }]);
     await client.query("COMMIT");
     return res.json({ status:"verified",verifiedBy:row.current_staff_name });
   } catch (error) { await client.query("ROLLBACK"); return next(error); } finally { client.release(); }
@@ -347,6 +358,13 @@ async function authorizeRequest(req, res, next) {
     if (row.status !== "awaiting" || row.request_status !== "Pending") { await client.query("ROLLBACK"); return res.status(409).json({ error: "ALREADY_REVIEWED", message: "This request is no longer awaiting professor authorization." }); }
     const reviewClosure = await findClosure(client, row, row.department_id);
     if (reviewClosure) { await client.query("ROLLBACK"); return res.status(409).json({ error: "CALENDAR_DATE_CLOSED", message: `This request is affected by ${reviewClosure.title}. Arrange a new date before authorization.` }); }
+    // The professor must still teach the request's section (legacy requests without a section are exempt).
+    const teaching = await client.query(`SELECT request.section_id IS NULL OR EXISTS (
+        SELECT 1 FROM public.professor_section_assignments assignment
+          JOIN public.academic_sections section ON section.id=assignment.section_id AND section.is_active=true
+         WHERE assignment.section_id=request.section_id AND assignment.professor_user_id=$2 AND assignment.is_active=true) AS assigned
+      FROM public.borrow_requests request WHERE request.id=$1`, [row.request_id, req.user.id]);
+    if (!teaching.rows[0]?.assigned) { await client.query("ROLLBACK"); return res.status(409).json({ error: "ASSIGNMENT_ENDED", message: "You no longer have an active teaching assignment for this request's section, so it cannot be authorized. The department custodian can cancel it." }); }
     if (!row.image_data) { await client.query("ROLLBACK"); return res.status(409).json({ error: "SIGNATURE_REQUIRED", message: "Save your signature in Signature Settings before authorizing this request." }); }
     const items = await client.query(`SELECT item.inventory_id,inventory.item_name,item.quantity FROM public.borrow_request_items item JOIN public.inventory inventory ON inventory.id=item.inventory_id WHERE item.request_id=$1 ORDER BY item.inventory_id`, [row.request_id]);
     const authorizedAt = new Date().toISOString();
@@ -362,9 +380,9 @@ async function authorizeRequest(req, res, next) {
     await archiveBorrowingDocument(client,{requestId:row.request_id,state:"professor_authorized",actorId:req.user.id});
     await writeAuditLog(client, req.user, { action: "borrowing_professor_authorized", entityType: "borrowing_request", entityId: row.request_id,
       newValues: { professorName: row.full_name, signatureHash: row.image_hash, documentHash } });
-    await notifyRoles(client,["admin"],{ type:"professor_authorized",title:"Professor authorization completed",message:`BR-${String(row.request_id).padStart(3,"0")} is awaiting department custodian review.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.request_id });
-    await notifyDepartmentRole(client,row.department_id,"staff",{ type:"custodian_review_ready",title:"Request ready for custodian review",message:`BR-${String(row.request_id).padStart(3,"0")} was authorized by ${row.full_name}.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.request_id });
-    await notifyUser(client,row.user_id,{ type:"professor_authorized",title:"Professor authorization completed",message:`Your request BR-${String(row.request_id).padStart(3,"0")} is awaiting custodian verification and approval.`,relatedPath:"/my-requests",entityType:"borrowing_request",entityId:row.request_id });
+    await notifyAll(client,[{ to:{ roles:["admin"] },entry:{ type:"professor_authorized",title:"Professor authorization completed",message:`BR-${String(row.request_id).padStart(3,"0")} is awaiting department custodian review.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.request_id } },
+      { to:{ departmentId:row.department_id,role:"staff" },entry:{ type:"custodian_review_ready",title:"Request ready for custodian review",message:`BR-${String(row.request_id).padStart(3,"0")} was authorized by ${row.full_name}.`,relatedPath:"/admin/requests",entityType:"borrowing_request",entityId:row.request_id } },
+      { to:{ user:row.user_id },entry:{ type:"professor_authorized",title:"Professor authorization completed",message:`Your request BR-${String(row.request_id).padStart(3,"0")} is awaiting custodian verification and approval.`,relatedPath:"/my-requests",entityType:"borrowing_request",entityId:row.request_id } }]);
     await client.query("COMMIT");
     return res.json({ status: "authorized", requestStatus: "Validated", documentHash });
   } catch (error) { await client.query("ROLLBACK"); return next(error); } finally { client.release(); }
@@ -407,13 +425,7 @@ async function rejectAuthorizationRequest(req, res, next) {
     const items = await client.query(
       "SELECT inventory_id,quantity FROM public.borrow_request_items WHERE request_id=$1 ORDER BY inventory_id FOR UPDATE",
       [row.request_id]);
-    for (const item of items.rows) {
-      const released = await client.query(
-        `UPDATE public.inventory SET reserved_quantity=reserved_quantity-$1,updated_at=now()
-          WHERE id=$2 AND reserved_quantity >= $1 RETURNING id`,
-        [Number(item.quantity), item.inventory_id]);
-      if (!released.rowCount) throw new Error(`Inventory counters are inconsistent for item '${item.inventory_id}'.`);
-    }
+    await releaseReservedItems(client, items.rows, (id) => `Inventory counters are inconsistent for item '${id}'.`);
     await client.query("DELETE FROM public.calendar_events WHERE borrow_request_id=$1", [row.request_id]);
     await writeAuditLog(client, req.user, { action: "borrowing_professor_rejected", entityType: "borrowing_request", entityId: row.request_id,
       newValues: { reason } });
