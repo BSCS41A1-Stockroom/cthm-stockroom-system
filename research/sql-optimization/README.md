@@ -1,5 +1,110 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 13 — December 23, 2026: an action's audit entry and notices in one statement
+
+Ten request handlers end the same way: an audit entry (`writeAuditLog`), then the notices (`notifyUser`/`notifyRoles`/`notifyAll`), as two statements with nothing in between.
+- **Handlers changed:** professor authorization and rejection; custodian verification; Custodian Head approval; staff and student cancellations and withdrawals; release and status changes; each return line's accountability case and the end of a return; account QR issue/revoke/replace/print; accountability case updates.
+  - Files: `authorizationController.js`, `borrowController.js`, `qrController.js`, `accountabilityController.js`.
+- **Now:** they call round 12's `auditWithNotices` (`server/utils/actionRecord.js`), which picks one of three forms:
+  - **No notice kept:** `writeAuditLog`'s own statement, unchanged.
+  - **One notice to one user:** `AUDIT_WITH_USER_NOTICE`, the audit INSERT in a CTE in front of `notifyUser`'s single-row VALUES.
+  - **Anything else:** `AUDIT_WITH_NOTICES`, as in round 12.
+- **Same targets and texts:** the notices and their conditions are unchanged, and a notice whose target is missing is still skipped.
+- **Unchanged code:**
+  - `targetKind` is now exported from `utils/notifications.js`.
+  - `writeAuditLog` and the notify helpers send what they sent before.
+  - The original pair is kept in `server/benchmarks/auditNoticesBaseline.js`.
+  - No migration.
+
+**Design finding (one notice to one user):**
+- The first version sent every notice list through `NOTIFY_ALL`. For one user notice that was slower locally than the original's two statements, because the general statement plans a lookup for every target kind.
+- A probe of the Custodian Head approval (live indexes, 100,000 requests, 30 runs of each way) measured the three ways:
+  - original, 2 statements: 0.578 ms;
+  - one statement through `NOTIFY_ALL`: 0.892 ms (planning 0.171 ms);
+  - one statement with a one-row VALUES: 0.451 ms (planning 0.019 ms).
+- Round 13 uses the one-row form for that case.
+
+Harness `benchmarks/auditNotices.js` (`npm run benchmark:sql:auditnotices`):
+- Design: {original, round 13} × {live indexes, + 050–052}, for five notice shapes, each built as the named handler builds it (`benchmarks/auditNoticesSupport.js`).
+- Data: 100,000 synthetic requests, with 400,000 notices and 300,000 audit entries; both tables have the live columns, defaults, checks, foreign keys and the live profile indexes.
+- Runs: 30 timed runs and 5 warm-ups per cell, interleaved, on one pooled connection; each run is BEGIN, then the timed statement(s), then ROLLBACK.
+- Checks before timing: every notice and audit row both versions wrote was identical.
+- Statistics: bootstrap 95% CIs (5,000 resamples) of the ratio of medians.
+
+| Shape | Timed with | Statements | Live indexes A → B, A ÷ B (CI) | + 050–052 C → D, C ÷ D (CI) | Modelled at 35.3 ms RTT |
+| --- | --- | --- | --- | --- | --- |
+| no notice (control) | account QR printed (no notice) | 1 → 1 | 0.328 ms → 0.280 ms, 1.17× (1.03–1.37) | 0.313 ms → 0.313 ms, 1.00× (0.83–1.19) | 35.7 ms → 35.6 ms |
+| 1 user | custodian head approval | 2 → 1 | 0.578 ms → 0.427 ms, 1.36× (1.18–1.45) | 0.521 ms → 0.394 ms, 1.32× (1.24–1.47) | 71.3 ms → 35.8 ms |
+| user + admins | custodian verification | 2 → 1 | 1.03 ms → 0.874 ms, 1.18× (1.01–1.25) | 0.982 ms → 0.839 ms, 1.17× (1.06–1.25) | 71.7 ms → 36.2 ms |
+| admins, staff, user | professor authorization | 2 → 1 | 1.06 ms → 0.934 ms, 1.14× (1.05–1.36) | 1.02 ms → 0.805 ms, 1.27× (1.12–1.31) | 71.7 ms → 36.3 ms |
+| user, staff, admins | staff cancellation, validated | 2 → 1 | 1.04 ms → 0.944 ms, 1.10× (1.02–1.25) | 1.06 ms → 0.863 ms, 1.23× (1.09–1.34) | 71.7 ms → 36.3 ms |
+
+**What the numbers show:**
+- **Shapes with notices:** faster with 95% confidence in 8/8 comparisons, slower in 0.
+- **The control was a false positive:** the no-notice row sends the same statement in both versions, yet it came out 1.17× (1.03–1.37) under the live indexes.
+  - A confirmation run (`audit-notices-2026-12-23T12-49-50-990Z-239f3f.json`, 200 runs per version) measured:
+
+    | Shape | Live indexes | + 050–052 |
+    | --- | --- | --- |
+    | control | 1.00× (0.95–1.08) | 1.00× (0.93–1.07) |
+    | one user | 1.33× (1.28–1.38) | 1.21× (0.95–1.45); this pass was noisy and its interval includes 1 |
+  - Only the one-notice gain is claimed as clearly above the method's noise. The several-notice gains (1.10–1.27×) are within the range the control showed.
+- **The gain is the saved round trip:** 71.3 ms → 35.8 ms for one user notice at the measured round trip (model).
+
+**Whole actions:** statements were counted by driving the real server over HTTP at 3aae964 and after, on a local copy of the live schema with fictional data.
+- The 18 actions tried sent 222 statements before and 204 after:
+  - 16 actions sent one statement fewer (about 35.3 ms each at the measured round trip, model);
+  - the return with a damaged unit sent two fewer (27 → 25);
+  - printing an account QR is unchanged (it sends no notice).
+- All 18 actions wrote the same 60 notices and 40 audit entries, with the same HTTP statuses.
+
+**Live database (read-only, 2026-12-23 12:22 UTC):**
+- No trigger on `notifications` or `audit_logs` besides PostgreSQL's own foreign-key triggers.
+- 174 notices and 342 audit entries (70 of them from the changed borrowing and accountability actions).
+- 1 active admin and 6 active staff.
+
+**Network (model, not measured from production):**
+- Modelled time = local median + statements × round trip.
+- From this PC to the live Supabase pooler, `SELECT 1` takes a median of 35.3 ms (p95 41.6 ms, 60 runs, read-only, 2026-12-23 12:35 UTC; the middle of three runs).
+- The Vercel function's region is not in the repository.
+
+Tests on 23 Dec:
+- **Server `npm test`:** 235 passed. New unit tests cover the one-user form's values (the audit values, then `notifyUser`'s), a single role notice still using `AUDIT_WITH_NOTICES`, the no-notice case matching `writeAuditLog`, and the rejection of incomplete notices.
+- **`test:sql:auditnotices`:** 7 passed, in both index states:
+  - every shape gives the same rows;
+  - notices with missing targets are skipped;
+  - the same errors in both versions (an incomplete notice, a title too long with several notices and with one user notice, an unknown recipient, an unknown actor).
+- **Round 9's `test:sql:return`:** 9 passed. Its statement counts now expect one fewer statement per accountability case and at the end of the return.
+- **Earlier rounds' tests also passed:**
+  - `test:sql:submission` 11, `test:sql:overhead` 13, `test:sql:writepath` 9 and `test:sql:handover` 9;
+  - `test:sql:expiry` 11, `test:sql:job` 1;
+  - `test:sql`, `test:sql:permanent`, `test:sql:peak`, `test:sql:app` and `test:sql:rls`.
+- **Mutation check:** 16 of 16 deliberate mutations were caught by the unit tests, the integration test, the return test and the handler-row comparison. The no-op control survived.
+- **Process harness:** 263 passed, 0 failed against the changed server.
+
+Not merged or not tested:
+- **One pair not merged:** when a return reports serialized assets missing, it writes one audit entry per asset and then one notice to the admins. It was left as it is.
+- **Not timed:** only the audit-and-notices pair is timed; the rest of each handler is unchanged and counted, not timed.
+- **Not measured:** the production round trip.
+- **In the demo:** the local authorization line came out 0.86× in one run (single-run noise; the benchmark medians are in the table).
+
+Still waiting for the team's decision:
+- the `calendar_events(borrow_request_id)` index (round 11);
+- the template's embedded fonts (round 9);
+- rebuilding the round 8 report;
+- the global closure lock (round 7);
+- the calendar RLS rule.
+
+Raw reports (locally ignored, `research/sql-results/`):
+- `audit-notices-2026-12-23T12-44-00-775Z-f893ec.json`: SHA-256 `6f65c38285d4774b64d277ec757dc59133d277235c29e2f1d0c0af8d789c5209`
+- `audit-notices-2026-12-23T12-49-50-990Z-239f3f.json` (confirmation): SHA-256 `4e594992100d201f98a8183f461365b29ae0d03e3d5d59d63571a4756def249c`
+
+Report and data (outside the repo, `Projects/Optimized docu/`):
+- `LMO-SQL-Optimization-Round13-Report-2026-12-23.docx`: SHA-256 `749660ded3f40b9b9433180cf66aebbdb69c8da833a74d9b1f6c210b764c95e0`
+- `LMO-SQL-Optimization-Round13-Data-2026-12-23.xlsx`: SHA-256 `e327f8e8a3cbec060a75c44833132a38e2abe40c943af69e4e4b5c75f22924e3`
+
+`report-build-2026-12-23-round13/` holds the build scripts, the handler-row comparison, the live checks, the one-notice probe, the mutation run and the presentation demo (`demo/live-demo.js`, with its tested output alongside).
+
 ## Round 12 — December 23, 2026: a submission's writes in two statements
 
 `withValidation` (`server/controllers/borrowController.js`) checks a submitted borrowing request and then writes it. Submitting a request and rescheduling one (which submits its replacement) both go through it.

@@ -18,7 +18,7 @@ const {
   detectBorrowingConflicts,
 } = require("../algorithms/conflictDetection");
 const { writeAuditLog } = require("../utils/auditLog");
-const { notifyAll, notifyRoles, notifyUser } = require("../utils/notifications");
+const { notifyRoles } = require("../utils/notifications");
 const { auditWithNotices } = require("../utils/actionRecord");
 const { loadInventoryCommitments, usableInventoryQuantity } = require("../utils/inventoryCommitments");
 const { releaseReservedItems } = require("../utils/reservations");
@@ -1256,13 +1256,6 @@ async function cancelBorrowRequest(req, res, next) {
       [requestId, reason]
     );
     await client.query("DELETE FROM public.calendar_events WHERE borrow_request_id=$1", [requestId]);
-    await writeAuditLog(client, req.user, {
-      action: withdrawal ? "borrowing_withdrawn" : "borrowing_cancelled",
-      entityType: "borrowing_request", entityId: requestId,
-      oldValues: { status: request.status }, newValues: { status: nextStatus, reason },
-      metadata: { previousStage: request.status, cancellationType: withdrawal ? "withdrawn" : "cancelled" },
-    });
-
     const notice = {
       type: `borrowing_${nextStatus.toLowerCase()}`,
       title: `Borrowing request ${nextStatus.toLowerCase()}`,
@@ -1270,7 +1263,13 @@ async function cancelBorrowRequest(req, res, next) {
       relatedPath: "/admin/requests",
       entityType: "borrowing_request", entityId: requestId,
     };
-    await notifyAll(client, [
+    // Round 13: the audit entry and its notices in one statement (utils/actionRecord.js).
+    await auditWithNotices(client, req.user, {
+      action: withdrawal ? "borrowing_withdrawn" : "borrowing_cancelled",
+      entityType: "borrowing_request", entityId: requestId,
+      oldValues: { status: request.status }, newValues: { status: nextStatus, reason },
+      metadata: { previousStage: request.status, cancellationType: withdrawal ? "withdrawn" : "cancelled" },
+    }, [
       ...(!withdrawal ? [{ to: { user: request.user_id }, entry: { ...notice, relatedPath: "/my-requests" } }] : []),
       ...(request.status === "Pending" ? [{ to: { user: request.assigned_professor_user_id }, entry: { ...notice, relatedPath: "/professor/requests" } }] : []),
       ...(request.status === "Validated" ? [{ to: { departmentId: request.department_id, role: "staff" }, entry: notice },
@@ -2038,7 +2037,8 @@ async function updateBorrowRequestStatus(req, res, next) {
     // ========================================================
     // FIX #3: Comprehensive audit logging for claim/release
     // ========================================================
-    await writeAuditLog(client, req.user, {
+    // Round 13: written with the notices below, in one statement (utils/actionRecord.js).
+    const auditEntry = {
       action: nextStatus === "Borrowed" ? "borrowing_claimed" : "borrowing_status_changed",
       entityType: "borrowing_request",
       entityId: requestId,
@@ -2086,10 +2086,11 @@ async function updateBorrowRequestStatus(req, res, next) {
         departmentId: request.department_id,
         manualReason: manualReleaseReason,
       },
-    });
+    };
 
     // The Custodian Head sees every release made without the borrower's QR.
-    // Round 10: that notice and the borrower's go in one statement (notifyAll).
+    // Round 10: that notice and the borrower's go in one statement (notifyAll); round 13: with
+    // the audit entry too.
     const manualReleaseNotice = manualReleaseReason ? [{ to: { roles: ["admin"] }, entry: {
       type: "manual_release",
       title: "Items released without QR",
@@ -2099,7 +2100,7 @@ async function updateBorrowRequestStatus(req, res, next) {
       entityId: requestId,
     } }] : [];
 
-    await notifyAll(client, [...manualReleaseNotice, { to: { user: request.user_id }, entry: {
+    await auditWithNotices(client, req.user, auditEntry, [...manualReleaseNotice, { to: { user: request.user_id }, entry: {
       type: `borrowing_${String(
         nextStatus
       ).toLowerCase()}`,
@@ -2260,8 +2261,9 @@ async function recordReturnItems(client, { requestId, returnId, request, user, i
         [requestId,returnId,item.inventoryId,request.user_id,incidentType,affectedQuantity,item.conditionNote,user.id]
       );
       if (accountability.rowCount) {
-        await writeAuditLog(client,user,{ action:"accountability_case_created",entityType:"accountability_case",entityId:accountability.rows[0].id,newValues:{caseNumber:accountability.rows[0].case_number,requestId,incidentType,affectedQuantity} });
-        await notifyUser(client,request.user_id,{ type:"accountability_created",title:"Accountability case opened",message:`${accountability.rows[0].case_number} was opened for ${affectedQuantity} ${incidentType} unit(s). Review the case details and coordinate with the stockroom.`,relatedPath:"/my-accountability",entityType:"accountability_case",entityId:accountability.rows[0].id });
+        // Round 13: the case's audit entry and notice in one statement (utils/actionRecord.js).
+        await auditWithNotices(client,user,{ action:"accountability_case_created",entityType:"accountability_case",entityId:accountability.rows[0].id,newValues:{caseNumber:accountability.rows[0].case_number,requestId,incidentType,affectedQuantity} },
+          [{ to:{ user:request.user_id },entry:{ type:"accountability_created",title:"Accountability case opened",message:`${accountability.rows[0].case_number} was opened for ${affectedQuantity} ${incidentType} unit(s). Review the case details and coordinate with the stockroom.`,relatedPath:"/my-accountability",entityType:"accountability_case",entityId:accountability.rows[0].id } }]);
       }
     }
     previous.set(String(item.inventoryId), (previous.get(String(item.inventoryId)) ?? 0) + accountedOf(item));
@@ -2558,7 +2560,8 @@ async function processBorrowingReturn(req, res, next) {
     // ========================================================
     // FIX #5: Comprehensive audit logging for return
     // ========================================================
-    await writeAuditLog(client, req.user, {
+    // Round 13: the audit entry and the borrower's notice in one statement (utils/actionRecord.js).
+    await auditWithNotices(client, req.user, {
       action: "borrowing_return_processed",
       entityType: "borrowing_request",
       entityId: requestId,
@@ -2585,15 +2588,13 @@ async function processBorrowingReturn(req, res, next) {
         departmentId: request.department_id,
         idempotencyKey: returnData.idempotencyKey,
       },
-    });
-
-    await notifyUser(client, request.user_id, {
+    }, [{ to: { user: request.user_id }, entry: {
       type: complete ? "borrowing_returned" : "borrowing_partial_return",
       title: complete ? "Borrowing return completed" : "Partial return recorded",
       message: complete ? `All items for BR-${String(requestId).padStart(3, "0")} have been accounted for.`
         : `A partial return was recorded for BR-${String(requestId).padStart(3, "0")}. Outstanding items remain.`,
       relatedPath: "/my-requests", entityType: "borrowing_request", entityId: requestId,
-    });
+    } }]);
 
     const receipt = await createTransactionReceipt(client, { requestId, receiptType: "return", returnId: returnResult.rows[0].id, createdBy: req.user.id,
       transactionMethod: returnData.transactionSource === "qr_return" ? "qr" : "manual" });

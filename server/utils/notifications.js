@@ -99,4 +99,4 @@ async function notifyAll(client, notices) {
   await client.query(NOTIFY_ALL, [JSON.stringify(noticeRows(kept))]);
 }
 
-module.exports = { NOTIFY_ALL, notificationValues, noticesJson, notifyAll, notifyDepartmentRole, notifyRoles, notifyUser };
+module.exports = { NOTIFY_ALL, notificationValues, noticesJson, notifyAll, notifyDepartmentRole, notifyRoles, notifyUser, targetKind };

@@ -3,7 +3,8 @@
 // (benchmarks/returnPathBaseline.js), on the benchmark schema with the live inventory triggers:
 //   - recording a return's items writes the same return lines (in the same order), counters,
 //     accountability cases, audit entries and notices, updates the same running totals, and fails
-//     on the same item, in 2 statements instead of 2 per item (one item: unchanged);
+//     on the same item, in 2 statements instead of 2 per item (one item: unchanged); since
+//     round 13 each case's audit entry and notice go as one statement (2 per case, not 3);
 //   - archiving the borrower's form stores the same document under the same version and filename,
 //     in 3 statements instead of 4, and still numbers versions correctly when another transaction
 //     archives the same request at the same time.
@@ -141,11 +142,11 @@ test('round 9 return-path code writes what the original code did', {skip}, async
           {inventoryId: bulk[1], goodQuantity: 1, damagedQuantity: 1, missingQuantity: 1, conditionNote: 'One lost, one bent'},
           {inventoryId: bulk[2], goodQuantity: 4, damagedQuantity: 0, missingQuantity: 0, conditionNote: ''},
         ];
-        const cases = await sameReturn('damaged and missing', 3, incidents, {}, [6 + 9, 2 + 9]);
+        const cases = await sameReturn('damaged and missing', 3, incidents, {}, [6 + 9, 2 + 6]);
         assert.equal(cases.written.cases.length, 3, 'fixture: three cases');
         assert.equal(cases.written.notifications.length, 3, 'fixture: three notices');
         // A case already recorded for this return and item is skipped (ON CONFLICT DO NOTHING).
-        const skipped = await sameReturn('existing case', 3, incidents, {existingCase: {inventoryId: bulk[1], type: 'missing'}}, [6 + 7, 2 + 7]);
+        const skipped = await sameReturn('existing case', 3, incidents, {existingCase: {inventoryId: bulk[1], type: 'missing'}}, [6 + 7, 2 + 5]);
         assert.equal(skipped.written.cases.length, 2, 'fixture: one case skipped');
       });
 

@@ -3,7 +3,7 @@
 const crypto = require("node:crypto");
 const pool = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLog");
-const { notifyUser } = require("../utils/notifications");
+const { auditWithNotices } = require("../utils/actionRecord");
 const { createAccountQr, createClaimTicket, createReturnTicket, parseAccountQr } = require("../utils/qrCredential");
 const { queries: qrReturnQueries } = require("../utils/qrReturnQueries");
 
@@ -163,13 +163,15 @@ async function mutateManagedQr(req, res, next, action) {
       result = await client.query(`UPDATE public.profiles SET qr_last_printed_at=now(), qr_last_printed_by=$2, updated_at=now() WHERE user_id=$1 RETURNING *`, [current.user_id, req.user.id]);
     }
     const actionNames = { issue: "account_qr_issued", revoke: "account_qr_revoked", replace: "account_qr_replaced", print: "account_qr_print_prepared" };
-    await writeAuditLog(client, req.user, { action: actionNames[action], entityType: "user_profile", entityId: current.user_id, oldValues: { qrStatus: current.qr_status }, newValues: { qrStatus: result.rows[0].qr_status }, metadata: reason ? { reason } : {} });
-    if (action !== "print") await notifyUser(client, current.user_id, {
-      type: `account_qr_${action === "replace" ? "replaced" : action === "revoke" ? "revoked" : "issued"}`,
-      title: action === "issue" ? "Account QR issued" : action === "revoke" ? "Account QR revoked" : "Replacement QR generated",
-      message: action === "issue" ? "Your physical account QR is now active." : action === "revoke" ? `Your account QR was revoked: ${reason}` : "A replacement account QR was generated and must be issued by the stockroom.",
-      relatedPath: "/my-qr", entityType: "user_profile", entityId: current.user_id,
-    });
+    // Round 13: the audit entry and the student's notice in one statement (utils/actionRecord.js);
+    // printing has no notice, so it sends the audit entry alone, as before.
+    await auditWithNotices(client, req.user, { action: actionNames[action], entityType: "user_profile", entityId: current.user_id, oldValues: { qrStatus: current.qr_status }, newValues: { qrStatus: result.rows[0].qr_status }, metadata: reason ? { reason } : {} },
+      action === "print" ? [] : [{ to: { user: current.user_id }, entry: {
+        type: `account_qr_${action === "replace" ? "replaced" : action === "revoke" ? "revoked" : "issued"}`,
+        title: action === "issue" ? "Account QR issued" : action === "revoke" ? "Account QR revoked" : "Replacement QR generated",
+        message: action === "issue" ? "Your physical account QR is now active." : action === "revoke" ? `Your account QR was revoked: ${reason}` : "A replacement account QR was generated and must be issued by the stockroom.",
+        relatedPath: "/my-qr", entityType: "user_profile", entityId: current.user_id,
+      } }]);
     await client.query("COMMIT");
     return res.json(managedQrResponse(result.rows[0]));
   } catch (error) {

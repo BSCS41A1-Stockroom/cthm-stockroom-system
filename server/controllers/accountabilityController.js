@@ -1,8 +1,7 @@
 "use strict";
 
 const pool = require("../config/db");
-const { writeAuditLog } = require("../utils/auditLog");
-const { notifyUser } = require("../utils/notifications");
+const { auditWithNotices } = require("../utils/actionRecord");
 
 const ID = /^[1-9]\d*$/;
 const FINAL_STATUSES = new Set(["resolved", "waived"]);
@@ -85,8 +84,9 @@ async function updateCase(req, res, next) {
         WHERE id=$1 RETURNING *`,
       [req.params.id,input.status,closing ? input.resolutionType : null,closing ? input.resolutionNote : null,closing && input.resolutionType === "payment_recorded" ? input.amount : null,closing,req.user.id]
     );
-    await writeAuditLog(client,req.user,{ action: closing ? "accountability_case_closed" : "accountability_case_review_started",entityType:"accountability_case",entityId:req.params.id,oldValues:{status:current.rows[0].status},newValues:{status:input.status,resolutionType:closing ? input.resolutionType : null,resolutionNote:closing ? input.resolutionNote : null,amount:closing && input.resolutionType === "payment_recorded" ? input.amount : null} });
-    await notifyUser(client,current.rows[0].user_id,{ type: closing ? "accountability_resolved" : "accountability_under_review",title:closing ? "Accountability case closed" : "Accountability case under review",message:closing ? `${current.rows[0].case_number} has been ${input.status}. You may borrow again if no other open cases remain.` : `${current.rows[0].case_number} is now being reviewed by the stockroom.`,relatedPath:"/my-accountability",entityType:"accountability_case",entityId:req.params.id });
+    // Round 13: the audit entry and the borrower's notice in one statement (utils/actionRecord.js).
+    await auditWithNotices(client,req.user,{ action: closing ? "accountability_case_closed" : "accountability_case_review_started",entityType:"accountability_case",entityId:req.params.id,oldValues:{status:current.rows[0].status},newValues:{status:input.status,resolutionType:closing ? input.resolutionType : null,resolutionNote:closing ? input.resolutionNote : null,amount:closing && input.resolutionType === "payment_recorded" ? input.amount : null} },
+      [{ to:{ user:current.rows[0].user_id },entry:{ type: closing ? "accountability_resolved" : "accountability_under_review",title:closing ? "Accountability case closed" : "Accountability case under review",message:closing ? `${current.rows[0].case_number} has been ${input.status}. You may borrow again if no other open cases remain.` : `${current.rows[0].case_number} is now being reviewed by the stockroom.`,relatedPath:"/my-accountability",entityType:"accountability_case",entityId:req.params.id } }]);
     await client.query("COMMIT");
     return res.json({ case: updated.rows[0] });
   } catch (error) { await client.query("ROLLBACK"); return next(error); }
