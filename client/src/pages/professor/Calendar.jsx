@@ -126,18 +126,6 @@ export default function ProfessorCalendar() {
 
 
     /* =====================================================
-       READ-ONLY TOOLBAR ACTION
-       
-       Admin Calendar requires onAdd.
-       Professor Calendar does not create events.
-    ===================================================== */
-
-    const handleAdd = () => {
-        // Professor calendar is read-only.
-    };
-
-
-    /* =====================================================
        LOADING / ERROR
     ===================================================== */
 
@@ -249,10 +237,6 @@ export default function ProfessorCalendar() {
 
                 setCalendarView={
                     setCalendarView
-                }
-
-                onAdd={
-                    handleAdd
                 }
 
             />

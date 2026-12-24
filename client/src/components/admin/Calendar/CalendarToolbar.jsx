@@ -104,14 +104,17 @@ export default function CalendarToolbar({
             {/* RIGHT SIDE */}
             <div className="toolbar-right">
 
-                <button
-                    type="button"
-                    className="add-btn"
-                    onClick={onAdd}
-                >
-                    <FaPlus />
-                    <span>Create</span>
-                </button>
+                {/* Read-only calendars pass no onAdd. */}
+                {onAdd && (
+                    <button
+                        type="button"
+                        className="add-btn"
+                        onClick={onAdd}
+                    >
+                        <FaPlus />
+                        <span>Create</span>
+                    </button>
+                )}
 
 
                 <div className="view-dropdown">

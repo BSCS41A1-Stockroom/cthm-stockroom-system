@@ -48,8 +48,6 @@ export default function CalendarToolbar({
   return (
     <header className="calendar-toolbar">
       <div className="toolbar-left">
-        <button className="toolbar-btn">☰</button>
-
         <button
           className="toolbar-btn"
           onClick={previousMonth}
