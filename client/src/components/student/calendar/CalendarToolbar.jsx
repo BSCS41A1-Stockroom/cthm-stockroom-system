@@ -77,49 +77,35 @@ export default function CalendarToolbar({
       </div>
 
       <div className="toolbar-right">
-        <div
-          className="view-dropdown"
-          style={{ position: "relative" }}
-        >
+        <div className="view-dropdown">
           <button
-            className="view-btn"
+            type="button"
+            className={`view-btn ${showMenu ? "open" : ""}`}
             onClick={() => setShowMenu(!showMenu)}
+            aria-expanded={showMenu}
           >
-            {calendarView}
-            <FaChevronDown />
+            <span>{calendarView}</span>
+            <FaChevronDown className={showMenu ? "rotate" : ""} />
           </button>
 
           {showMenu && (
-            <div
-                style={{
-                    position: "fixed",
-                    top: 120,
-                    left: 400,
-                    width: 180,
-                    background: "red",
-                    color: "white",
-                    zIndex: 999999999,
-                    padding: 20,
-                }}
-            >
+            <div className="view-menu show">
               {["Month", "Week", "Day", "Schedule"].map(
                 (view) => (
                   <button
+                    type="button"
                     key={view}
-                    style={{
-                      width: "100%",
-                      padding: "12px 16px",
-                      border: "none",
-                      background: "#fff",
-                      textAlign: "left",
-                      cursor: "pointer",
-                    }}
+                    className={calendarView === view ? "active" : ""}
                     onClick={() => {
                       setCalendarView(view);
                       setShowMenu(false);
                     }}
                   >
-                    {view}
+                    <span>{view}</span>
+
+                    {calendarView === view && (
+                      <span className="view-menu-check">✓</span>
+                    )}
                   </button>
                 )
               )}

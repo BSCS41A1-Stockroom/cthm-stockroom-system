@@ -2459,6 +2459,11 @@
         width: 100%;
     }
 
+    /* Fills the row, so its menu opens right below it. */
+    .calendar-page .view-dropdown .view-btn {
+        width: 100%;
+    }
+
     .calendar-page .form-group input,
     .calendar-page .form-group select,
     .calendar-page .form-group textarea {
