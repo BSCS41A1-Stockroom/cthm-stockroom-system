@@ -1,5 +1,33 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 15 — December 24, 2026: a smaller borrower form in the archive
+
+Follows the round 9 finding that archived forms were 87% of the live database. No SQL, schema or server code changed: only the template `server/templates/LOA-Borrowers-Form.docx`.
+
+**Change:** `tools/slim_form_template.py` removes the six embedded font files the form never uses, and cuts the six it does use (Calibri in four styles, EB Garamond Bold, Arial Narrow) down to Latin letters, accents, punctuation and currency signs, including ₱ and ñ. Characters outside that set use a substitute font. Run the tool again whenever the template is re-saved from Word.
+
+This is not the "only EB Garamond" option measured in round 9. That test was made on a PC with Calibri installed. The browser preview loads Calibri from the form itself, so removing it could change the form on phones and Macs.
+
+| One generated form | Before | After |
+| --- | --- | --- |
+| File size | 5,021,996 bytes | 778,251 bytes (−84.5%) |
+| Stored in PostgreSQL, per row | 5,213,440 bytes | 809,728 bytes (−84.5%) |
+| Generating it (median of 9) | about 40 ms | about 16 ms |
+| INSERT (median of 30) | 75.4 ms | 12.3 ms |
+
+INSERT and stored size: local PostgreSQL 17.11, alternating order, temporary tables, rolled back. Temporary tables write no WAL, and COMMIT and network time are not included.
+
+**Same form:**
+- Word PDF export: 2 pages each, no differing pixels at 150 dpi, same text.
+- Browser preview: no differing pixels; it loads exactly the six kept fonts.
+- Every other part of the .docx is byte for byte the same (test data with ñ, ₱, curly quotes, ½ and °).
+
+**Tests on 24 Dec:** server `npm test` 244 passed, including new checks on the template's size and fonts; `test:sql:return` 9 passed (Supabase test project).
+
+**Not changed:** the 30 forms already archived. Their stored SHA-256 is used to verify them, so rewriting them would break verification. The saving applies to new forms only.
+
+**Not tested:** a real phone or Mac, the LibreOffice preview route, the live database.
+
 ## Round 14 — December 23, 2026: a release's and a return's calendar writes and receipt in fewer statements
 
 A release (`updateBorrowRequestStatus`, status Borrowed) and a return (`processBorrowingReturn`) each wrote their calendar rows and their receipt with its audit entry as separate statements.
@@ -441,6 +469,7 @@ Harness `benchmarks/returnPath.js` (`npm run benchmark:sql:return`, support in `
 - Rendering in Word on this PC: Word opened all three forms and exported them to PDF, 2 pages each. With only EB Garamond embedded the pages are pixel for pixel the same as the committed template's form. Without embedded fonts 0.42% and 0.77% of the pixels differ (pages 1 and 2, 100 dpi), all in the top quarter of the page: the only text set in EB Garamond is one space character at the top of each page, and with a substitute font the lines below it move by about a pixel. No visible text changes font, and we could not see the difference at normal size. This PC has the standard Windows and Office fonts installed; a computer without them, a phone or a Mac was not tested.
 - If the project is on Supabase's Free plan (500 MB; not checked), the space left holds roughly 63 more archives.
 - The choice changes how the official form looks on some computers, so it is left to the team.
+- Update, 24 Dec: done another way in round 15, which keeps the fonts the form uses.
 
 **Network (model, not measured from production):** modelled time = local median + statements × round trip.
 - From this PC to the live Supabase pooler, `SELECT 1` takes a median of 32.3 ms (p95 42.7 ms, 60 runs, read-only, 2026-12-22 21:08 UTC).
