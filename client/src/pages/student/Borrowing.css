@@ -4710,25 +4710,6 @@
         font-size: 13px;
     }
 
-    .details-grid label:nth-child(1),
-    .details-grid label:nth-child(2) {
-        padding: 11px 12px;
-        border-radius: 9px;
-        background: #f7f8fa;
-    }
-
-    .details-grid label:nth-child(1) input,
-    .details-grid label:nth-child(2) input {
-        height: auto;
-        min-height: 0;
-        padding: 0;
-        border: 0;
-        background: transparent;
-        color: var(--borrow-navy);
-        font-size: 14px !important;
-        font-weight: 700;
-    }
-
     .inventory-view-controls {
         display: none;
     }

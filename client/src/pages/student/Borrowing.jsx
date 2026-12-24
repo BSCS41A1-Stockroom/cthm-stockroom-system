@@ -9,11 +9,13 @@ import {
 import { supabase } from "../../lib/supabase";
 import "./Borrowing.css";
 import "./BorrowerFormPreview.css";
+import "./BorrowRequestForm.css";
 import { authenticatedFetch } from "../../lib/api";
 import { useAuth } from "../../auth/useAuth";
 import { inventoryTotals } from "../../utils/inventoryAvailability";
 import { closureForSchedule } from "../../utils/closureEvents";
 import { renderAsync } from "docx-preview";
+import { FaBoxOpen } from "react-icons/fa";
 
 const DEFAULT_BORROWING_POLICY = Object.freeze({
   maxItemsPerRequest: 10,
@@ -34,6 +36,32 @@ function dateInManila() {
   );
 
   return `${value.year}-${value.month}-${value.day}`;
+}
+
+// The first date the server accepts: today plus the required days of notice.
+function earliestBorrowDate(leadTimeDays) {
+  const date = new Date(`${dateInManila()}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + leadTimeDays);
+  return date.toISOString().slice(0, 10);
+}
+
+function shortDate(value) {
+  return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-PH", {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function FieldLabel({ children, optional = false }) {
+  return (
+    <span className="field-label">
+      {children}
+      {optional
+        ? <span className="field-optional"> (optional)</span>
+        : <span className="field-required" aria-hidden="true"> *</span>}
+    </span>
+  );
 }
 
 export default function BorrowingInterface() {
@@ -76,7 +104,7 @@ export default function BorrowingInterface() {
   const [formError, setFormError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
-  const [expandedTable, setExpandedTable] = useState(false);
+  const [timesOpen, setTimesOpen] = useState(false);
 
   const [inventoryView, setInventoryView] = useState(() =>
     typeof window !== "undefined" && window.matchMedia?.("(max-width: 700px)").matches
@@ -487,6 +515,24 @@ export default function BorrowingInterface() {
     return "";
   }
 
+  const earliestDate = earliestBorrowDate(borrowingPolicy.leadTimeDays);
+
+  const missingDetails = [
+    !departmentId && "department",
+    !sectionId && "section",
+    !assignedProfessorId && "professor",
+    !borrowDate && "borrow date",
+    !returnDate && "return date",
+    !purpose.trim() && "purpose",
+    totalItems === 0 && "at least one item",
+  ].filter(Boolean);
+
+  function closeTimes() {
+    setStartTime("");
+    setEndTime("");
+    setTimesOpen(false);
+  }
+
   function professorAssignmentLabel(professor) {
     const assignment = (professor.assignments || []).find(
       (entry) => String(entry.sectionId) === String(sectionId)
@@ -615,6 +661,7 @@ export default function BorrowingInterface() {
       setReturnDate("");
       setStartTime("");
       setEndTime("");
+      setTimesOpen(false);
       setPurpose("");
       setDepartmentId("");
       setSectionId("");
@@ -623,6 +670,7 @@ export default function BorrowingInterface() {
       setBorrowerConsent(false);
       setSelectedItemDetails(null);
       setMobileStep(1);
+      window.scrollTo({ top: 0, behavior: "smooth" });
 
       loadInventory();
     } catch (error) {
@@ -999,163 +1047,91 @@ function printBorrowerFormPreview() {
 }
   /*
    * ============================================================
-   * TABLE
+   * LIST
    * ============================================================
    */
 
-  function renderInventoryTable() {
+  function renderInventoryList() {
+    if (filteredItems.length === 0) {
+      return <p className="request-list-empty">No items match your search.</p>;
+    }
+
     return (
-      <table className="inventory-table">
+      <ul className="request-list">
+        {filteredItems.map((item) => {
+          const { available } = inventoryTotals(item);
+          const quantity = selected[item.id];
+          const checked = quantity !== undefined;
+          const name = item.item_name || "Unnamed Item";
+          const imageUrl = getItemImage(item);
 
-        <colgroup>
-          <col className="col-check" />
-          <col className="col-image" />
-          <col className="col-item" />
-          <col className="col-available" />
-          <col className="col-qty" />
-        </colgroup>
-
-        <thead>
-          <tr>
-            <th>Select</th>
-            <th>Picture</th>
-            <th>Item</th>
-            <th>Available</th>
-            <th>Qty</th>
-          </tr>
-        </thead>
-
-        <tbody>
-
-          {filteredItems.length === 0 && (
-            <tr>
-              <td
-                colSpan={5}
-                className="empty-cell"
+          return (
+            <li key={item.id} className={checked ? "selected" : ""}>
+              <button
+                type="button"
+                className="request-list-item"
+                onClick={() => setSelectedItemDetails(item)}
+                title="View item details"
               >
-                No Inventory Found
-              </td>
-            </tr>
-          )}
-
-          {filteredItems.map((item) => {
-            const { available } =
-              inventoryTotals(item);
-
-            const checked =
-              selected[item.id] !== undefined;
-
-            const imageUrl =
-              getItemImage(item);
-
-            return (
-              <tr
-                key={item.id}
-                className={
-                  checked
-                    ? "row-selected"
-                    : ""
-                }
-              >
-
-                <td className="select-cell">
-
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={available <= 0}
-                    onChange={(e) =>
-                      toggleItem(
-                        item,
-                        e.target.checked
-                      )
-                    }
-                  />
-
-                </td>
-
-                <td className="image-cell">
-
-                  {imageUrl ? (
+                <span className="request-list-image">
+                  <FaBoxOpen aria-hidden="true" />
+                  {imageUrl && (
                     <img
                       src={imageUrl}
-                      alt={
-                        item.item_name ||
-                        "Inventory item"
-                      }
-                      className="inventory-item-image"
-                      onError={(e) => {
-                        e.currentTarget.style.display =
-                          "none";
-
-                        e.currentTarget.parentElement
-                          ?.classList.add(
-                            "image-failed"
-                          );
-                      }}
+                      alt=""
+                      onError={(event) => { event.currentTarget.style.display = "none"; }}
                     />
-                  ) : (
-                    <div className="inventory-image-placeholder">
-                      —
-                    </div>
                   )}
+                </span>
+                <span className="request-list-text">
+                  <strong>{name}</strong>
+                  <small className={available <= 0 ? "none" : ""}>
+                    {available <= 0 ? "Not available" : `${available} available`}
+                  </small>
+                </span>
+              </button>
 
-                </td>
-
-                <td className="item-cell">
-
-                  <span
-                    className="item-name"
-                    title={item.item_name || ""}
+              {checked ? (
+                <div className="request-stepper">
+                  <button
+                    type="button"
+                    aria-label={quantity <= 1 ? `Remove ${name}` : `One less ${name}`}
+                    onClick={() => quantity <= 1 ? toggleItem(item, false) : adjustQuantity(item.id, -1, available)}
                   >
-                    {item.item_name}
-                  </span>
-
-                </td>
-
-                <td className="available-cell">
-
-                  <span
-                    className={
-                      available <= 0
-                        ? "availability-zero"
-                        : "availability-number"
-                    }
-                  >
-                    {available}
-                  </span>
-
-                </td>
-
-                <td className="quantity-cell">
-
+                    −
+                  </button>
                   <input
                     type="number"
                     min="1"
                     max={available}
-                    className="qty-input"
-                    disabled={!checked}
-                    value={
-                      selected[item.id] ?? ""
-                    }
-                    onChange={(e) =>
-                      updateQuantity(
-                        item.id,
-                        e.target.value,
-                        available
-                      )
-                    }
+                    aria-label={`Quantity of ${name}`}
+                    value={quantity}
+                    onChange={(event) => updateQuantity(item.id, event.target.value, available)}
                   />
-
-                </td>
-
-              </tr>
-            );
-          })}
-
-        </tbody>
-
-      </table>
+                  <button
+                    type="button"
+                    aria-label={`One more ${name}`}
+                    disabled={quantity >= available}
+                    onClick={() => adjustQuantity(item.id, 1, available)}
+                  >
+                    +
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="request-add"
+                  aria-label={`Add ${name}`}
+                  disabled={available <= 0}
+                  onClick={() => toggleItem(item, true)}
+                >
+                  Add
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     );
   }
 
@@ -1503,7 +1479,7 @@ function printBorrowerFormPreview() {
         </h1>
 
         <p className="borrow-subtitle">
-          Select inventory items to borrow.
+          Fill in the details, add your items, then submit.
         </p>
 
       </header>
@@ -1542,49 +1518,31 @@ function printBorrowerFormPreview() {
             <span className="mobile-step-kicker">Step 1 of 3</span>
 
             <h2>
-              <span className="desktop-borrow-copy">Borrowing Information</span>
+              <span className="desktop-borrow-copy">1. Request details</span>
               <span className="mobile-borrow-copy">Tell us about your request</span>
             </h2>
 
             <p>
-              <span className="desktop-borrow-copy">Complete the information before submitting your request.</span>
+              <span className="desktop-borrow-copy">Fields marked <span className="field-required">*</span> are required.</span>
               <span className="mobile-borrow-copy">Choose your department, professor, schedule, and purpose.</span>
             </p>
 
           </div>
 
 
+          <p className="borrower-identity">
+            <span>Borrowing as <strong>{studentName || "No name on your account"}</strong></span>
+            <span>Student ID <strong>{studentId || "Not on your account"}</strong></span>
+          </p>
+
           <div className="details-grid">
 
             <label>
-              Student Name
-
-              <input
-                type="text"
-                value={studentName}
-                readOnly
-              />
-
-            </label>
-
-
-            <label>
-              Student ID
-
-              <input
-                type="text"
-                value={studentId}
-                readOnly
-              />
-
-            </label>
-
-
-            <label>
-              Department
+              <FieldLabel>Department</FieldLabel>
 
               <select
                 value={departmentId}
+                aria-required="true"
                 disabled={assignmentLoading}
                 onChange={(event) => {
 
@@ -1625,10 +1583,11 @@ function printBorrowerFormPreview() {
 
 
             <label>
-              Section
+              <FieldLabel>Section</FieldLabel>
 
               <select
                 value={sectionId}
+                aria-required="true"
                 disabled={
                   !departmentId ||
                   assignmentLoading
@@ -1668,13 +1627,14 @@ function printBorrowerFormPreview() {
 
             <label className="professor-combobox-field">
 
-              Assigned Professor
+              <FieldLabel>Assigned professor</FieldLabel>
 
               <div className="professor-combobox">
 
                 <input
                   type="text"
                   role="combobox"
+                  aria-required="true"
                   aria-autocomplete="list"
                   aria-expanded={
                     professorSuggestionsOpen
@@ -1689,7 +1649,7 @@ function printBorrowerFormPreview() {
                   placeholder={
                     sectionId
                       ? "Type the professor's name..."
-                      : "Select a department and section first"
+                      : "Select a section first"
                   }
                   onFocus={() =>
                     setProfessorSuggestionsOpen(
@@ -1877,14 +1837,16 @@ function printBorrowerFormPreview() {
             </label>
 
 
-            {/* BORROW DATE */}
+            {/* SCHEDULE */}
 
             <label>
-              Borrow Date
+              <FieldLabel>Borrow date</FieldLabel>
 
               <input
                 type="date"
-                min={dateInManila()}
+                aria-required="true"
+                aria-describedby="borrow-date-hint"
+                min={earliestDate}
                 value={borrowDate}
                 onChange={(e) =>
                   setBorrowDate(
@@ -1893,20 +1855,19 @@ function printBorrowerFormPreview() {
                 }
               />
 
+              <small id="borrow-date-hint" className="field-hint">
+                Earliest: {shortDate(earliestDate)} ({borrowingPolicy.leadTimeDays} days&apos; notice)
+              </small>
+
             </label>
 
-
-            {/* RETURN DATE */}
-
             <label>
-              Return Date
+              <FieldLabel>Return date</FieldLabel>
 
               <input
                 type="date"
-                min={
-                  borrowDate ||
-                  dateInManila()
-                }
+                aria-required="true"
+                min={borrowDate || earliestDate}
                 value={returnDate}
                 onChange={(e) =>
                   setReturnDate(
@@ -1917,26 +1878,42 @@ function printBorrowerFormPreview() {
 
             </label>
 
+            {timesOpen ? (
+              <div className="borrow-times" role="group" aria-label="Borrow and return times">
+                <label>
+                  <FieldLabel optional>Borrow time</FieldLabel>
+                  <input type="time" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
+                </label>
 
-            <label>
-              Borrow Time (optional)
-              <input type="time" value={startTime} onChange={(event) => setStartTime(event.target.value)} />
-            </label>
+                <label>
+                  <FieldLabel optional>Return time</FieldLabel>
+                  <input type="time" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
+                </label>
 
-            <label>
-              Return Time (optional)
-              <input type="time" value={endTime} onChange={(event) => setEndTime(event.target.value)} />
-            </label>
+                <button type="button" className="borrow-times-toggle" onClick={closeTimes}>
+                  Use the full day instead
+                </button>
+              </div>
+            ) : (
+              <div className="borrow-times-closed">
+                <span className="field-label">Time</span>
+                <p>Full day</p>
+                <button type="button" className="borrow-times-toggle" onClick={() => setTimesOpen(true)}>
+                  Set specific times (optional)
+                </button>
+              </div>
+            )}
 
 
             {/* PURPOSE */}
 
             <label className="purpose-field">
 
-              Purpose
+              <FieldLabel>Purpose</FieldLabel>
 
               <textarea
-                rows={3}
+                rows={2}
+                aria-required="true"
                 value={purpose}
                 maxLength={500}
                 onChange={(e) =>
@@ -1944,7 +1921,7 @@ function printBorrowerFormPreview() {
                     e.target.value
                   )
                 }
-                placeholder="Enter borrowing purpose..."
+                placeholder="What will you use the items for? e.g. Plated dessert practical exam"
               />
 
             </label>
@@ -1962,34 +1939,14 @@ function printBorrowerFormPreview() {
 
         {/* ERROR */}
 
-        {formError && (
-          <p className="form-error top-error">
+        {formError && isMobileBorrowing && (
+          <p className="form-error top-error" role="alert">
             {formError}
           </p>
         )}
 
 
-        {/* SEARCH */}
-
-        <div className="filter-bar">
-
-          <div className="search-field">
-
-            <input
-              type="text"
-              placeholder="Search item..."
-              value={search}
-              onChange={(e) =>
-                setSearch(
-                  e.target.value
-                )
-              }
-            />
-
-          </div>
-
-        </div>
-
+        <div className="request-items-section">
 
         {/* INVENTORY HEADER */}
 
@@ -2002,12 +1959,16 @@ function printBorrowerFormPreview() {
               <span className="mobile-step-kicker">Step 2 of 3</span>
 
               <h2>
-                <span className="desktop-borrow-copy">Inventory</span>
+                <span className="desktop-borrow-copy">2. Add items</span>
                 <span className="mobile-borrow-copy">Choose your items</span>
               </h2>
 
               <p>
-                <span className="desktop-borrow-copy">Select the items and quantity you need.</span>
+                <span className="desktop-borrow-copy">
+                  {departmentId
+                    ? "Showing items you can borrow from your department."
+                    : "Choose your department first to see only the items you can borrow."}
+                </span>
                 <span className="mobile-borrow-copy">Search, select an item, then enter how many you need.</span>
               </p>
 
@@ -2031,7 +1992,7 @@ function printBorrowerFormPreview() {
                 )
               }
             >
-              Table View
+              List
             </button>
 
 
@@ -2048,26 +2009,32 @@ function printBorrowerFormPreview() {
                 )
               }
             >
-              Card View
+              Cards
             </button>
 
 
-            {inventoryView ===
-              "table" && (
+          </div>
 
-              <button
-                type="button"
-                className="expand-table-btn"
-                onClick={() =>
-                  setExpandedTable(
-                    true
-                  )
-                }
-              >
-                Expand Table
-              </button>
+        </div>
 
-            )}
+
+        {/* SEARCH */}
+
+        <div className="filter-bar">
+
+          <div className="search-field">
+
+            <input
+              type="text"
+              placeholder="Search items..."
+              aria-label="Search items"
+              value={search}
+              onChange={(e) =>
+                setSearch(
+                  e.target.value
+                )
+              }
+            />
 
           </div>
 
@@ -2078,9 +2045,7 @@ function printBorrowerFormPreview() {
 
         {inventoryView === "table" ? (
 
-          <div className="table-wrap">
-            {renderInventoryTable()}
-          </div>
+          renderInventoryList()
 
         ) : (
 
@@ -2089,6 +2054,8 @@ function printBorrowerFormPreview() {
           </div>
 
         )}
+
+        </div>
 
         <div className="mobile-step-actions mobile-item-navigation">
           <button type="button" className="mobile-secondary-action" onClick={() => showMobileStep(1)}>Back</button>
@@ -2108,59 +2075,46 @@ function printBorrowerFormPreview() {
             <p>Check your selected quantity, confirm the request, then submit.</p>
           </div>
 
-          <div className="selection-summary">
+          <h2 className="request-summary-title">3. Review and submit</h2>
 
-            <span>
-              Selected Items
-            </span>
-
-            <strong>
-              {totalItems}
-            </strong>
-
-            <span className="selection-divider">
-              |
-            </span>
-
-            <span>
-              Total Qty
-            </span>
-
-            <strong>
-              {totalUnits}
-            </strong>
-
-            <span
-              className={`request-limit ${
-                totalUnits >
-                borrowingPolicy.maxQuantityPerRequest
-                  ? "exceeded"
-                  : ""
-              }`}
-            >
-              /{" "}
-              {
-                borrowingPolicy.maxQuantityPerRequest
-              }{" "}
-              unit limit
-            </span>
-
-          </div>
-
-          <div className="mobile-selected-items" aria-label="Selected items">
+          <div className="request-summary-items">
+            {selectedList.length === 0 && (
+              <p>No items yet. Add them from the list.</p>
+            )}
             {selectedList.map((item) => (
               <div key={item.id}>
                 <span>{item.item_name || "Unnamed Item"}</span>
                 <strong>×{item.borrowQty}</strong>
+                <button
+                  type="button"
+                  aria-label={`Remove ${item.item_name || "item"}`}
+                  onClick={() => toggleItem(item, false)}
+                >
+                  ×
+                </button>
               </div>
             ))}
           </div>
 
+          <p className={`request-summary-total ${totalUnits > borrowingPolicy.maxQuantityPerRequest ? "exceeded" : ""}`}>
+            <span>Total quantity</span>
+            <strong>{totalUnits} of {borrowingPolicy.maxQuantityPerRequest} allowed</strong>
+          </p>
+
+          {missingDetails.length > 0 && (
+            <p className="request-summary-missing">
+              <strong>Still needed:</strong> {missingDetails.join(", ")}
+            </p>
+          )}
 
           <label className="borrower-consent-field">
             <input type="checkbox" checked={borrowerConsent} onChange={(event) => setBorrowerConsent(event.target.checked)} />
             <span>I confirm that the request information is correct and authorize the system to apply a snapshot of my saved borrower signature to this request.</span>
           </label>
+
+          {formError && !isMobileBorrowing && (
+            <p className="form-error" role="alert">{formError}</p>
+          )}
 
           <div className="borrow-footer-actions">
 
@@ -2169,7 +2123,7 @@ function printBorrowerFormPreview() {
               className="borrow-action-btn borrow-print-btn"
               onClick={handlePrint}
             >
-              Print
+              Preview form
             </button>
 
 
@@ -2640,135 +2594,6 @@ function printBorrowerFormPreview() {
                 }
               >
                 Close
-              </button>
-
-            </div>
-
-          </div>
-
-        </div>
-
-      )}
-
-
-      {/* ========================================================
-          EXPANDED TABLE MODAL
-          ======================================================== */}
-
-      {expandedTable && (
-
-        <div
-          className="table-modal-overlay"
-          onMouseDown={(e) => {
-
-            if (
-              e.target ===
-              e.currentTarget
-            ) {
-              setExpandedTable(
-                false
-              );
-            }
-
-          }}
-        >
-
-          <div className="table-modal">
-
-            <div className="table-modal-header">
-
-              <div>
-
-                <h2>
-                  Inventory
-                </h2>
-
-                <p>
-                  Select inventory items to borrow.
-                </p>
-
-              </div>
-
-
-              <button
-                type="button"
-                className="table-modal-close"
-                onClick={() =>
-                  setExpandedTable(
-                    false
-                  )
-                }
-              >
-                ×
-              </button>
-
-            </div>
-
-
-            <div className="table-modal-search">
-
-              <div className="search-field">
-
-                <input
-                  type="text"
-                  placeholder="Search item..."
-                  value={search}
-                  onChange={(e) =>
-                    setSearch(
-                      e.target.value
-                    )
-                  }
-                />
-
-              </div>
-
-            </div>
-
-
-            <div className="expanded-table-wrap">
-
-              {renderInventoryTable()}
-
-            </div>
-
-
-            <div className="table-modal-footer">
-
-              <div className="selection-summary">
-
-                <span>
-                  Selected Items
-                </span>
-
-                <strong>
-                  {totalItems}
-                </strong>
-
-                <span className="selection-divider">
-                  |
-                </span>
-
-                <span>
-                  Total Qty
-                </span>
-
-                <strong>
-                  {totalUnits}
-                </strong>
-
-              </div>
-
-
-              <button
-                type="button"
-                className="action-btn secondary-btn"
-                onClick={() =>
-                  setExpandedTable(
-                    false
-                  )
-                }
-              >
-                Done
               </button>
 
             </div>
