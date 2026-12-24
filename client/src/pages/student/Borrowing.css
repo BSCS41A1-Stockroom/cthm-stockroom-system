@@ -2208,8 +2208,6 @@
 .item-details-image-section {
     min-width: 0;
 
-    aspect-ratio: 4 / 3;
-
     overflow: hidden;
 
     display: flex;
