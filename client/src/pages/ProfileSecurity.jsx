@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FaCheckCircle, FaEnvelope, FaIdBadge, FaKey, FaQrcode, FaShieldAlt, FaSignature } from "react-icons/fa";
 import { useAuth } from "../auth/useAuth";
 import { supabase } from "../lib/supabase";
+import { authenticatedFetch } from "../lib/api";
 import AccountQr from "./student/AccountQr";
 import SignatureSettings from "./admin/SignatureSettings";
 import "../styles/profileSecurity.css";
@@ -18,6 +19,26 @@ export default function ProfileSecurity() {
   const { user, profile } = useAuth();
   const [resetState, setResetState] = useState({ busy: false, message: "", error: false });
   const role = profile?.role || "user";
+  const [departmentName, setDepartmentName] = useState("");
+  // Only these roles may read the department list.
+  const departmentId = ["student", "staff", "admin"].includes(role) ? profile?.department_id : null;
+
+  useEffect(() => {
+    if (!departmentId) return undefined;
+    let active = true;
+    // If this lookup fails, the department row is simply left out.
+    authenticatedFetch("/api/borrowings/assignment-options")
+      .then((response) => (response.ok ? response.json() : {}))
+      .then((body) => { if (active) setDepartmentName(body.departments?.find((department) => Number(department.id) === Number(departmentId))?.name || ""); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [departmentId]);
+
+  // "Add signature" links here from the authorization page.
+  useEffect(() => {
+    if (window.location.hash === "#signature") document.getElementById("signature")?.scrollIntoView({ block: "center" });
+  }, []);
+
   const hasSignature = ["student", "professor", "staff", "admin"].includes(role);
 
   const sendPasswordReset = async () => {
@@ -36,7 +57,6 @@ export default function ProfileSecurity() {
 
   return <main className="profile-security-page">
     <header className="profile-security-header">
-      <span>ACCOUNT SETTINGS</span>
       <h1>Profile &amp; Security</h1>
       <p>Review your account details and manage the credentials used for stockroom transactions.</p>
     </header>
@@ -45,7 +65,6 @@ export default function ProfileSecurity() {
       <div className="profile-overview-top">
         <div className="profile-overview-icon" aria-hidden="true"><FaIdBadge /></div>
         <div className="profile-overview-heading">
-          <span className="profile-card-eyebrow">YOUR ACCOUNT</span>
           <h2 id="profile-overview-title">{profile?.full_name || "Account"}</h2>
           <span className="profile-role-badge">{ROLE_LABELS[role] || role}</span>
         </div>
@@ -54,7 +73,7 @@ export default function ProfileSecurity() {
       <dl className="profile-details">
         <div><dt>Email address</dt><dd>{user?.email || "Not available"}</dd></div>
         {profile?.student_id && <div><dt>Student ID</dt><dd>{profile.student_id}</dd></div>}
-        {profile?.department_id && <div><dt>Department ID</dt><dd>{profile.department_id}</dd></div>}
+        {departmentName && <div><dt>Department</dt><dd>{departmentName}</dd></div>}
       </dl>
     </section>
 
@@ -72,8 +91,8 @@ export default function ProfileSecurity() {
       <div className="profile-section-heading"><div className="profile-section-icon" aria-hidden="true"><FaQrcode /></div><div><h2 id="profile-qr-title">Account QR code</h2><p>Show this code when staff verify your account for a stockroom transaction.</p></div></div>
       <AccountQr />
     </section>}
-    {hasSignature && <section className="profile-tool-section" aria-labelledby="profile-signature-title">
-      <div className="profile-section-heading"><div className="profile-section-icon" aria-hidden="true"><FaSignature /></div><div><h2 id="profile-signature-title">Electronic signature</h2><p>Keep your personal signature ready for actions you explicitly authorize.</p></div></div>
+    {hasSignature && <section id="signature" className="profile-tool-section" aria-labelledby="profile-signature-title">
+      <div className="profile-section-heading"><div className="profile-section-icon" aria-hidden="true"><FaSignature /></div><div><h2 id="profile-signature-title">Electronic signature</h2><p>Used only when you confirm a request yourself.</p></div></div>
       <SignatureSettings />
     </section>}
     {role === "admin" && <section className="profile-security-card profile-security-note"><div className="profile-security-card-icon" aria-hidden="true"><FaShieldAlt /></div><div className="profile-security-card-copy"><h2>Custodian Head authority</h2><p>Your Admin account provides system-wide access and final Custodian Head approval. Every approval records your identity, signature snapshot, and timestamp.</p></div></section>}

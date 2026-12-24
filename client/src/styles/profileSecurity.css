@@ -1,5 +1,5 @@
 .profile-security-page {
-  width: min(1120px, 100%);
+  width: 100%;
   margin: 0 auto;
   padding: 32px 28px 56px;
 }
@@ -45,11 +45,39 @@
 .profile-section-icon { flex-basis: 42px; width: 42px; height: 42px; font-size: 18px; }
 .profile-section-heading h2 { margin: 0 0 3px; color: #17263c; font-size: 20px; }
 .profile-section-heading p { margin: 0; color: #596579; font-size: 14px; line-height: 1.45; }
-.profile-tool-section > .qr-page,
-.profile-tool-section > .signature-page { width: 100%; max-width: none; padding: 0; background: transparent; }
-.profile-tool-section .qr-page-header,
-.profile-tool-section .signature-page-header { display: none; }
+.profile-tool-section > .qr-page { width: 100%; max-width: none; padding: 0; background: transparent; }
+.profile-tool-section .qr-page-header { display: none; }
 .profile-security-note { align-items: flex-start; margin-top: 28px; }
+
+/* Electronic signature: preview on the left, everything you do with it on the right */
+.signature-panel { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 32px; align-items: center; padding: 24px; border: 1px solid #e2e6eb; border-radius: 16px; background: #fff; box-shadow: 0 8px 24px rgba(23, 38, 60, .06); }
+.signature-panel-preview { display: grid; place-items: center; align-self: stretch; min-height: 240px; padding: 24px; border: 1.5px dashed #cfc8b9; border-radius: 12px; background: #fbfaf6; text-align: center; }
+.signature-panel-preview.dragging { border-color: #17263c; background: #f3f0e7; }
+.signature-panel-preview img { display: block; max-width: 100%; max-height: 190px; object-fit: contain; }
+.signature-panel-preview p { margin: 0; color: #596579; font-size: 14px; line-height: 1.5; }
+.signature-panel-preview strong { display: block; margin-bottom: 3px; color: #17263c; font-size: 16px; }
+.signature-panel-status { display: inline-block; padding: 5px 11px; border-radius: 999px; background: #eef0f3; color: #4c5869; font-size: 12.5px; font-weight: 700; }
+.signature-panel-status.saved { background: #edf7ef; color: #347547; }
+.signature-panel-status.unsaved { background: #fbf1dc; color: #7a5a17; }
+.signature-panel-use { margin: 14px 0 0; color: #26354b; font-size: 15px; line-height: 1.55; }
+.signature-panel ul { display: grid; gap: 5px; margin: 14px 0 0; padding-left: 18px; color: #596579; font-size: 14px; line-height: 1.45; }
+.signature-panel-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.signature-panel-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid #cfd5dd; border-radius: 10px; background: #fff; color: #17263c; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.signature-panel-actions button:hover:not(:disabled) { border-color: #17263c; }
+.signature-panel-actions button.primary { border-color: #17263c; background: #17263c; color: #fff; }
+.signature-panel-actions button.primary:hover:not(:disabled) { background: #294262; }
+.signature-panel-actions button.quiet { border-color: transparent; color: #596579; }
+.signature-panel-actions button:focus-visible { outline: 3px solid #bd9957; outline-offset: 3px; }
+.signature-panel-actions button:disabled { cursor: not-allowed; opacity: .6; }
+
+@media (max-width: 860px) {
+  .signature-panel { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .signature-panel-preview { min-height: 170px; }
+}
+@media (max-width: 600px) {
+  .signature-panel { padding: 18px; }
+  .signature-panel-actions button { flex: 1 1 100%; }
+}
 
 @media (max-width: 720px) {
   .profile-security-card { align-items: flex-start; flex-wrap: wrap; }
