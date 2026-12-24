@@ -5,6 +5,7 @@ import "../../styles/calendar.css";
 import useProfessorData from "../../hooks/useProfessorData";
 
 import useCalendarDates from "../../hooks/useCalendarDates";
+import { closureEvents } from "../../utils/closureEvents";
 import { calendarWindowStart } from "../../utils/professorData";
 
 import CalendarToolbar from "../../components/admin/Calendar/CalendarToolbar";
@@ -97,6 +98,7 @@ export default function ProfessorCalendar() {
 
     const {
         events: professorEvents,
+        closures,
         loading,
         error,
         reload,
@@ -105,20 +107,28 @@ export default function ProfessorCalendar() {
             currentYear,
             currentMonth
         ),
+        withClosures: true,
     });
 
 
     /* =====================================================
-       NORMALIZE PROFESSOR EVENTS
+       PROFESSOR EVENTS, HOLIDAYS AND CLOSURES
     ===================================================== */
 
     const events = useMemo(() => {
 
-        return (professorEvents || []).map(
-            normalizeEvent
+        return [
+            ...(professorEvents || []).map(
+                normalizeEvent
+            ),
+            ...closureEvents(closures),
+        ].sort((a, b) =>
+            `${a.date} ${a.start}`.localeCompare(
+                `${b.date} ${b.start}`
+            )
         );
 
-    }, [professorEvents]);
+    }, [professorEvents, closures]);
 
 
     const [calendarView, setCalendarView] =
