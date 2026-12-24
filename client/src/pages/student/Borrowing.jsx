@@ -9,6 +9,7 @@ import {
 import { supabase } from "../../lib/supabase";
 import "./Borrowing.css";
 import "./BorrowerFormPreview.css";
+import { fitPreviewWidth, placeBorrowerFormParts } from "../../utils/borrowerFormLayout";
 import "./BorrowRequestForm.css";
 import { authenticatedFetch } from "../../lib/api";
 import { useAuth } from "../../auth/useAuth";
@@ -887,6 +888,9 @@ export default function BorrowingInterface() {
           useMathMLPolyfill: true,
         }
       );
+
+      placeBorrowerFormParts(borrowerPreviewRef.current);
+      fitPreviewWidth(borrowerPreviewRef.current);
     } catch (error) {
       console.error(
         "Borrower's Form preview error:",
@@ -996,7 +1000,7 @@ function printBorrowerFormPreview() {
 
         <style>
           @page {
-            size: auto;
+            size: 8.5in 13in;
             margin: 0;
           }
 
@@ -1011,19 +1015,14 @@ function printBorrowerFormPreview() {
             overflow: visible !important;
           }
 
-          .borrower-docx {
-            margin: 0 !important;
-            padding: 0 !important;
-            box-shadow: none !important;
-          }
-
-          .docx-wrapper {
+          .borrower-docx-wrapper {
+            display: block !important;
             background: white !important;
             padding: 0 !important;
           }
 
-          .docx {
-            margin: 0 auto !important;
+          .borrower-docx-wrapper > section.borrower-docx {
+            margin: 0 !important;
             box-shadow: none !important;
           }
         </style>

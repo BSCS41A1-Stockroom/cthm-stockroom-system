@@ -991,7 +991,9 @@
    ========================================================= */
 
 @media print {
-    body * {
+    /* Only while the labels are on the page: this file is loaded everywhere, so a plain "body *"
+       blanks every other printout. :where() keeps the rules below stronger. */
+    body:where(:has(.physical-qr-print-sheet)) * {
         visibility: hidden !important;
     }
 
