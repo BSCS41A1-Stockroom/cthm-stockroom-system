@@ -13,16 +13,19 @@ import { supabase } from "../../lib/supabase";
 import { authenticatedFetch } from "../../lib/api";
 import { closureEvents } from "../../utils/closureEvents";
 import { eventWindowStart } from "../../utils/calendarUtils";
+import useCalendarDates from "../../hooks/useCalendarDates";
 
 export default function Calendar() {
 
-  const today = new Date();
-
-  const [currentMonth, setCurrentMonth] = useState(today.getMonth());
-
-  const [currentYear, setCurrentYear] = useState(today.getFullYear());
-
-  const [selectedDate, setSelectedDate] = useState(today);
+  const {
+    currentMonth,
+    currentYear,
+    setCurrentMonth,
+    setCurrentYear,
+    selectedDate,
+    setSelectedDate,
+    goToToday,
+  } = useCalendarDates();
 
   const [calendarView, setCalendarView] = useState("Month");
 
@@ -77,6 +80,7 @@ export default function Calendar() {
           currentYear={currentYear}
           setCurrentMonth={setCurrentMonth}
           setCurrentYear={setCurrentYear}
+          onToday={goToToday}
 
           calendarView={calendarView}
           setCalendarView={setCalendarView}

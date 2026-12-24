@@ -7,7 +7,7 @@ export function formatDate(date) {
 
 // First date the student and admin calendars can show, so they load only events from there on:
 // the Sunday of the week holding the 1st of the shown month (month grid), the Sunday of the
-// selected date's week (week and day views, which may lie in another month), or today (the
+// selected date's week (week and day views, which can start in the month before), or today (the
 // upcoming list), whichever is earliest. Later events are all loaded (the schedule list).
 export function eventWindowStart(year, month, selectedDate = new Date(), today = new Date()) {
   const gridStart = new Date(year, month, 1);

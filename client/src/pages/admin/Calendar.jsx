@@ -16,6 +16,7 @@ import ClosureManager from "../../components/admin/Calendar/ClosureManager";
 import { closureEvents } from "../../utils/closureEvents";
 import { eventWindowStart } from "../../utils/calendarUtils";
 import { useAuth } from "../../auth/useAuth";
+import useCalendarDates from "../../hooks/useCalendarDates";
 
 function mapEvent(event, roomNames) {
     return {
@@ -35,16 +36,15 @@ function mapEvent(event, roomNames) {
 export default function Calendar() {
     const { profile } = useAuth();
 
-    const today = new Date();
-
-    const [currentMonth, setCurrentMonth] =
-        useState(today.getMonth());
-
-    const [currentYear, setCurrentYear] =
-        useState(today.getFullYear());
-
-    const [selectedDate, setSelectedDate] =
-        useState(today);
+    const {
+        currentMonth,
+        currentYear,
+        setCurrentMonth,
+        setCurrentYear,
+        selectedDate,
+        setSelectedDate,
+        goToToday,
+    } = useCalendarDates();
 
     const [calendarView, setCalendarView] =
         useState("Month");
@@ -340,6 +340,8 @@ export default function Calendar() {
                 setCurrentYear={
                     setCurrentYear
                 }
+
+                onToday={goToToday}
 
                 calendarView={
                     calendarView

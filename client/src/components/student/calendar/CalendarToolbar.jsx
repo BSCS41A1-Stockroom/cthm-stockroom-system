@@ -21,6 +21,7 @@ export default function CalendarToolbar({
   currentYear,
   setCurrentMonth,
   setCurrentYear,
+  onToday,
   calendarView,
   setCalendarView,
 }) {
@@ -44,12 +45,6 @@ export default function CalendarToolbar({
     }
   };
 
-  const goToToday = () => {
-    const today = new Date();
-    setCurrentMonth(today.getMonth());
-    setCurrentYear(today.getFullYear());
-  };
-
   return (
     <header className="calendar-toolbar">
       <div className="toolbar-left">
@@ -71,7 +66,7 @@ export default function CalendarToolbar({
 
         <button
           className="today-btn"
-          onClick={goToToday}
+          onClick={onToday}
         >
           Today
         </button>

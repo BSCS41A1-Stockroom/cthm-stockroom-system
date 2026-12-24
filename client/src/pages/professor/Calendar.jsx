@@ -4,7 +4,7 @@ import "../../styles/calendar.css";
 
 import useProfessorData from "../../hooks/useProfessorData";
 
-import { dateInMonth } from "../../utils/calendarUtils";
+import useCalendarDates from "../../hooks/useCalendarDates";
 import { calendarWindowStart } from "../../utils/professorData";
 
 import CalendarToolbar from "../../components/admin/Calendar/CalendarToolbar";
@@ -71,31 +71,22 @@ function normalizeEvent(event) {
 }
 
 
-function parseDate(value) {
-    if (!value) {
-        return new Date();
-    }
-
-    return new Date(`${value}T00:00:00`);
-}
-
-
 export default function ProfessorCalendar() {
 
 
     /* =====================================================
-       CURRENT DATE
+       SHOWN MONTH AND SELECTED DATE
     ===================================================== */
 
-    const today = new Date();
-
-
-    const [currentMonth, setCurrentMonth] =
-        useState(today.getMonth());
-
-
-    const [currentYear, setCurrentYear] =
-        useState(today.getFullYear());
+    const {
+        currentMonth,
+        currentYear,
+        setCurrentMonth,
+        setCurrentYear,
+        selectedDate,
+        setSelectedDate,
+        goToToday,
+    } = useCalendarDates();
 
 
     /* =====================================================
@@ -130,27 +121,8 @@ export default function ProfessorCalendar() {
     }, [professorEvents]);
 
 
-    const [pickedDate, setPickedDate] =
-        useState(today);
-
-
     const [calendarView, setCalendarView] =
         useState("Month");
-
-
-    /* =====================================================
-       SELECTED DATE FOLLOWS THE SHOWN MONTH
-       So the week and day views move with the month arrows.
-    ===================================================== */
-
-    const selectedDate = useMemo(
-        () => dateInMonth(
-            pickedDate,
-            currentYear,
-            currentMonth
-        ),
-        [pickedDate, currentYear, currentMonth]
-    );
 
 
     /* =====================================================
@@ -162,35 +134,6 @@ export default function ProfessorCalendar() {
 
     const handleAdd = () => {
         // Professor calendar is read-only.
-    };
-
-
-    /* =====================================================
-       DATE SELECTION
-    ===================================================== */
-
-    const handleSelectedDate = (date) => {
-
-        if (!date) {
-            return;
-        }
-
-        const nextDate =
-            date instanceof Date
-                ? date
-                : parseDate(date);
-
-
-        setPickedDate(nextDate);
-
-        setCurrentMonth(
-            nextDate.getMonth()
-        );
-
-        setCurrentYear(
-            nextDate.getFullYear()
-        );
-
     };
 
 
@@ -296,6 +239,10 @@ export default function ProfessorCalendar() {
                     setCurrentYear
                 }
 
+                onToday={
+                    goToToday
+                }
+
                 calendarView={
                     calendarView
                 }
@@ -339,7 +286,7 @@ export default function ProfessorCalendar() {
                     }
 
                     setSelectedDate={
-                        handleSelectedDate
+                        setSelectedDate
                     }
 
                     events={
@@ -370,7 +317,7 @@ export default function ProfessorCalendar() {
                         }
 
                         setSelectedDate={
-                            handleSelectedDate
+                            setSelectedDate
                         }
 
                         events={
