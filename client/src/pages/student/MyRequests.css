@@ -1061,6 +1061,8 @@
   }
 
   .student-requests-page .search-field {
+    /* The bar is a column here, so flex: 1 would collapse the height. */
+    flex: none;
     width: 100%;
     min-width: 100%;
   }

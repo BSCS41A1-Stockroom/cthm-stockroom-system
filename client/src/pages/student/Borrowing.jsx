@@ -1191,7 +1191,7 @@ function printBorrowerFormPreview() {
 
         {filteredItems.map((item) => {
 
-          const { available } =
+          const { available, total: totalQuantity } =
             inventoryTotals(item);
 
           const checked =
@@ -1199,14 +1199,6 @@ function printBorrowerFormPreview() {
 
           const imageUrl =
             getItemImage(item);
-
-          const totalQuantity =
-            item.quantity ??
-            item.total_quantity ??
-            item.totalQuantity ??
-            item.stock_quantity ??
-            item.stock ??
-            null;
 
           const category =
             item.category ||
@@ -1353,17 +1345,15 @@ function printBorrowerFormPreview() {
                     </div>
                   )}
 
-                  {totalQuantity !== null && (
-                    <div className="inventory-card-detail">
-                      <span>
-                        Total Stock
-                      </span>
+                  <div className="inventory-card-detail">
+                    <span>
+                      Total Stock
+                    </span>
 
-                      <strong>
-                        {totalQuantity}
-                      </strong>
-                    </div>
-                  )}
+                    <strong>
+                      {totalQuantity}
+                    </strong>
+                  </div>
 
                 </div>
 
@@ -2535,12 +2525,9 @@ function printBorrowerFormPreview() {
 
                     <strong>
                       {
-                        selectedItemDetails.quantity ??
-                        selectedItemDetails.total_quantity ??
-                        selectedItemDetails.totalQuantity ??
-                        selectedItemDetails.stock_quantity ??
-                        selectedItemDetails.stock ??
-                        "—"
+                        inventoryTotals(
+                          selectedItemDetails
+                        ).total
                       }
                     </strong>
                   </div>
