@@ -245,15 +245,6 @@ export default function ScanQr() {
   }, []);
 
   /*
-   * Load transactions whenever Manual is selected.
-   */
-  useEffect(() => {
-    if (transactionMethod !== "manual") return;
-
-    loadManualTransactions();
-  }, [transactionMethod, mode, loadManualTransactions]);
-
-  /*
    * =========================================================
    * MANUAL FILTER
    * =========================================================
@@ -1093,6 +1084,8 @@ export default function ScanQr() {
     setTransactionMethod(nextMethod);
     setManualSearch("");
     setMessage("");
+
+    if (nextMethod === "manual") loadManualTransactions();
   }
 
   /*
@@ -1112,6 +1105,8 @@ export default function ScanQr() {
     setMode(nextMode);
     setManualSearch("");
     setMessage("");
+
+    if (transactionMethod === "manual") loadManualTransactions();
   }
 
   /*
@@ -1490,12 +1485,6 @@ export default function ScanQr() {
     if (!value) return "—";
 
     return String(value).slice(0, 10);
-  }
-
-  function getRequestStatusClass(status) {
-    return String(status || "")
-      .toLowerCase()
-      .replace(/\s+/g, "-");
   }
 
   /*

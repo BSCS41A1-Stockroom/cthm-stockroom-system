@@ -11,6 +11,29 @@ import { authenticatedFetch } from "../../lib/api";
 import { useAuth } from "../../auth/useAuth";
 import "../../styles/qr.css";
 
+async function fetchAccountQr() {
+  const response = await authenticatedFetch("/api/qr/me");
+  const account = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      account.message || "Unable to load your QR code."
+    );
+  }
+
+  if (!account.token) {
+    throw new Error("No QR token was returned.");
+  }
+
+  const image = await QRCode.toDataURL(account.token, {
+    width: 360,
+    margin: 2,
+    errorCorrectionLevel: "M",
+  });
+
+  return { image, account };
+}
+
 export default function AccountQr() {
   const { profile } = useAuth();
 
@@ -19,46 +42,32 @@ export default function AccountQr() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadQr = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const response = await authenticatedFetch("/api/qr/me");
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          result.message || "Unable to load your QR code."
+  // loading starts as true, so only a retry has to set it.
+  const loadQr = useCallback(() => {
+    fetchAccountQr()
+      .then(({ image, account: loadedAccount }) => {
+        setQrData(image);
+        setAccount(loadedAccount);
+      })
+      .catch((err) => {
+        console.error("QR load error:", err);
+        setError(
+          err.message ||
+            "Unable to load your QR code. Please try again."
         );
-      }
-
-      if (!result.token) {
-        throw new Error("No QR token was returned.");
-      }
-
-      const image = await QRCode.toDataURL(result.token, {
-        width: 360,
-        margin: 2,
-        errorCorrectionLevel: "M",
-      });
-
-      setQrData(image);
-      setAccount(result);
-    } catch (err) {
-      console.error("QR load error:", err);
-      setError(
-        err.message ||
-          "Unable to load your QR code. Please try again."
-      );
-    } finally {
-      setLoading(false);
-    }
+      })
+      .finally(() => setLoading(false));
   }, []);
 
   useEffect(() => {
     loadQr();
   }, [loadQr]);
+
+  const retry = () => {
+    setLoading(true);
+    setError("");
+    loadQr();
+  };
 
   const accountName =
     account?.full_name ||
@@ -136,7 +145,7 @@ export default function AccountQr() {
           <button
             type="button"
             className="qr-primary-btn"
-            onClick={loadQr}
+            onClick={retry}
           >
             Try Again
           </button>
