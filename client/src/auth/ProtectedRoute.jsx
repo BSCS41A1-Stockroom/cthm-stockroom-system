@@ -1,6 +1,8 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./useAuth";
 import { getRoleDestination } from "./roleRouting";
+import { needsStudentId } from "../utils/studentId";
+import StudentIdSetup from "../pages/StudentIdSetup";
 
 export default function ProtectedRoute({ roles }) {
   const { user, profile, loading } = useAuth();
@@ -12,6 +14,8 @@ export default function ProtectedRoute({ roles }) {
   if (roles && !roles.includes(profile.role)) {
     return <Navigate to={getRoleDestination(profile.role) || "/login"} replace />;
   }
+
+  if (needsStudentId(profile)) return <StudentIdSetup />;
 
   return <Outlet />;
 }

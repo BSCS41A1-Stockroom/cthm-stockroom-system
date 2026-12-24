@@ -282,3 +282,10 @@
 .login-divider span {
   white-space: nowrap;
 }
+
+.login-card .student-id-signout {
+  margin-top: 0;
+  border-color: #d8d4cc;
+  background: #ffffff;
+  color: #17263c;
+}

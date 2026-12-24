@@ -2,6 +2,7 @@
 
 const express = require("express");
 const { authenticate, requireRoles } = require("../middleware/auth");
+const { requireStudentId } = require("../utils/studentId");
 
 const {
   createBorrowRequest,
@@ -44,6 +45,7 @@ router.get(
 router.post(
   "/validate",
   requireRoles("student"),
+  requireStudentId,
   validateBorrowRequest
 );
 
@@ -55,10 +57,11 @@ router.post(
 router.post(
   "/",
   requireRoles("student"),
+  requireStudentId,
   createBorrowRequest
 );
 
-router.post("/:id/reschedule", requireRoles("student"), rescheduleBorrowRequest);
+router.post("/:id/reschedule", requireRoles("student"), requireStudentId, rescheduleBorrowRequest);
 
 
 // ============================================================

@@ -53,3 +53,8 @@ test("cleans copied environment formatting and accepts only server admin keys", 
   assert.equal(serviceRoleKey("Bearer " + key), null);
   assert.equal(serviceRoleKey("sb_secret_example-admin-key"), "sb_secret_example-admin-key");
 });
+
+test("a new Student account cannot use an email as the student ID", () => {
+  const user = normalizeUser({ email: "a@example.com", fullName: "Student", role: "student", studentId: "a@example.com", departmentId: 2, sectionId: 3 });
+  assert.deepEqual(userErrors(user, true), ["Enter the student ID number, not an email address."]);
+});

@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { AuthContext } from "./useAuth";
+
+const PROFILE_COLUMNS = "user_id, role, full_name, student_id, department_id, is_active";
 
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
@@ -15,7 +17,7 @@ export function AuthProvider({ children }) {
     let profileLoaded = false;
     async function loadProfile(user, generation = sessionGeneration) {
       if (!user || !active) { setProfile(null); return; }
-      const { data } = await supabase.from("profiles").select("user_id, role, full_name, student_id, department_id, is_active").eq("user_id", user.id).maybeSingle();
+      const { data } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("user_id", user.id).maybeSingle();
       if (!active || generation !== sessionGeneration) return;
       profileLoaded = Boolean(data);
       setProfile(data ?? null);
@@ -53,7 +55,16 @@ export function AuthProvider({ children }) {
     return () => { active = false; sessionGeneration += 1; listener.subscription.unsubscribe(); if (profileChannel) supabase.removeChannel(profileChannel); };
   }, []);
 
-  const value = useMemo(() => ({ session, user: session?.user ?? null, profile, loading,
-    signOut: () => supabase.auth.signOut() }), [session, profile, loading]);
+  const userId = session?.user?.id;
+  const refreshProfile = useCallback(async () => {
+    if (!userId) return;
+    const { data, error } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("user_id", userId).maybeSingle();
+    if (error) throw new Error("Saved, but your account could not be reloaded. Refresh the page.");
+    // Ignore the answer if another account signed in meanwhile.
+    if (data) setProfile((current) => (current?.user_id === data.user_id ? data : current));
+  }, [userId]);
+
+  const value = useMemo(() => ({ session, user: session?.user ?? null, profile, loading, refreshProfile,
+    signOut: () => supabase.auth.signOut() }), [session, profile, loading, refreshProfile]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

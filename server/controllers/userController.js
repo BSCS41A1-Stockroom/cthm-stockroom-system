@@ -4,6 +4,7 @@
 const { createClient } = require("@supabase/supabase-js");
 const pool = require("../config/db");
 const { writeAuditLog } = require("../utils/auditLog");
+const { studentIdError } = require("../utils/studentId");
 
 const ROLES = new Set([
     "student",
@@ -250,6 +251,16 @@ function userErrors(
         errors.push(
             "Full name is required and cannot exceed 150 characters."
         );
+    }
+
+    // New accounts need a real ID. Edits are checked against the saved ID in updateUser.
+    if (
+        requireEmail &&
+        user.role === "student" &&
+        user.studentId &&
+        studentIdError(user.studentId)
+    ) {
+        errors.push(studentIdError(user.studentId));
     }
 
     if (!ROLES.has(user.role)) {
@@ -841,6 +852,22 @@ async function updateUser(
 
         const current =
             currentResult.rows[0];
+
+        // An ID left as it was stays editable, so an account that still holds its email as an ID
+        // can be deactivated without knowing the real one.
+        const invalidStudentId =
+            user.role === "student" &&
+            user.studentId !== current.student_id &&
+            studentIdError(user.studentId);
+
+        if (invalidStudentId) {
+            await client.query("ROLLBACK");
+
+            return res.status(422).json({
+                error: "INVALID_USER",
+                reasons: [invalidStudentId],
+            });
+        }
 
         if (
             current.role === "admin" &&

@@ -10,6 +10,7 @@ const ACTIONS = [
   "borrowing_return_processed",
   "borrowing_overdue_detected",
   "user_invited",
+  "student_id_set",
   "user_profile_updated",
   "inventory_created",
   "inventory_updated",

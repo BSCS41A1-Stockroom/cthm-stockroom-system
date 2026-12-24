@@ -1,15 +1,41 @@
 import { useState } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabase";
+import { API_URL } from "../lib/api";
 import { useAuth } from "../auth/useAuth";
 import { canResumeDestination, getRoleDestination } from "../auth/roleRouting";
 import "./Login.css";
+
+// Supabase signs in by email only, so the server matches a school ID to its account.
+async function signInWithSchoolId(studentId, password) {
+    let response;
+    try {
+        response = await fetch(`${API_URL}/api/login/student-id`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ studentId, password }),
+        });
+    } catch {
+        return { error: { message: "Unable to reach the server. Check your connection and try again." } };
+    }
+
+    const body = await response.json().catch(() => ({}));
+
+    if (!response.ok || !body.accessToken) {
+        return { error: { message: body.message || "Unable to sign in. Please try again." } };
+    }
+
+    return supabase.auth.setSession({
+        access_token: body.accessToken,
+        refresh_token: body.refreshToken,
+    });
+}
 
 export default function Login() {
     const { user, profile, loading } = useAuth();
     const location = useLocation();
 
-    const [email, setEmail] = useState("");
+    const [identifier, setIdentifier] = useState("");
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
     const [submitting, setSubmitting] = useState("");
@@ -85,11 +111,14 @@ export default function Login() {
         setError("");
         setSubmitting("password");
 
-        const { error: signInError } =
-            await supabase.auth.signInWithPassword({
-                email: email.trim(),
+        const account = identifier.trim();
+
+        const { error: signInError } = account.includes("@")
+            ? await supabase.auth.signInWithPassword({
+                email: account,
                 password,
-            });
+            })
+            : await signInWithSchoolId(account, password);
 
         if (signInError) {
             setError(signInError.message);
@@ -197,20 +226,22 @@ export default function Login() {
                     </span>
                 </div>
 
-                {/* EMAIL */}
+                {/* EMAIL OR SCHOOL ID */}
 
-                <label htmlFor="email">
-                    Email address
+                <label htmlFor="identifier">
+                    Email or school ID
                 </label>
 
                 <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
+                    id="identifier"
+                    type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     required
-                    value={email}
+                    value={identifier}
                     onChange={(event) =>
-                        setEmail(event.target.value)
+                        setIdentifier(event.target.value)
                     }
                 />
 

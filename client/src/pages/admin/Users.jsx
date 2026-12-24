@@ -1537,6 +1537,7 @@ export default function Users() {
                                     maxLength={
                                         100
                                     }
+                                    placeholder="e.g. 2021-00123, not an email"
                                     value={
                                         form.studentId
                                     }
