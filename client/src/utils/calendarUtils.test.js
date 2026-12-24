@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { eventWindowStart, getUpcomingEvents } from "./calendarUtils.js";
+import { dateInMonth, eventWindowStart, formatDate, getUpcomingEvents } from "./calendarUtils.js";
 
 test("upcoming events exclude past dates and list the nearest events first", () => {
   const events = [
@@ -15,6 +15,15 @@ test("upcoming events exclude past dates and list the nearest events first", () 
     [4, 5, 3]
   );
   assert.equal(events[0].id, 1);
+});
+
+test("a date moved to another month keeps its day, or takes the last day of a shorter month", () => {
+  const moved = (date, year, month) => formatDate(dateInMonth(date, year, month));
+  assert.equal(moved(new Date(2026, 9, 15), 2026, 10), "2026-11-15");
+  assert.equal(moved(new Date(2026, 9, 31), 2026, 10), "2026-11-30");
+  assert.equal(moved(new Date(2027, 0, 31), 2027, 1), "2027-02-28");
+  assert.equal(moved(new Date(2028, 0, 31), 2028, 1), "2028-02-29");
+  assert.equal(moved(new Date(2026, 11, 31), 2027, 0), "2027-01-31");
 });
 
 test("the calendars load events from the earliest date any of their views can show", () => {

@@ -16,6 +16,12 @@ export function eventWindowStart(year, month, selectedDate = new Date(), today =
   return [formatDate(gridStart), formatDate(weekStart), formatDate(today)].sort()[0];
 }
 
+// The same day of the month in another month, or that month's last day when it is shorter.
+export function dateInMonth(date, year, month) {
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return new Date(year, month, Math.min(date.getDate(), lastDay));
+}
+
 export function getUpcomingEvents(events = [], today = new Date(), limit = 5) {
   const currentDate = formatDate(today);
   return events

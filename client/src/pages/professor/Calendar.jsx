@@ -1,13 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import "../../styles/calendar.css";
 
 import useProfessorData from "../../hooks/useProfessorData";
 
-import {
-    calendarWindowStart,
-    dateInTimeZone,
-} from "../../utils/professorData";
+import { dateInMonth } from "../../utils/calendarUtils";
+import { calendarWindowStart } from "../../utils/professorData";
 
 import CalendarToolbar from "../../components/admin/Calendar/CalendarToolbar";
 import LeftSidebar from "../../components/admin/Calendar/LeftSidebar";
@@ -132,7 +130,7 @@ export default function ProfessorCalendar() {
     }, [professorEvents]);
 
 
-    const [selectedDate, setSelectedDate] =
+    const [pickedDate, setPickedDate] =
         useState(today);
 
 
@@ -141,45 +139,18 @@ export default function ProfessorCalendar() {
 
 
     /* =====================================================
-       KEEP SELECTED DATE IN SYNC
+       SELECTED DATE FOLLOWS THE SHOWN MONTH
+       So the week and day views move with the month arrows.
     ===================================================== */
 
-    useEffect(() => {
-
-        if (
-            selectedDate.getMonth() !==
-                currentMonth ||
-            selectedDate.getFullYear() !==
-                currentYear
-        ) {
-
-            const nextDate =
-                new Date(selectedDate);
-
-            nextDate.setMonth(
-                currentMonth
-            );
-
-            nextDate.setFullYear(
-                currentYear
-            );
-
-            setSelectedDate(nextDate);
-        }
-
-    }, [
-        currentMonth,
-        currentYear,
-        selectedDate,
-    ]);
-
-
-    /* =====================================================
-       TODAY
-    ===================================================== */
-
-    const todayString =
-        dateInTimeZone();
+    const selectedDate = useMemo(
+        () => dateInMonth(
+            pickedDate,
+            currentYear,
+            currentMonth
+        ),
+        [pickedDate, currentYear, currentMonth]
+    );
 
 
     /* =====================================================
@@ -210,7 +181,7 @@ export default function ProfessorCalendar() {
                 : parseDate(date);
 
 
-        setSelectedDate(nextDate);
+        setPickedDate(nextDate);
 
         setCurrentMonth(
             nextDate.getMonth()
