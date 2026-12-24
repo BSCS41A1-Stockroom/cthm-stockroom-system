@@ -14,7 +14,7 @@
 :is(.inventory-page, .calendar-page) .delete-icon { margin-bottom: 10px; color: #9a4f4f; font-size: 0; }
 :is(.inventory-page, .calendar-page) .delete-icon::before { content: "\1F5D1"; font-size: 27px; }
 :is(.inventory-page, .calendar-page) .delete-modal h2 { margin: 0 0 10px; font-size: 21px; }
-:is(.inventory-page, .calendar-page) .delete-modal p { margin: 0; color: #697381; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+:is(.inventory-page, .calendar-page) .delete-modal p { margin: 0; color: #596372; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 :is(.inventory-page, .calendar-page) .delete-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 :is(.inventory-page, .calendar-page) .delete-actions button { min-height: 40px; padding: 9px 16px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; color: #17263c; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 :is(.inventory-page, .calendar-page) .delete-actions .delete-confirm { border-color: #9a4f4f; background: #9a4f4f; color: #fff; }

@@ -10,7 +10,7 @@
     --borrow-white: #ffffff;
     --borrow-gold: #b69b62;
     --borrow-text: #1c2430;
-    --borrow-muted: #697381;
+    --borrow-muted: #596372;
     --borrow-border: #e1e4e8;
     --borrow-hover: #f4f6f8;
 }
@@ -357,7 +357,7 @@
 }
 
 .search-field input::placeholder {
-    color: #9aa2ac;
+    color: #6b7480;
 }
 
 
@@ -482,7 +482,7 @@
    INVENTORY TABLE
 ============================================================ */
 
-.inventory-table {
+:where(.borrow-page) .inventory-table {
     display: table !important;
 
     width: 100% !important;
@@ -509,19 +509,19 @@
    COLUMN WIDTHS
 ============================================================ */
 
-.inventory-table .col-check {
+:where(.borrow-page) .inventory-table .col-check {
     width: 7% !important;
 }
 
-.inventory-table .col-item {
+:where(.borrow-page) .inventory-table .col-item {
     width: 49% !important;
 }
 
-.inventory-table .col-available {
+:where(.borrow-page) .inventory-table .col-available {
     width: 22% !important;
 }
 
-.inventory-table .col-qty {
+:where(.borrow-page) .inventory-table .col-qty {
     width: 22% !important;
 }
 
@@ -530,8 +530,8 @@
    CELLS
 ============================================================ */
 
-.inventory-table th,
-.inventory-table td {
+:where(.borrow-page) .inventory-table th,
+:where(.borrow-page) .inventory-table td {
     width: auto;
 
     min-width: 0 !important;
@@ -560,7 +560,7 @@
    TABLE HEADER
 ============================================================ */
 
-.inventory-table th {
+:where(.borrow-page) .inventory-table th {
     position: sticky;
 
     top: 0;
@@ -592,7 +592,7 @@
    TABLE BODY
 ============================================================ */
 
-.inventory-table td {
+:where(.borrow-page) .inventory-table td {
     min-height: 58px;
 
     color: var(--borrow-text);
@@ -604,19 +604,19 @@
     line-height: 1.4;
 }
 
-.inventory-table tbody tr {
+:where(.borrow-page) .inventory-table tbody tr {
     transition: background 0.12s ease;
 }
 
-.inventory-table tbody tr:hover {
+:where(.borrow-page) .inventory-table tbody tr:hover {
     background: #fcfcfb;
 }
 
-.inventory-table tbody tr.row-selected {
+:where(.borrow-page) .inventory-table tbody tr.row-selected {
     background: #fcfaf5;
 }
 
-.inventory-table tbody tr.row-selected:hover {
+:where(.borrow-page) .inventory-table tbody tr.row-selected:hover {
     background: #faf7ef;
 }
 
@@ -625,8 +625,8 @@
    SELECT
 ============================================================ */
 
-.inventory-table th:first-child,
-.inventory-table td:first-child,
+:where(.borrow-page) .inventory-table th:first-child,
+:where(.borrow-page) .inventory-table td:first-child,
 .select-cell {
     width: 7% !important;
 
@@ -636,7 +636,7 @@
     padding-right: 2px !important;
 }
 
-.inventory-table input[type="checkbox"] {
+:where(.borrow-page) .inventory-table input[type="checkbox"] {
     width: 17px;
     height: 17px;
 
@@ -729,7 +729,7 @@
 .qty-input:disabled {
     background: #f3f4f5;
 
-    color: #9aa2ac;
+    color: #6b7480;
 
     cursor: not-allowed;
 }
@@ -826,7 +826,7 @@
 }
 
 .request-limit {
-    color: #929aa4;
+    color: #626b77;
 
     font-size: 10px;
 }
@@ -1514,14 +1514,14 @@
         height: 320px;
     }
 
-    .inventory-table th,
-    .inventory-table td {
+    :where(.borrow-page) .inventory-table th,
+    :where(.borrow-page) .inventory-table td {
         padding: 11px 6px !important;
 
         font-size: 10px !important;
     }
 
-    .inventory-table th {
+    :where(.borrow-page) .inventory-table th {
         font-size: 9px !important;
     }
 
@@ -1596,14 +1596,14 @@
         padding: 13px;
     }
 
-    .inventory-table th,
-    .inventory-table td {
+    :where(.borrow-page) .inventory-table th,
+    :where(.borrow-page) .inventory-table td {
         padding: 9px 4px !important;
 
         font-size: 9px !important;
     }
 
-    .inventory-table th {
+    :where(.borrow-page) .inventory-table th {
         font-size: 8px !important;
     }
 
@@ -1789,7 +1789,7 @@
     align-items: center;
     justify-content: center;
 
-    color: #929aa4;
+    color: #626b77;
 
     font-size: 11px;
 }
@@ -2566,23 +2566,23 @@
    TABLE COLUMN WIDTHS
    ============================================================ */
 
-.inventory-table .col-check {
+:where(.borrow-page) .inventory-table .col-check {
   width: 7%;
 }
 
-.inventory-table .col-image {
+:where(.borrow-page) .inventory-table .col-image {
   width: 18%;
 }
 
-.inventory-table .col-item {
+:where(.borrow-page) .inventory-table .col-item {
   width: 37%;
 }
 
-.inventory-table .col-available {
+:where(.borrow-page) .inventory-table .col-available {
   width: 18%;
 }
 
-.inventory-table .col-qty {
+:where(.borrow-page) .inventory-table .col-qty {
   width: 20%;
 }
 
@@ -3625,7 +3625,7 @@
     font-size: 11px;
 }
 
-.inventory-table-expand-row {
+:where(.borrow-page) .inventory-table-expand-row {
     width: 100%;
     display: flex;
     justify-content: flex-end;
@@ -4014,7 +4014,7 @@
         width: 100%;
     }
 
-    .inventory-table-expand-row {
+    :where(.borrow-page) .inventory-table-expand-row {
         justify-content: flex-start;
     }
 

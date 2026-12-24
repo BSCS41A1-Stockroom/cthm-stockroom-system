@@ -11,7 +11,7 @@
   --account-white: #ffffff;
   --account-charcoal: #1c2430;
   --account-text: #29313d;
-  --account-muted: #7b7f86;
+  --account-muted: #5f6670;
   --account-gold: #b69b62;
   --account-gold-soft: #f2ebdd;
   --account-border: #e4e0d8;
@@ -19,7 +19,7 @@
   --account-hover: #faf8f3;
   --account-success: #35745b;
   --account-success-bg: #edf5f0;
-  --account-warning: #9a7128;
+  --account-warning: #7d5a1a;
   --account-warning-bg: #faf3e4;
   --account-danger: #9a4f4f;
   --account-danger-bg: #f8eeee;
@@ -391,7 +391,7 @@
 
   border-bottom: 1px solid var(--account-border);
 
-  color: #77766f;
+  color: #5f625d;
 
   font-size: 9px;
   font-weight: 700;

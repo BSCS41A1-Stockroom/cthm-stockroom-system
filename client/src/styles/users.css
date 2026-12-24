@@ -11,7 +11,7 @@
     --users-gold: #b69b62;
     --users-gold-light: #d4c49f;
     --users-charcoal: #1c2430;
-    --users-muted: #697381;
+    --users-muted: #596372;
     --users-border: #e1e4e8;
     --users-border-warm: #e5e0d6;
 
@@ -107,7 +107,7 @@
 }
 
 .users-toolbar input::placeholder {
-    color: #8a8275;
+    color: #6b6458;
 }
 
 .users-toolbar input:focus {

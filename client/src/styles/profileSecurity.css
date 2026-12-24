@@ -5,9 +5,9 @@
 }
 .profile-security-header { margin-bottom: 26px; }
 .profile-security-header > span,
-.profile-card-eyebrow { color: #a18143; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
+.profile-card-eyebrow { color: #7d632f; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
 .profile-security-header h1 { margin: 7px 0 5px; color: #13233a; font-size: clamp(26px, 3vw, 34px); }
-.profile-security-header p { margin: 0; color: #687487; line-height: 1.55; }
+.profile-security-header p { margin: 0; color: #596579; line-height: 1.55; }
 
 .profile-overview-card,
 .profile-security-card { margin-bottom: 20px; border: 1px solid #e2e6eb; border-radius: 16px; background: #fff; box-shadow: 0 8px 24px rgba(23, 38, 60, .06); }
@@ -24,13 +24,13 @@
 .profile-active-badge { align-self: flex-start; padding: 7px 10px; background: #edf7ef; color: #347547; }
 .profile-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 18px 24px; margin: 0; padding: 20px 24px 24px; border-top: 1px solid #e9edf1; background: #fbfcfe; }
 .profile-details div { min-width: 0; }
-.profile-details dt { margin-bottom: 6px; color: #748196; font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
+.profile-details dt { margin-bottom: 6px; color: #596579; font-size: 11px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
 .profile-details dd { overflow-wrap: anywhere; margin: 0; color: #26354b; font-weight: 650; }
 
 .profile-security-card { display: flex; align-items: center; gap: 18px; padding: 22px 24px; }
 .profile-security-card-copy { min-width: 0; flex: 1; }
 .profile-security-card h2 { margin: 0 0 5px; color: #17263c; font-size: 18px; }
-.profile-security-card p { margin: 0; color: #687487; line-height: 1.5; }
+.profile-security-card p { margin: 0; color: #596579; line-height: 1.5; }
 .profile-security-card button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex: 0 0 auto; min-height: 44px; padding: 11px 16px; border: 0; border-radius: 10px; background: #17263c; color: #fff; font-weight: 750; cursor: pointer; }
 .profile-security-card button:hover:not(:disabled) { background: #294262; }
 .profile-security-card button:focus-visible { outline: 3px solid #bd9957; outline-offset: 3px; }
@@ -44,7 +44,7 @@
 .profile-section-heading { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
 .profile-section-icon { flex-basis: 42px; width: 42px; height: 42px; font-size: 18px; }
 .profile-section-heading h2 { margin: 0 0 3px; color: #17263c; font-size: 20px; }
-.profile-section-heading p { margin: 0; color: #687487; font-size: 14px; line-height: 1.45; }
+.profile-section-heading p { margin: 0; color: #596579; font-size: 14px; line-height: 1.45; }
 .profile-tool-section > .qr-page,
 .profile-tool-section > .signature-page { width: 100%; max-width: none; padding: 0; background: transparent; }
 .profile-tool-section .qr-page-header,

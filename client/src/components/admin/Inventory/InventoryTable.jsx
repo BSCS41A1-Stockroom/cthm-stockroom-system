@@ -1,5 +1,6 @@
 import {
     FaBarcode,
+    FaBoxOpen,
     FaCalendarTimes,
     FaEdit,
     FaEye,
@@ -8,7 +9,7 @@ import {
     FaSortDown,
 } from "react-icons/fa";
 
-import { inventoryTotals } from "../../../utils/inventoryAvailability";
+import { inventoryStockStatus, inventoryTotals } from "../../../utils/inventoryAvailability";
 
 import { useMemo, useState } from "react";
 
@@ -25,15 +26,16 @@ const getTotalInventory = (item) =>
 const getAvailable = (item) =>
     getTotals(item)?.available ?? 0;
 
-const getStatus = (item) =>
-    getAvailable(item) > 0
-        ? "available"
-        : "unavailable";
+/* Class, label and sort position for each stock level. Low stock uses the
+   item's own alert threshold, as the dashboard and Full Inventory do. */
+const STOCK_STATUS = {
+    "in-stock": { className: "available", label: "Available", order: 1 },
+    "low-stock": { className: "warning", label: "Low stock", order: 2 },
+    "out-of-stock": { className: "danger", label: "Unavailable", order: 3 },
+};
 
-const getStatusLabel = (item) =>
-    getStatus(item) === "available"
-        ? "Available"
-        : "Unavailable";
+const getStatus = (item) =>
+    STOCK_STATUS[inventoryStockStatus(item)];
 
 const getImage = (item) =>
     item.image_url ||
@@ -113,20 +115,10 @@ export default function InventoryTable({
                     bValue = getAvailable(b);
                     break;
 
-                case "status": {
-                    const statusOrder = {
-                        available: 1,
-                        unavailable: 3,
-                    };
-
-                    aValue =
-                        statusOrder[getStatus(a)] ?? 99;
-
-                    bValue =
-                        statusOrder[getStatus(b)] ?? 99;
-
+                case "status":
+                    aValue = getStatus(a).order;
+                    bValue = getStatus(b).order;
                     break;
-                }
 
                 default:
                     return 0;
@@ -217,6 +209,12 @@ export default function InventoryTable({
     };
 
 
+    const ariaSort = (key) => {
+        if (sortConfig.key !== key) return "none";
+        return sortConfig.direction === "asc" ? "ascending" : "descending";
+    };
+
+
     /* =====================================================
        TABLE
        ===================================================== */
@@ -273,14 +271,18 @@ export default function InventoryTable({
 
                     <th
                         className="col-item sortable"
-                        onClick={() =>
-                            handleSort("item_name")
-                        }
+                        aria-sort={ariaSort("item_name")}
                     >
-                        <span>
+                        <button
+                            type="button"
+                            className="th-sort"
+                            onClick={() =>
+                                handleSort("item_name")
+                            }
+                        >
                             Tools / Item
                             {renderSortIcon("item_name")}
-                        </span>
+                        </button>
                     </th>
 
 
@@ -288,14 +290,18 @@ export default function InventoryTable({
 
                     <th
                         className="col-number sortable"
-                        onClick={() =>
-                            handleSort("quantity")
-                        }
+                        aria-sort={ariaSort("quantity")}
                     >
-                        <span>
+                        <button
+                            type="button"
+                            className="th-sort"
+                            onClick={() =>
+                                handleSort("quantity")
+                            }
+                        >
                             Qty
                             {renderSortIcon("quantity")}
-                        </span>
+                        </button>
                     </th>
 
 
@@ -303,14 +309,18 @@ export default function InventoryTable({
 
                     <th
                         className="col-available sortable"
-                        onClick={() =>
-                            handleSort("available")
-                        }
+                        aria-sort={ariaSort("available")}
                     >
-                        <span>
+                        <button
+                            type="button"
+                            className="th-sort"
+                            onClick={() =>
+                                handleSort("available")
+                            }
+                        >
                             Available
                             {renderSortIcon("available")}
-                        </span>
+                        </button>
                     </th>
 
 
@@ -318,14 +328,18 @@ export default function InventoryTable({
 
                     <th
                         className="col-status sortable"
-                        onClick={() =>
-                            handleSort("status")
-                        }
+                        aria-sort={ariaSort("status")}
                     >
-                        <span>
+                        <button
+                            type="button"
+                            className="th-sort"
+                            onClick={() =>
+                                handleSort("status")
+                            }
+                        >
                             Status
                             {renderSortIcon("status")}
-                        </span>
+                        </button>
                     </th>
 
 
@@ -402,7 +416,7 @@ export default function InventoryTable({
                                             }}
                                         />
                                     ) : (
-                                        <FaBarcode />
+                                        <FaBoxOpen aria-hidden="true" />
                                     )}
                                 </div>
                             </td>
@@ -454,13 +468,9 @@ export default function InventoryTable({
 
                             <td className="col-status">
                                 <span
-                                    className={`inventory-status ${
-                                        status === "available"
-                                            ? "available"
-                                            : "danger"
-                                    }`}
+                                    className={`inventory-status ${status.className}`}
                                 >
-                                    {getStatusLabel(item)}
+                                    {status.label}
                                 </span>
                             </td>
 

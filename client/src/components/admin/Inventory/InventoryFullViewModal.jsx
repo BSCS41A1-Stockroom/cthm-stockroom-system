@@ -10,7 +10,7 @@ export default function InventoryFullViewModal({
   inventory,
   onClose,
   search,
-  status,
+  status = "all",
 }) {
   if (!open) return null;
 

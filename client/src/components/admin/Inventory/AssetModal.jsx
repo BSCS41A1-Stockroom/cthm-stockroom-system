@@ -99,7 +99,7 @@ export default function AssetModal({ item, onClose, onChanged }) {
   }
 
   return <div className="modal-overlay"><div className="modal asset-modal">
-    <div className="modal-header"><div><h2>Serialized Assets</h2><p>{item.item_name}</p></div><button onClick={onClose} aria-label="Close">×</button></div>
+    <div className="modal-header"><div><h2>Serialized Assets</h2><p>{item.item_name}</p></div><button onClick={onClose} aria-label="Close">✕</button></div>
     <div className="modal-body asset-modal-body">
       {maintenanceAsset ? <MaintenancePanel item={item} asset={maintenanceAsset} onBack={() => setMaintenanceAsset(null)} onChanged={async () => { await load(); onChanged?.(); }} /> : inspectionAsset ? <InspectionPanel item={item} asset={inspectionAsset} onBack={() => setInspectionAsset(null)} onChanged={async () => { await load(); onChanged?.(); }} onMaintenance={() => { setInspectionAsset(null); load(); }} /> : <>
       <form className="asset-add-form" onSubmit={add}><label>Manufacturer serial number (optional)<input maxLength="120" value={serialNumber} onChange={(event) => setSerialNumber(event.target.value)} /></label><button className="save-btn" disabled={busy}>Add Physical Asset</button></form>

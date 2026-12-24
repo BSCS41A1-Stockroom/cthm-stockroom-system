@@ -11,7 +11,7 @@
     --audit-gold: #b69b62;
     --audit-gold-light: #d4c49f;
     --audit-charcoal: #1c2430;
-    --audit-muted: #697381;
+    --audit-muted: #596372;
     --audit-border: #e1e4e8;
     --audit-border-warm: #e5e0d6;
 
@@ -119,7 +119,7 @@
 }
 
 .audit-filters input::placeholder {
-    color: #8a8275;
+    color: #6b6458;
 }
 
 .audit-filters input:focus,
@@ -1085,7 +1085,7 @@
   --audit-gold: #b69b62;
   --audit-gold-light: #d4c49f;
   --audit-charcoal: #1c2430;
-  --audit-muted: #697381;
+  --audit-muted: #596372;
   --audit-border: #e1e4e8;
   --audit-border-warm: #e5e0d6;
 }
@@ -1286,7 +1286,7 @@
 
   margin-top: 3px;
 
-  color: #8a8275;
+  color: #6b6458;
 
   font-size: 10px;
 
@@ -1677,7 +1677,7 @@
   margin: 13px;
   padding: 18px;
 
-  color: #8a8275;
+  color: #6b6458;
 
   background: #faf9f6;
 

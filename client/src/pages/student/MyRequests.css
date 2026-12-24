@@ -11,7 +11,7 @@
   --requests-white: #FFFFFF;
   --requests-charcoal: #1C2430;
   --requests-text: #252D38;
-  --requests-muted: #7A7F87;
+  --requests-muted: #5f6670;
 
   --requests-gold: #B69B62;
   --requests-gold-light: #F2EBDD;
@@ -20,13 +20,13 @@
   --requests-border: #E5E1D8;
   --requests-border-light: #ECE9E2;
 
-  --requests-success: #557A65;
+  --requests-success: #3f654f;
   --requests-success-soft: #EAF1EC;
 
-  --requests-warning: #9A7738;
+  --requests-warning: #7a5c22;
   --requests-warning-soft: #F5EEDF;
 
-  --requests-danger: #A85A58;
+  --requests-danger: #964543;
   --requests-danger-soft: #F7EAEA;
 
   --requests-blue: #506A86;

@@ -6,7 +6,7 @@ import {
 import {
     FaTimes,
     FaEdit,
-    FaBarcode
+    FaBoxOpen
 } from "react-icons/fa";
 
 export default function InventoryDetailsModal({
@@ -149,7 +149,7 @@ export default function InventoryDetailsModal({
                                     alt={item.item_name}
                                 />
                             ) : (
-                                <FaBarcode />
+                                <FaBoxOpen />
                             )}
 
                         </div>

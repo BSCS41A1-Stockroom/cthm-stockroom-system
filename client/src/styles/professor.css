@@ -5,7 +5,7 @@
     --professor-white: #ffffff;
     --professor-gold: #b69b62;
     --professor-text: #1c2430;
-    --professor-muted: #697381;
+    --professor-muted: #596372;
     --professor-border: #e1e4e8;
     --professor-hover: #f4f6f8;
 }
@@ -809,7 +809,7 @@ button.professor-stat-card:hover {
 .professor-stat-content small {
     margin-top: 5px;
 
-    color: #929aa4;
+    color: #626b77;
 
     font-size: 8px;
 }
@@ -1021,7 +1021,7 @@ button.professor-stat-card:hover {
 .professor-request-info small {
     margin-top: 3px;
 
-    color: #929aa4;
+    color: #626b77;
 
     font-size: 8px;
 }
@@ -1509,7 +1509,7 @@ button.professor-stat-card:hover {
 }
 
 .professor-request-search input::placeholder {
-    color: #9aa2ac;
+    color: #6b7480;
 }
 
 .professor-request-search button {
@@ -2113,7 +2113,7 @@ button.professor-stat-card:hover {
 .professor-review-student small {
     margin-top: 3px;
 
-    color: #929aa4;
+    color: #626b77;
 
     font-size: 8px;
 }
@@ -2944,7 +2944,7 @@ button.professor-stat-card:hover {
 .professor-qr-student small {
     margin-top: 3px;
 
-    color: #929aa4;
+    color: #626b77;
 
     font-size: 8px;
 }

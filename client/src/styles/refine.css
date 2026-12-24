@@ -23,10 +23,10 @@
     --rf-navy: #17263c;
     --rf-navy-deep: #111d30;
     --rf-gold: #b69b62;
-    --rf-gold-ink: #8f7340;      /* gold dark enough for small text on ivory/white */
+    --rf-gold-ink: #7d632f;      /* gold dark enough for small text on ivory/white */
     --rf-ivory: #f5f3ee;
     --rf-ink: #1c2430;
-    --rf-muted: #697381;
+    --rf-muted: #596372;
     --rf-line: #e7e2d8;
     --rf-hover: #f7f3ea;
     --rf-serif: Georgia, "Times New Roman", serif;
@@ -558,7 +558,7 @@
 
 /* Section headings on the student home match the serif
    headings used in every other portal. */
-.page-content :is(.section-heading h2, .services-header h2, .announcements-header h2) {
+.page-content :is(.section-heading h2, .announcement-header h2) {
     font-family: var(--rf-serif) !important;
     font-weight: 600 !important;
 }
@@ -646,7 +646,7 @@
 
 /* Inventory: item names were cut at 100px ("Stainless Steel ...")
    although the column had room; show up to two lines. */
-@media (min-width: 901px) {
+@media (min-width: 701px) {
     .inventory-page .item-name {
         max-width: 320px !important;
         display: -webkit-box !important;
@@ -1119,7 +1119,7 @@ input[type="file"]::file-selector-button:hover {
 
     .inventory-page .inventory-table td.col-checkbox { grid-area: check; align-self: start; padding-top: 4px !important; }
     .inventory-page .inventory-table td.col-image { grid-area: img; align-self: start; }
-    .inventory-page .inventory-table td.col-item { grid-area: item; }
+    .inventory-page .inventory-table td.col-item { grid-area: item; max-width: none; }
     .inventory-page .inventory-table td.col-number { grid-area: qty; }
     .inventory-page .inventory-table td.col-available { grid-area: avail; }
     .inventory-page .inventory-table td.col-status { grid-area: status; justify-self: end; }
@@ -1336,12 +1336,231 @@ input[type="file"]::file-selector-button:hover {
 }
 
 .notification-item time {
-    color: #8a8275 !important;
+    color: #6b6458 !important;
     font-size: 11px !important;
 }
 
 @media (max-width: 640px) {
     .notification-panel {
         top: 66px !important;
+    }
+}
+
+/* =========================================================
+   8. CRISPNESS
+   Measured on every route: icons drawn at 9-12px blur into
+   smudges, 11px sentences look thin, and pale gold on white
+   is 2.7:1. Icons go to 14px, sentences to 12-13px, gold
+   text uses the ink shade. Uppercase labels stay at 11px.
+   ========================================================= */
+
+/* --- Icons ------------------------------------------------ */
+:is(.action-btn, .view-btn, .add-btn, .toolbar-btn, .inventory-toolbar-btn, .accountability-view-btn,
+    .professor-header-calendar-btn, .qr-primary-btn, .secondary-button, .export-btn, .print-btn,
+    .btn-primary-light, .btn-primary-ghost, .professor-qr-mode-bar button, .professor-request-actions :is(a, button),
+    .scan-mode-tabs button, .scan-page form button, .scanner-actions button) > svg,
+:is(.inventory-search, .professor-request-search, .accountability-search, .search-box, .accountability-notice,
+    .profile-active-badge, .input-label-with-icon, .scanner-mode-badge, .qr-scan-label, .qr-security-note,
+    .qr-security-item-icon) > svg {
+    width: 14px !important;
+    height: 14px !important;
+    flex-shrink: 0;
+}
+
+:is(.feature-button, .professor-quick-action, .professor-view-all) > svg:last-child,
+.professor-stat-arrow {
+    width: 12px !important;
+    height: 12px !important;
+}
+
+/* --- Gold as text ----------------------------------------- */
+:is(.scanner-step, .qr-card-eyebrow, .signature-card-label, .feature-number, .announcement-meta span,
+    .status-number strong, .section-heading span, .announcement-header span,
+    .professor-request-tabs button:not(.active) span, .professor-review-btn, .professor-view-all,
+    .requests-count span) {
+    color: var(--rf-gold-ink) !important;
+}
+
+:is(.signature-save-button, .authorize-button) {
+    border-color: var(--rf-navy);
+    background: var(--rf-navy);
+}
+
+:is(.signature-save-button, .authorize-button):hover:not(:disabled) {
+    border-color: #213650;
+    background: #213650;
+}
+
+/* --- Sentences and values --------------------------------- */
+:is(.accountability-item span, .accountability-student span, .accountability-issue, .accountability-issue strong,
+    .accountability-date, .qr-security-note span, .qr-security-intro, .qr-security-item-content span,
+    .qr-security-item span, .profile-security-page small, .feature-body p, .announcement-content p,
+    .announcement-meta time, .professor-request-info small, .professor-stat-content small,
+    .professor-request-meta span, .professor-request-summary-text, .requested-at, .stat-card small,
+    .borrow-item span, .selection-summary > span, .signature-file-info span, .status-bars-value small,
+    .inventory-last-updated, .inventory-item-count) {
+    font-size: 12px !important;
+}
+
+/* Search and form fields were 11-12px. Phones keep the 16px
+   index.css sets, which stops iOS zooming on focus. */
+@media (min-width: 769px) {
+    :is(.inventory-search, .professor-request-search, .accountability-search) input,
+    .borrow-page :is(input:not([type="checkbox"]), select, textarea) {
+        font-size: 13px !important;
+    }
+}
+
+.borrow-page .details-grid > label {
+    font-size: 12px;
+}
+
+@media (min-width: 701px) {
+    .borrow-page .inventory-table :is(.item-name, .availability-number, .availability-zero) {
+        font-size: 13px !important;
+    }
+
+    /* Headers sat at the left edge of centred columns. */
+    .borrow-page .inventory-table th:not(:nth-child(3)) {
+        text-align: center;
+    }
+}
+
+/* --- Inventory table --------------------------------------- */
+.inventory-page .th-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+}
+
+.inventory-page .th-sort svg {
+    width: 11px;
+    height: 11px;
+    translate: none !important;
+}
+
+.inventory-page .th-sort .sort-icon--inactive {
+    opacity: 0.45;
+}
+
+.inventory-page .inventory-status {
+    min-width: 92px;
+    font-size: 12px !important;
+}
+
+.inventory-page .inventory-status.warning {
+    color: #7d5510;
+}
+
+.inventory-page .action-btn {
+    gap: 6px;
+    border-radius: 7px;
+}
+
+.inventory-page .action-btn.assets {
+    color: var(--rf-gold-ink);
+}
+
+.inventory-page .action-btn.availability {
+    color: #7d5510;
+}
+
+.inventory-page .inventory-item-image {
+    color: #9aa3ae;
+}
+
+.inventory-page .inventory-item-image svg {
+    width: 20px;
+    height: 20px;
+}
+
+@media (min-width: 701px) {
+    .inventory-page .inventory-table {
+        min-width: 740px;
+    }
+
+    .inventory-page .inventory-table :is(thead th, tbody td) {
+        border-right: 0;
+    }
+
+    .inventory-page .inventory-table tbody td {
+        height: 68px;
+        padding: 8px 12px;
+    }
+
+    .inventory-page .inventory-table thead th {
+        padding: 0 12px;
+        color: #4c5665;
+    }
+
+    .inventory-page .inventory-item-image {
+        width: 48px;
+        height: 48px;
+    }
+
+    .inventory-page .inventory-table .item-name {
+        max-width: 560px !important;
+        font-size: 14px !important;
+        line-height: 1.4;
+    }
+
+    .inventory-page .inventory-table .inventory-number {
+        font-size: 14px !important;
+    }
+
+    .inventory-page .inventory-number.unavailable {
+        color: #a33d3d;
+    }
+
+    /* The name column takes the free width; the rest fit their content. */
+    .inventory-page .inventory-table .col-item { width: auto; max-width: none; }
+    .inventory-page .inventory-table .col-available { width: 120px; max-width: none; }
+    .inventory-page .inventory-table .col-status { width: 136px; max-width: none; }
+    .inventory-page .inventory-table .col-actions { width: 372px; max-width: none; }
+
+    .inventory-page .inventory-table th.col-actions,
+    .inventory-page .inventory-table td.col-actions {
+        padding-right: 16px;
+        text-align: right !important;
+    }
+
+    .inventory-page .inventory-actions {
+        width: auto;
+        min-width: 0;
+        max-width: none;
+        justify-content: flex-end;
+        gap: 6px;
+    }
+
+    .inventory-page .action-btn {
+        padding: 0 10px;
+    }
+}
+
+/* Tablets: action buttons show icons only (each keeps its title
+   and aria-label), so the item name stays readable and nothing
+   hides behind a sideways scroll. */
+@media (min-width: 701px) and (max-width: 1100px) {
+    .inventory-page .inventory-table .col-actions { width: 196px; min-width: 196px; }
+    .inventory-page .inventory-table .col-number { width: 76px; min-width: 76px; }
+    .inventory-page .inventory-table .col-available { width: 112px; }
+    .inventory-page .inventory-table .col-status { width: 120px; }
+
+    .inventory-page .action-btn {
+        width: 36px;
+        height: 36px;
+        padding: 0;
+    }
+
+    .inventory-page .action-btn span {
+        display: none;
     }
 }

@@ -15,7 +15,7 @@
     --reports-gold: #b69b62;
     --reports-gold-light: #d4c49f;
 
-    --reports-muted: #697381;
+    --reports-muted: #596372;
     --reports-border: #e1e4e8;
     --reports-border-warm: #e5e0d6;
 
@@ -425,7 +425,7 @@
 
     border-bottom: 1px solid var(--reports-border);
 
-    color: #6f756f;
+    color: #5f625d;
 
     font-size: 10px;
     font-weight: 700;

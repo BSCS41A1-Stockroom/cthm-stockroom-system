@@ -11,7 +11,7 @@ import {
 const COLORS = {
     gold: "#9A7D44", // darker than the UI gold so the bars reach 3:1 on white
     navy: "#17263C",
-    muted: "#697381",
+    muted: "#596372",
     grid: "#E5E0D6",
 };
 

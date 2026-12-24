@@ -6,6 +6,7 @@ import { useFeedback } from "../../components/common/feedbackContext";
 
 import "../../styles/inventory.css";
 import "../../styles/inspection.css";
+import "../../styles/inventoryDialogs.css";
 
 import InventoryToolbar from "../../components/admin/Inventory/InventoryToolbar";
 import InventoryTable from "../../components/admin/Inventory/InventoryTable";

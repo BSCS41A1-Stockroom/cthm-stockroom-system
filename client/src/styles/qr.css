@@ -11,7 +11,7 @@
   --qr-white: #ffffff;
   --qr-charcoal: #1c2430;
   --qr-text: #29313d;
-  --qr-muted: #7b7f86;
+  --qr-muted: #5f6670;
   --qr-gold: #b69b62;
   --qr-gold-soft: #f2ebdd;
   --qr-border: #e4e0d8;
@@ -19,7 +19,7 @@
   --qr-hover: #faf8f3;
   --qr-success: #35745b;
   --qr-success-bg: #edf5f0;
-  --qr-warning: #9a7128;
+  --qr-warning: #7d5a1a;
   --qr-warning-bg: #faf3e4;
   --qr-danger: #9a4f4f;
   --qr-danger-bg: #f8eeee;
@@ -3275,7 +3275,7 @@
 .manual-return-search > svg {
   position: absolute;
   left: 14px;
-  color: #8a8275;
+  color: #6b6458;
   pointer-events: none;
 }
 
@@ -3364,7 +3364,7 @@
 .manual-return-borrower span,
 .manual-return-items span,
 .manual-return-due span {
-  color: #8a8275;
+  color: #6b6458;
   font-size: 12px;
 }
 
@@ -3415,7 +3415,7 @@
 
 .manual-return-empty span {
   margin-top: 6px;
-  color: #8a8275;
+  color: #6b6458;
   font-size: 13px;
 }
 
@@ -3576,7 +3576,7 @@
 
 .manual-transaction-heading p {
   margin: 0;
-  color: #8a8275;
+  color: #6b6458;
   font-size: 0.9rem;
   line-height: 1.55;
 }
@@ -3613,7 +3613,7 @@
 
 .manual-transaction-search > svg {
   flex: 0 0 auto;
-  color: #8a8275;
+  color: #6b6458;
 }
 
 .manual-transaction-search input {
@@ -3707,7 +3707,7 @@
 
 .manual-transaction-main small,
 .manual-transaction-items small {
-  color: #8a8275;
+  color: #6b6458;
   font-size: 0.76rem;
 }
 
@@ -3739,7 +3739,7 @@
 }
 
 .manual-transaction-dates span {
-  color: #8a8275;
+  color: #6b6458;
 }
 
 .manual-transaction-dates strong {
@@ -3793,7 +3793,7 @@
   border: 1px dashed rgba(23, 38, 60, 0.16);
   border-radius: 13px;
   background: #fdfcf9;
-  color: #8a8275;
+  color: #6b6458;
   text-align: center;
 }
 

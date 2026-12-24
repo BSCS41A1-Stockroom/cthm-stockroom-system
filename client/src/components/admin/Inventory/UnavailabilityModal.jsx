@@ -96,7 +96,7 @@ export default function UnavailabilityModal({ item, onClose }) {
             <h2>Unavailable Dates</h2>
             <p>{item.item_name}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close">×</button>
+          <button type="button" onClick={onClose} aria-label="Close">✕</button>
         </div>
 
         <div className="modal-body availability-body">

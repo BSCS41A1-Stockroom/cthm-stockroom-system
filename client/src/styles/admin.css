@@ -15,14 +15,14 @@
     --admin-gold: #b69b62;
     --admin-gold-light: #d4c49f;
 
-    --admin-muted: #697381;
+    --admin-muted: #596372;
     --admin-border: #e1e4e8;
     --admin-border-warm: #e5e0d6;
 
-    --admin-success: #58735d;
+    --admin-success: #46604b;
     --admin-success-bg: #f0f5f1;
 
-    --admin-warning: #927542;
+    --admin-warning: #7a5f2e;
     --admin-warning-bg: #faf6eb;
 
     --admin-danger: #9a4f4f;
@@ -889,7 +889,7 @@
 }
 
 .stat-card small {
-    color: #8a929d;
+    color: #626b77;
 
     font-size: 11px;
 }

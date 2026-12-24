@@ -15,8 +15,8 @@
     --gold-light: rgba(182, 155, 98, 0.16);
 
     --text: #1c2430;
-    --text-muted: #697381;
-    --text-light: #8a8275;
+    --text-muted: #596372;
+    --text-light: #6b6458;
 
     --border: #dfe3e8;
     --border-light: #edf0f3;
@@ -272,7 +272,7 @@
 }
 
 .inventory-page .inventory-search input::placeholder {
-    color: #9aa2ac;
+    color: #6b7480;
 }
 
 .inventory-page .inventory-search-clear {
@@ -499,7 +499,7 @@
     padding: 0 10px;
 
     background: #f8f9fb;
-    color: #697381;
+    color: #596372;
 
     border-bottom: 1px solid var(--border);
     border-right: 1px solid var(--border-light);
