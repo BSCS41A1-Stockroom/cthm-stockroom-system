@@ -43,4 +43,17 @@ const reference = `SELECT * FROM (${baseline}) original
 
 const queries = Object.freeze({ baseline, optimized });
 
-module.exports = { queries, reference };
+// For roles that may not see other people's borrowings (students, department heads): events
+// not linked to a request, plus the user's own. $1 user id, $2 from, $3 to (NULL = no limit).
+// The same rule as the database's calendar_read_authenticated policy (migration 054).
+const ownEvents = `SELECT events.*, rooms.name AS room_name
+         FROM public.calendar_events events
+         LEFT JOIN public.laboratory_rooms rooms ON rooms.id = events.room_id
+        WHERE ($2::date IS NULL OR events.event_date >= $2::date)
+          AND ($3::date IS NULL OR events.event_date <= $3::date)
+          AND (events.borrow_request_id IS NULL
+          OR EXISTS (SELECT 1 FROM public.borrow_requests request
+                      WHERE request.id=events.borrow_request_id AND request.user_id=$1::uuid))
+        ORDER BY events.event_date, events.start_time NULLS FIRST, events.id`;
+
+module.exports = { queries, reference, ownEvents };

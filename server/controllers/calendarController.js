@@ -5,7 +5,7 @@ const { dateInTimeZone, intervalsOverlap, parseTime } = require("../algorithms/c
 const { isValidDate } = require("../algorithms/borrowingValidation");
 const { writeAuditLog } = require("../utils/auditLog");
 const { findClosure } = require("../utils/calendarClosures");
-const { queries: calendarEventQueries } = require("../utils/calendarEventQueries");
+const { queries: calendarEventQueries, ownEvents } = require("../utils/calendarEventQueries");
 
 const EVENT_TYPES = new Set(["activity", "holiday", "reminder", "borrowing"]);
 
@@ -105,16 +105,22 @@ function eventWindow(query = {}) {
   return { from, to, reasons };
 }
 
+// Professors and the Custodian Head see every event, custodians their department's.
+// Every other role sees general events and its own borrowings.
+const CALENDAR_OVERSIGHT_ROLES = new Set(["professor", "staff", "admin"]);
+
 async function listEvents(req, res, next) {
   const window = eventWindow(req.query);
   if (window.reasons.length) {
     return res.status(422).json({ error: "INVALID_DATE_RANGE", reasons: window.reasons });
   }
   try {
-    const result = await pool.query(
-      calendarEventQueries.optimized,
-      [req.user.role === "staff", req.user.department_id, window.from, window.to]
-    );
+    const result = CALENDAR_OVERSIGHT_ROLES.has(req.user.role)
+      ? await pool.query(
+        calendarEventQueries.optimized,
+        [req.user.role === "staff", req.user.department_id, window.from, window.to]
+      )
+      : await pool.query(ownEvents, [req.user.id, window.from, window.to]);
     return res.json({ events: result.rows });
   } catch (error) {
     return next(error);

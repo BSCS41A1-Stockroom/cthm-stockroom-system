@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const pool = require("../config/db");
-const { queries, reference } = require("./calendarEventQueries");
+const { queries, reference, ownEvents } = require("./calendarEventQueries");
 const { eventWindow, listEvents } = require("../controllers/calendarController");
 
 const sha256 = (s) => createHash("sha256").update(s.replaceAll("\r\n", "\n")).digest("hex");
@@ -69,6 +69,17 @@ test("listEvents runs the windowed query with the window, or no window when none
   assert.deepEqual(all.res.body, { events: [{ id: 1 }] });
   const staff = await call({ from: "2026-12-01", to: "2026-12-31" }, { role: "staff", department_id: 5 });
   assert.deepEqual(staff.calls[0].params, [true, 5, "2026-12-01", "2026-12-31"]);
+});
+
+test("listEvents gives only general and own events to roles without calendar oversight", async () => {
+  for (const role of ["student", "department_head", "unknown"]) {
+    const { calls } = await call({ from: "2026-12-01" }, { id: "user-1", role, department_id: 3 });
+    assert.equal(calls[0].sql, ownEvents, role);
+    assert.deepEqual(calls[0].params, ["user-1", "2026-12-01", null], role);
+  }
+  for (const role of ["professor", "staff", "admin"]) {
+    assert.equal((await call({}, { id: "user-1", role, department_id: 3 })).calls[0].sql, queries.optimized, role);
+  }
 });
 
 test("listEvents rejects an invalid window without querying", async () => {

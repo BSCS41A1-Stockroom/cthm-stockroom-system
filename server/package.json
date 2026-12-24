@@ -33,6 +33,7 @@
     "test:sql:submission": "node --test --test-isolation=none integration/submissionTail.test.js",
     "test:sql:auditnotices": "node --test --test-isolation=none integration/auditNotices.test.js",
     "test:sql:receipttail": "node --test --test-isolation=none integration/receiptTail.test.js",
+    "test:sql:calendar": "node --test --test-isolation=none integration/calendarReadRule.test.js",
     "benchmark:sql:app": "node benchmarks/appQueries.js",
     "benchmark:sql:report-page": "node benchmarks/reportSummaryPage.js",
     "benchmark:sql:job": "node benchmarks/overdueJob.js",
