@@ -1,0 +1,251 @@
+/* =========================================================
+   SHARED PAGE PARTS
+   One header, one stat row, one panel, one status label and
+   one page width for every account type. Loads last.
+   ========================================================= */
+
+:root {
+  --ui-rule: #ebe7de;
+  --ui-edge: #e2ddd2;
+  --ui-panel-radius: 12px;
+}
+
+/* ---------- Page width: every page starts at the same edge ---------- */
+:is(.professor-dashboard, .professor-requests-page, .professor-calendar-page, .request-scanner,
+    .home-page, .borrow-page, .authorization-page, .audit-page, .profile-security-page) {
+  width: 100% !important;
+  max-width: none !important;
+  margin-inline: 0 !important;
+}
+:is(.borrow-page, .accountability-page, .profile-security-page, .home-page) { padding-inline: 0 !important; }
+
+/* ---------- Header ---------- */
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px 24px; margin-bottom: 24px; }
+.page-head > div:first-child { min-width: 0; }
+.page-head h1 { margin: 0 !important; color: var(--rf-navy) !important; font-family: var(--rf-serif) !important; font-size: 30px !important; font-weight: 600 !important; letter-spacing: -0.005em !important; line-height: 1.15 !important; overflow-wrap: anywhere; }
+.page-head p { max-width: 70ch; margin: 6px 0 0 !important; color: var(--rf-muted) !important; font-size: 14.5px !important; line-height: 1.5 !important; }
+.page-head-actions { display: flex; flex: none; flex-wrap: wrap; gap: 10px; }
+
+/* Rules under some headers but not others */
+:is(.dashboard-header, .reports-header, .admin-requests-page .requests-header) { padding-bottom: 0 !important; border-bottom: 0 !important; }
+.reports-header .report-period { margin-top: 4px !important; color: var(--rf-navy) !important; font-size: 14px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; }
+
+/* ---------- Buttons ---------- */
+.ui-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 42px; padding: 0 16px; box-sizing: border-box;
+  border: 1px solid #cfd5dd; border-radius: 9px; background: #fff; color: var(--rf-navy);
+  font: inherit; font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.ui-button:hover:not(:disabled) { border-color: var(--rf-navy); }
+.ui-button.primary { border-color: var(--rf-navy); background: var(--rf-navy); color: #fff; }
+.ui-button.primary:hover:not(:disabled) { background: #294262; }
+.ui-button:focus-visible, .stat-tile:focus-visible { outline: 3px solid #bd9957; outline-offset: 2px; }
+.ui-button:disabled { cursor: not-allowed; opacity: .55; }
+.login-card .ui-button { width: 100%; margin-top: 8px; }
+
+/* ---------- Stat row: one strip divided by rules, not a row of cards ---------- */
+.stat-row { display: flex; flex-wrap: wrap; margin-bottom: 20px; overflow: hidden; border: 1px solid var(--ui-edge); border-radius: var(--ui-panel-radius); background: #fff; }
+.stat-tile { flex: 1 1 170px; min-width: 0; padding: 18px 20px; border: 0; box-shadow: -1px 0 0 var(--ui-rule), 0 -1px 0 var(--ui-rule); background: #fff; color: inherit; font: inherit; text-align: left; }
+button.stat-tile { cursor: pointer; }
+button.stat-tile:hover { background: #faf8f3; }
+.stat-tile span { display: block; color: var(--rf-muted); font-size: 13.5px; font-weight: 600; }
+.stat-tile strong { display: block; margin-top: 6px; color: var(--rf-navy); font-size: 28px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stat-tile small { display: block; margin-top: 5px; color: var(--rf-muted); font-size: 13px; }
+
+.report-stats { display: block !important; margin-bottom: 0 !important; }
+.report-stats .stat-row:last-child { margin-bottom: 4px; }
+.authorization-page .document-heading b { letter-spacing: 0 !important; text-transform: none !important; }
+.report-stats h3 { margin: 0 0 10px; color: var(--rf-navy); font-size: 15px; font-weight: 700; }
+
+/* ---------- Panel ---------- */
+.panel { min-width: 0; overflow: hidden; border: 1px solid var(--ui-edge); border-radius: var(--ui-panel-radius); background: #fff; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; }
+.panel-head h2 { margin: 0; color: var(--rf-navy); font-size: 17px; font-weight: 700; line-height: 1.3; }
+.panel-head a { font-size: 14px; font-weight: 700; }
+.panel-empty { margin: 0; padding: 28px 20px; border-top: 1px solid var(--ui-rule); color: var(--rf-muted); font-size: 14.5px; line-height: 1.55; }
+
+/* Existing cards share the same edge, corner and heading */
+:is(.admin-card, .professor-dashboard-card, .report-table-card, .professor-request-card,
+    .profile-overview-card, .profile-security-card, .signature-panel, .qr-card, .sidebar-card) {
+  border: 1px solid var(--ui-edge) !important;
+  border-radius: var(--ui-panel-radius) !important;
+  box-shadow: none !important;
+}
+:is(.admin-card .card-header h3, .professor-card-header h2, .report-table-card > h3) {
+  color: var(--rf-navy) !important; font-family: inherit !important; font-size: 17px !important; font-weight: 700 !important; letter-spacing: 0 !important;
+}
+
+/* ---------- Status labels: same words, same shape, same colors for everyone ---------- */
+:is(.page-content, .admin-page) :is(.status-badge, .recent-table .status) {
+  display: inline-flex; align-items: center; width: auto; min-height: 0; padding: 4px 10px !important;
+  border: 0 !important; border-radius: 999px !important; background: #eef0f3; color: #46515f;
+  font-size: 12.5px !important; font-weight: 700 !important; letter-spacing: 0 !important; line-height: 1.35 !important; text-transform: none !important; white-space: nowrap;
+}
+:is(.page-content, .admin-page) :is(.status-badge, .recent-table .status):is(.pending, .badge-pending) { background: #fbf1dc !important; color: #735410 !important; }
+:is(.page-content, .admin-page) :is(.status-badge, .recent-table .status).validated { background: #e8eef7 !important; color: #2f4d78 !important; }
+:is(.page-content, .admin-page) :is(.status-badge, .recent-table .status):is(.approved, .badge-approved) { background: #e6f2e9 !important; color: #2c6440 !important; }
+:is(.page-content, .admin-page) :is(.status-badge, .recent-table .status).borrowed { background: #e3f0f0 !important; color: #205d62 !important; }
+:is(.page-content, .admin-page) :is(.status-badge, .recent-table .status):is(.returned, .badge-returned) { background: #e8eef7 !important; color: #2f4d78 !important; }
+:is(.page-content, .admin-page) :is(.status-badge, .recent-table .status):is(.rejected, .badge-rejected) { background: #f9e7e5 !important; color: #8c3530 !important; }
+.recent-table .status { text-transform: capitalize !important; }
+
+/* ---------- Tables ---------- */
+@media (min-width: 900px) {
+  :is(.page-content, .admin-page) :is(.requests-table, .report-table, .recent-table, .audit-table, .users-table, .accountability-table) td { font-size: 14px !important; }
+}
+.dashboard-page .stat-row { margin-bottom: 0; }
+.dashboard-grid { align-items: start; }
+.requests-chart { height: 340px; }
+.accountability-issue { display: block !important; max-width: none !important; overflow: visible !important; white-space: normal !important; -webkit-line-clamp: none !important; }
+.accountability-table :is(strong, .accountability-date, .accountability-issue) { font-size: 14px !important; }
+.recent-table td:first-child { width: 1%; padding-right: 20px !important; white-space: nowrap; font-weight: 700; }
+.report-table :is(th, td):last-child { text-align: right !important; font-variant-numeric: tabular-nums; }
+.student-requests-page .items-preview { max-width: 620px !important; font-size: 14px !important; }
+
+@media (min-width: 1200px) {
+  :is(.users-table-wrap table, .requests-table, .audit-table) :is(th, td):last-child { position: static !important; box-shadow: none !important; }
+}
+
+/* ---------- Professor requests ---------- */
+.professor-request-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
+.professor-request-toolbar .professor-request-tabs { flex: none; margin: 0 !important; }
+.professor-request-toolbar .professor-request-search { flex: 1 1 280px; margin: 0 !important; }
+.professor-request-main > .status-badge { margin-top: 12px; }
+.professor-request-card p { font-size: 14.5px !important; }
+.professor-request-meta span, .professor-request-student span { font-size: 13px !important; }
+
+/* ---------- Professor scanner ---------- */
+.request-scanner-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr); align-items: start; gap: 20px; }
+.request-scanner-view { position: relative; display: grid; place-items: center; min-height: 420px; overflow: hidden; border-top: 1px solid var(--ui-rule); background: #f7f5ef; }
+.request-scanner-reader { width: 100%; border: 0 !important; }
+.request-scanner-reader video { display: block; width: 100% !important; max-height: 62vh; object-fit: cover; }
+.request-scanner-message { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; padding: 24px; text-align: center; }
+.request-scanner-message strong { color: var(--rf-navy); font-size: 17px; }
+.request-scanner-message p { max-width: 42ch; margin: 6px 0 18px; color: var(--rf-muted); font-size: 14.5px; line-height: 1.55; }
+.request-scanner-hint { margin: 0; padding: 14px 20px; border-top: 1px solid var(--ui-rule); color: #3d4858; font-size: 14.5px; line-height: 1.5; }
+.request-scanner-hint.error, .field-error { color: #8c3530; font-weight: 600; }
+.request-scanner-form { display: grid; gap: 8px; padding: 4px 20px 20px; }
+.request-scanner-form label { color: var(--rf-navy); font-size: 14px; font-weight: 700; }
+.request-scanner-form input { width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 13px; border: 1px solid #cfd5dd; border-radius: 9px; background: #fff; color: var(--rf-ink); font: inherit; font-size: 15px; }
+.request-scanner-form input:focus { outline: 3px solid rgba(189, 153, 87, .45); border-color: var(--rf-navy); }
+.request-scanner-form .ui-button { margin-top: 6px; }
+.field-error { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.request-scanner-note { margin: 0; padding: 16px 20px; border-top: 1px solid var(--ui-rule); color: var(--rf-muted); font-size: 14px; line-height: 1.55; }
+.request-scanner-note strong { color: var(--rf-navy); }
+
+/* ---------- Authorization page: the form, with the decision beside it ---------- */
+.authorization-layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; align-items: start; gap: 20px; }
+.authorization-layout .authorization-document { border-color: var(--ui-edge); border-radius: var(--ui-panel-radius); box-shadow: none; }
+.authorization-decision { position: sticky; top: 20px; padding: 20px; }
+.authorization-decision h2 { margin: 0; color: var(--rf-navy); font-size: 17px; font-weight: 700; }
+.authorization-decision > :is(.authorization-warning, .authorization-consent, .authorization-message, .authorization-rejection) { margin: 16px 0 0; }
+.authorization-decision .authorization-warning a { width: 100%; }
+.authorization-decision .authorization-warning p { flex-basis: 100%; }
+.authorization-decision .authorization-review-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 16px; }
+.authorization-decision .authorization-review-actions button { width: 100%; min-height: 44px; padding: 0 12px; font-size: 14px; }
+
+/* ---------- Transaction page ---------- */
+.transaction-method-tabs, .scan-mode-tabs { vertical-align: top; }
+.transaction-method-tabs { margin-right: 12px !important; }
+.transaction-method-tabs { display: inline-grid !important; grid-template-columns: repeat(2, auto) !important; gap: 4px !important; padding: 4px !important; border-radius: 11px !important; background: #fff !important; }
+.transaction-method-tabs button { min-height: 40px !important; padding: 0 18px !important; border-radius: 8px !important; box-shadow: none !important; font-size: 14px !important; }
+.scan-page :is(.scanner-card-heading, .manual-transaction-heading) h2 { font-family: inherit !important; font-size: 17px !important; font-weight: 700 !important; }
+.scan-page .camera-frame:not(.active), .scan-page .camera-frame:not(.active) :is(.camera-reader, .camera-placeholder) { min-height: 280px !important; }
+.scan-page .camera-frame:not(.active) { background: #f7f5ef; }
+.scan-page .camera-frame:not(.active) .camera-placeholder strong { color: var(--rf-navy); font-size: 16px; }
+.scan-page .camera-frame:not(.active) .camera-placeholder span { color: var(--rf-muted); font-size: 14px !important; }
+
+/* ---------- Users ---------- */
+.users-page input[type="search"], .users-page .users-toolbar input { background: #fff !important; }
+
+.schedule-affected { margin-left: 8px; }
+
+/* ---------- Overdue marker beside a status ---------- */
+.status-late { display: inline-block; margin: 4px 0 0 6px; padding: 4px 10px; border-radius: 999px; background: #f9e7e5; color: #8c3530; font-size: 12.5px; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+
+/* ---------- Every other status label takes the same shape ---------- */
+:is(.page-content, .admin-page) :is(.inventory-status, .accountability-status, .user-status, .qr-status, .section-status, .audit-action, .maintenance-status) {
+  padding: 4px 10px !important; border: 0 !important; border-radius: 999px !important;
+  font-size: 12.5px !important; font-weight: 700 !important; letter-spacing: 0 !important; line-height: 1.35 !important; text-transform: none !important; white-space: nowrap;
+}
+
+/* ---------- Student account QR ---------- */
+.account-qr { display: grid; grid-template-columns: 260px minmax(0, 1fr); }
+.account-qr-image { display: grid; place-items: center; padding: 20px; border-right: 1px solid var(--ui-rule); }
+.account-qr-image img { display: block; width: 100%; max-width: 220px; height: auto; }
+.account-qr-details { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 16px; padding: 24px; }
+.account-qr-details dl { display: flex; flex-wrap: wrap; gap: 14px 40px; margin: 0; }
+.account-qr-details dt { color: var(--rf-muted); font-size: 13.5px; }
+.account-qr-details dd { margin: 3px 0 0; color: var(--rf-navy); font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.account-qr-status::first-letter { text-transform: uppercase; }
+.account-qr-status { display: inline-block; }
+.account-qr-details p { max-width: 60ch; margin: 0; color: var(--rf-muted); font-size: 14px; line-height: 1.55; }
+.account-qr-state { display: grid; justify-items: start; gap: 14px; padding: 24px 20px; color: var(--rf-muted); font-size: 14.5px; }
+.account-qr-state p { margin: 0; }
+
+/* ---------- Calendar side cards ---------- */
+.sidebar-card:hover { transform: none !important; }
+.sidebar-card h3 { font-family: inherit !important; font-size: 16px !important; font-weight: 700 !important; }
+
+/* ---------- Toolbars and tables sit flat like the panels ---------- */
+:is(.page-content, .admin-page) :is(.filter-bar, .calendar-toolbar, .requests-card, .requests-table-wrap, .users-table-wrap, .users-toolbar, .accountability-panel, .calendar-card, .scanner-card, .manual-transaction-card,
+    .requests-toolbar, .requests-table-wrapper, .audit-filters, .audit-table-wrap, .table-wrap, .inventory-toolbar, .inventory-table-wrapper,
+    .borrowing-information, .request-items-section, .borrow-footer, .calendar-main) { box-shadow: none !important; }
+
+/* ---------- Smaller screens ---------- */
+@media (max-width: 1100px) {
+  .authorization-layout { grid-template-columns: minmax(0, 1fr); }
+  .authorization-decision { position: static; }
+  .request-scanner-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .page-head { flex-direction: column; margin-bottom: 18px; }
+  .page-head h1 { font-size: 25px !important; }
+  .page-head-actions, .page-head-actions .ui-button { width: 100%; }
+  .stat-tile { flex-basis: 45%; padding: 14px 16px; }
+  .stat-tile strong { font-size: 24px; }
+  .request-scanner-view { min-height: 300px; }
+  .account-qr { grid-template-columns: minmax(0, 1fr); }
+  .account-qr-image { border-right: 0; border-bottom: 1px solid var(--ui-rule); }
+  .account-qr-details { padding: 20px; }
+  .transaction-method-tabs { display: grid !important; grid-template-columns: 1fr 1fr !important; }
+  .transaction-method-tabs button { padding: 0 8px !important; }
+}
+
+@media (max-width: 760px) {
+  .requests-chart { height: 240px; }
+  .professor-request-toolbar { flex-direction: column; align-items: stretch; }
+  .professor-request-toolbar .professor-request-search { flex: none; width: 100%; }
+
+  /* Users become cards: a table this wide left only a sliver of each column. */
+  .users-table-wrap { overflow: hidden; }
+  .users-table-wrap table { display: block; min-width: 0; }
+  .users-table-wrap thead { display: none; }
+  .users-table-wrap tbody { display: block; }
+  .users-table-wrap tbody tr { position: relative; display: block; padding: 16px; border-top: 1px solid var(--ui-rule); }
+  .users-table-wrap tbody tr:first-child { border-top: 0; }
+  .users-table-wrap tbody td { position: static !important; display: block; width: auto !important; height: auto !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; background: none !important; font-size: 14px; }
+  .users-table-wrap tbody td.is-empty { display: none; }
+  .users-table-wrap tbody td:nth-child(1):not([colspan]) { position: absolute !important; top: 16px; right: 16px; }
+  .users-table-wrap tbody td:nth-child(2) { padding-right: 40px !important; }
+  .users-table-wrap tbody td:nth-child(2) small { display: block; max-width: none !important; margin-top: 2px; font-size: 13px; overflow-wrap: anywhere; }
+  .users-table-wrap tbody td:nth-child(3) { margin: 2px 0 8px; color: var(--rf-muted); font-size: 13px; }
+  .users-table-wrap tbody td[data-label] { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 32px; text-align: right; white-space: normal; }
+  .users-table-wrap tbody td.is-empty[data-label] { display: none; }
+  .users-table-wrap tbody td[data-label]::before { flex: none; color: var(--rf-muted); content: attr(data-label); font-size: 13px; }
+  .users-table-wrap tbody td:last-child { margin-top: 10px; }
+  .users-table-wrap .user-row-actions { display: flex; gap: 8px; }
+  .users-table-wrap .user-row-actions button { flex: 1; min-height: 42px; }
+}
+
+@media (max-width: 700px) {
+  /* A student's request card: what, when, where it stands. */
+  .student-requests-page .requests-table tbody tr { display: grid !important; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px !important; border-color: var(--ui-edge) !important; box-shadow: none !important; }
+  .student-requests-page .requests-table tbody td:not(.empty-cell) { position: static !important; display: block !important; width: auto !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; text-align: left !important; }
+  .student-requests-page .requests-table tbody td:is(:nth-child(1), :nth-child(4), :nth-child(5)):not(.empty-cell) { grid-column: 1 / -1; }
+  .student-requests-page .requests-table tbody td:not(.empty-cell)::before { display: block; margin-bottom: 2px; font-size: 13px !important; font-weight: 400 !important; letter-spacing: 0 !important; text-transform: none !important; }
+  .student-requests-page .requests-table tbody td:is(:nth-child(1), :nth-child(4), :nth-child(5))::before { display: none !important; }
+  .student-requests-page .requests-table .items-preview { display: block; max-width: none !important; overflow: visible; color: var(--rf-navy); font-size: 15px !important; line-height: 1.4; white-space: normal; }
+  .student-requests-page .requests-table .empty-cell { grid-column: 1 / -1; }
+}

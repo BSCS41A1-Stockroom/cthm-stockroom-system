@@ -1268,14 +1268,14 @@ export default function Users() {
                                             }
                                         </td>
 
-                                        <td>
+                                        <td data-label="Department" className={user.department_name ? undefined : "is-empty"}>
                                             {
                                                 user.department_name ||
                                                     "-"
                                             }
                                         </td>
 
-                                        <td>
+                                        <td data-label="Section" className={(user.role === "professor" ? user.section_names?.length : user.role === "student" && user.section_name) ? undefined : "is-empty"}>
                                             {user.role === "professor"
                                                 ? user.section_names?.join(", ") || "-"
                                                 : user.role === "student" && user.section_name
@@ -1283,14 +1283,14 @@ export default function Users() {
                                                 : "-"}
                                         </td>
 
-                                        <td>
+                                        <td data-label="Student ID" className={user.student_id ? undefined : "is-empty"}>
                                             {
                                                 user.student_id ||
                                                     "-"
                                             }
                                         </td>
 
-                                        <td>
+                                        <td data-label="Account">
                                             <span
                                                 className={`user-status ${
                                                     user.is_active
@@ -1304,7 +1304,7 @@ export default function Users() {
                                             </span>
                                         </td>
 
-                                        <td>
+                                        <td data-label="QR code" className={user.role === "student" ? undefined : "is-empty"}>
                                             {user.role ===
                                             "student" ? (
                                                 <span

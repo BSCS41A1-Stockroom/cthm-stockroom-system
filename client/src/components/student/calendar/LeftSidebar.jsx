@@ -1,5 +1,5 @@
 import MiniCalendar from "./MiniCalendar";
-import UpcomingEvents from "./UpcomingEvents";
+import UpcomingEvents from "../../admin/Calendar/UpcomingEvents";
 import CalendarLegend from "./CalendarLegend";
 
 export default function LeftSidebar({

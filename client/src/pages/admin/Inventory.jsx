@@ -206,10 +206,6 @@ export default function Inventory() {
 
                 <div className="inventory-title">
 
-                    <div className="inventory-title-label">
-                        STOCKROOM MANAGEMENT
-                    </div>
-
                     <h2>Inventory</h2>
 
                     <p>

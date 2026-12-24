@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { FaCheck, FaClipboardList, FaEye, FaSearch } from "react-icons/fa";
+import { FaCheck, FaEye, FaSearch } from "react-icons/fa";
 import { authenticatedFetch } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
 import "../../styles/professor.css";
@@ -9,6 +9,8 @@ import BorrowingTimeline from "../../components/BorrowingTimeline";
 import DocumentArchive from "../../components/DocumentArchive";
 
 const formatDate = (value) => new Date(`${String(value).slice(0, 10)}T00:00:00`).toLocaleDateString("en-PH", { year: "numeric", month: "short", day: "numeric" });
+
+const formatTime = (value) => value ? `, ${new Date(`2000-01-01T${String(value).slice(0, 5)}:00`).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}` : "";
 
 export default function PendingRequests() {
   const [requests, setRequests] = useState([]);
@@ -48,16 +50,17 @@ export default function PendingRequests() {
   const queueCount = requests.filter((request) => isInRoleQueue(request, "professor")).length;
 
   return <div className="professor-requests-page">
-    <div className="professor-page-header"><div><div className="professor-page-eyebrow">PROFESSOR PORTAL</div><h1>Pending Requests</h1><p>Review and electronically authorize student borrowing requests assigned to you.</p></div></div>
-    <div className="professor-request-summary"><div className="professor-request-summary-card"><div className="professor-summary-icon"><FaClipboardList /></div><div><span>Pending Review</span><strong>{queueCount}</strong></div></div><div className="professor-request-summary-text">A QR or review button opens the same protected authorization document.</div></div>
-    <div className="professor-request-tabs" role="tablist" aria-label="Request views"><button type="button" role="tab" aria-selected={view === "queue"} className={view === "queue" ? "active" : ""} onClick={() => setView("queue")}>My Work Queue <span>{queueCount}</span></button><button type="button" role="tab" aria-selected={view === "history"} className={view === "history" ? "active" : ""} onClick={() => setView("history")}>History <span>{requests.length - queueCount}</span></button></div>
-    <div className="professor-request-search"><FaSearch /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student, ID, purpose, or item..." /></div>
+    <header className="page-head"><div><h1>Pending Requests</h1><p>Review and authorize the borrowing requests assigned to you.</p></div></header>
+    <div className="professor-request-toolbar">
+    <div className="professor-request-tabs" role="tablist" aria-label="Request views"><button type="button" role="tab" aria-selected={view === "queue"} className={view === "queue" ? "active" : ""} onClick={() => setView("queue")}>To review <span>{queueCount}</span></button><button type="button" role="tab" aria-selected={view === "history"} className={view === "history" ? "active" : ""} onClick={() => setView("history")}>History <span>{requests.length - queueCount}</span></button></div>
+    <div className="professor-request-search"><FaSearch /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search student, ID, purpose, or item..." aria-label="Search requests" /></div>
+    </div>
     {error && <p className="form-error">{error}</p>}
     <div className="professor-request-list">
       {loading && <div className="professor-empty-state">Loading requests...</div>}
       {!loading && !filtered.length && <div className="professor-empty-state">{view === "queue" ? "No requests are waiting for professor authorization." : "No request history found."}</div>}
       {filtered.map((request) => <article className="professor-request-card" key={request.id}>
-        <div className="professor-request-main"><div className="professor-request-student"><div className="professor-student-avatar">{request.studentName?.charAt(0)}</div><div><h3>{request.studentName}</h3><span>{request.studentId} · {request.sectionName || "Section not assigned"}</span></div></div><span className={`professor-workflow-status ${String(request.status).toLowerCase()}`}>{stageLabel(request)}</span><p>{request.purpose}</p><div className="professor-request-meta"><span>{request.departmentName || "Department not assigned"}</span><span>{formatDate(request.borrowDate)}{request.startTime ? ` ${request.startTime}` : ""} – {formatDate(request.returnDate)}{request.endTime ? ` ${request.endTime}` : ""}</span><span>{(request.items || []).reduce((sum, item) => sum + Number(item.quantity), 0)} unit(s)</span></div></div>
+        <div className="professor-request-main"><div className="professor-request-student"><div className="professor-student-avatar">{request.studentName?.charAt(0)}</div><div><h3>{request.studentName}</h3><span>{request.studentId} · {request.sectionName || "Section not assigned"}</span></div></div><span className={`status-badge ${String(request.status).toLowerCase()}`}>{stageLabel(request)}</span><p>{request.purpose}</p><div className="professor-request-meta"><span>{request.departmentName || "Department not assigned"}</span><span>{formatDate(request.borrowDate)}{formatTime(request.startTime)} to {formatDate(request.returnDate)}{formatTime(request.endTime)}</span><span>{(request.items || []).reduce((sum, item) => sum + Number(item.quantity), 0)} units</span></div></div>
         <div className="professor-request-actions"><button type="button" onClick={() => setSelected(request)}><FaEye /> View</button>{isInRoleQueue(request, "professor") && <Link to={`/authorize/${request.authorizationToken}`}><FaCheck /> Review & Sign</Link>}</div>
       </article>)}
     </div>

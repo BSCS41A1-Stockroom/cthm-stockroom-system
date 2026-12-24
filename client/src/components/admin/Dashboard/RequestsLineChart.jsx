@@ -36,7 +36,8 @@ export default function RequestsLineChart({ data = [] }) {
                 <li key={series.key}><span style={{ background: series.color }} aria-hidden="true" />{series.name}</li>
             ))}
         </ul>
-        <ResponsiveContainer width="100%" height={260}>
+        <div className="requests-chart">
+        <ResponsiveContainer width="100%" height="100%">
             <BarChart
                 data={data}
                 margin={{
@@ -120,6 +121,7 @@ export default function RequestsLineChart({ data = [] }) {
                 />
             </BarChart>
         </ResponsiveContainer>
+        </div>
         </>
     );
 }

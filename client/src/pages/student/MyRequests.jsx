@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useDeferredValue } from "react";
 import "./MyRequests.css";
+import "../../styles/requestDetails.css";
 import { authenticatedFetch } from "../../lib/api";
 import { supabase } from "../../lib/supabase";
 import ReceiptModal from "../../components/ReceiptModal";
@@ -32,6 +33,12 @@ function formatDate(value) {
   return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
+function formatTime(value) {
+  const [hours, minutes] = String(value).split(":").map(Number);
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return value;
+  return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+}
+
 export default function MyRequests() {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +47,7 @@ export default function MyRequests() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [activeRequest, setActiveRequest] = useState(null);
+  const [openedRequest, setActiveRequest] = useState(null);
   const [receiptRequestId, setReceiptRequestId] = useState(null);
   const [documentBusyId, setDocumentBusyId] = useState(null);
   const [withdrawRequest, setWithdrawRequest] = useState(null);
@@ -134,6 +141,17 @@ export default function MyRequests() {
     } catch (error) { setRescheduleError(error.message); }
     finally { setRescheduleBusy(false); }
   }
+
+  // Read from the list so an open window follows live updates, such as the professor authorizing.
+  const activeRequest = openedRequest && (requests.find((item) => item.id === openedRequest.id) || openedRequest);
+  const dialogOnTop = Boolean(receiptRequestId || rescheduleRequest || withdrawRequest);
+
+  useEffect(() => {
+    if (!openedRequest || dialogOnTop) return undefined;
+    const onKeyDown = (event) => { if (event.key === "Escape") setActiveRequest(null); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openedRequest, dialogOnTop]);
 
   const filteredRequests = useMemo(() => {
     const query = deferredSearch.trim().toLowerCase();
@@ -232,8 +250,8 @@ export default function MyRequests() {
                       <td className="muted" data-label="Borrow date">{formatDate(req.borrowDate)}</td>
                       <td className="muted" data-label="Return date">{formatDate(req.returnDate)}</td>
                       <td data-label="Status">
-                        <StatusBadge status={req.status} />{req.overdue && <span className="requested-at"> Overdue</span>}
-                        {req.calendarDisruption && <span className="requested-at" title={`Affected by ${req.calendarDisruption}. Contact your professor or stockroom; the date has not changed automatically.`}> · Schedule affected</span>}
+                        <StatusBadge status={req.status} />{req.overdue && <span className="status-late">Overdue</span>}
+                        {req.calendarDisruption && <span className="requested-at schedule-affected" title={`Affected by ${req.calendarDisruption}. Contact your professor or stockroom; the date has not changed automatically.`}>Schedule affected</span>}
                       </td>
                       <td data-label="Actions">
                         <button
@@ -255,66 +273,56 @@ export default function MyRequests() {
 
       {activeRequest && (
         <div className="modal-overlay" onClick={() => setActiveRequest(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-card request-detail" role="dialog" aria-modal="true" aria-labelledby="request-detail-title" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2>Request details</h2>
+              <div className="request-detail-title">
+                <h2 id="request-detail-title">Request BR-{String(activeRequest.id).padStart(3, "0")}</h2>
+                <StatusBadge status={activeRequest.status} />
+                {activeRequest.requestedAt && <p>Requested {formatDate(activeRequest.requestedAt)}</p>}
+              </div>
               <button
                 type="button"
                 className="modal-close"
                 onClick={() => setActiveRequest(null)}
                 aria-label="Close"
+                autoFocus
               >
                 ×
               </button>
             </div>
 
-            <div className="modal-status-row">
-              <StatusBadge status={activeRequest.status} />
-              {activeRequest.requestedAt && (
-                <span className="requested-at">
-                  Requested {formatDate(activeRequest.requestedAt)}
-                </span>
-              )}
-            </div>
+            <div className="request-detail-body">
+              {activeRequest.status === "pending" && <AuthorizationQr token={activeRequest.authorizationToken} professorName={activeRequest.assignedProfessorName} />}
 
-            <div className="modal-section">
-              <h3>Items</h3>
-              <ul className="modal-items">
-                {(activeRequest.items || []).map((item, idx) => (
-                  <li key={idx}>
-                    <span>{item.name}</span>
-                    <span className="modal-qty">
-                      ×{item.quantity} · {item.accountedQuantity ?? 0} accounted · {item.outstandingQuantity ?? item.quantity} outstanding
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+              <dl className="request-facts">
+                <div><dt>Borrow</dt><dd>{formatDate(activeRequest.borrowDate)}{activeRequest.startTime ? `, ${formatTime(activeRequest.startTime)}` : ""}</dd></div>
+                <div><dt>Return</dt><dd>{formatDate(activeRequest.returnDate)}{activeRequest.endTime ? `, ${formatTime(activeRequest.endTime)}` : ""}</dd></div>
+                {activeRequest.actualReturnedAt && <div className="wide"><dt>Return completed</dt><dd>{new Date(activeRequest.actualReturnedAt).toLocaleString()}</dd></div>}
+                <div><dt>Professor</dt><dd>{activeRequest.assignedProfessorName || "Not assigned"}</dd></div>
+                <div><dt>Department and section</dt><dd>{[activeRequest.departmentName, activeRequest.sectionName].filter(Boolean).join(", ") || "Not assigned"}</dd></div>
+                <div className="wide"><dt>Purpose</dt><dd>{activeRequest.purpose || "—"}</dd></div>
+                {activeRequest.cancelledAt && <div className="wide"><dt>{activeRequest.status === "withdrawn" ? "Withdrawal" : "Cancellation"}</dt><dd>{[activeRequest.cancellationReason, new Date(activeRequest.cancelledAt).toLocaleString()].filter(Boolean).join(" · ")}</dd></div>}
+                {activeRequest.replacesRequestId && <div className="wide"><dt>Replacement request</dt><dd>This replaces BR-{String(activeRequest.replacesRequestId).padStart(3, "0")}. New approval is required for these dates.</dd></div>}
+              </dl>
 
-            <div className="modal-grid">
-              <div><h3>Department</h3><p>{activeRequest.departmentName || "Not assigned"}</p></div>
-              <div><h3>Section</h3><p>{activeRequest.sectionName || "Not assigned"}</p></div>
-              <div><h3>Assigned professor</h3><p>{activeRequest.assignedProfessorName || "Not assigned"}</p></div>
-              <div>
-                <h3>Borrow date</h3>
-                <p>{formatDate(activeRequest.borrowDate)}{activeRequest.startTime ? ` at ${activeRequest.startTime}` : ""}</p>
-              </div>
-              <div>
-                <h3>Return date</h3>
-                <p>{formatDate(activeRequest.returnDate)}{activeRequest.endTime ? ` at ${activeRequest.endTime}` : ""}</p>
-              </div>
-            </div>
+              <section>
+                <h3>Items</h3>
+                <ul className="request-detail-items">
+                  {(activeRequest.items || []).map((item, idx) => (
+                    <li key={idx}>
+                      <span>
+                        {item.name}
+                        {["borrowed", "returned"].includes(activeRequest.status) && <small>{item.accountedQuantity ?? 0} accounted, {item.outstandingQuantity ?? item.quantity} outstanding</small>}
+                      </span>
+                      <b>×{item.quantity}</b>
+                    </li>
+                  ))}
+                </ul>
+              </section>
 
-            <div className="modal-section">
-              <h3>Purpose</h3>
-              <p>{activeRequest.purpose || "—"}</p>
+              <BorrowingTimeline request={activeRequest} />
+              <DocumentArchive requestId={activeRequest.id} />
             </div>
-            {activeRequest.cancelledAt && <div className="modal-section"><h3>{activeRequest.status === "withdrawn" ? "Withdrawal" : "Cancellation"}</h3><p>{activeRequest.cancellationReason} · {new Date(activeRequest.cancelledAt).toLocaleString()}</p></div>}
-            {activeRequest.replacesRequestId && <div className="modal-section"><h3>Replacement request</h3><p>This replaces BR-{String(activeRequest.replacesRequestId).padStart(3, "0")}. New approval is required for these dates.</p></div>}
-            {activeRequest.status === "pending" && <AuthorizationQr token={activeRequest.authorizationToken} />}
-            {activeRequest.actualReturnedAt && <div className="modal-section"><h3>Completed return</h3><p>{new Date(activeRequest.actualReturnedAt).toLocaleString()}</p></div>}
-            <BorrowingTimeline request={activeRequest} />
-            <DocumentArchive requestId={activeRequest.id} />
             <div className="request-detail-actions">
               <button type="button" className="detail-secondary-btn" onClick={() => setActiveRequest(null)}>Close</button>
               {["pending", "validated"].includes(activeRequest.status) && <button type="button" className="detail-danger-btn" onClick={() => { setWithdrawRequest(activeRequest); setWithdrawReason(""); setWithdrawError(""); }}>Withdraw Request</button>}

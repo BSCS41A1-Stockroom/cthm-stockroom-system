@@ -7,6 +7,8 @@ import "./index.css";
 import "./styles/polish.css";
 // Consistency layer (one shell, one page-header style, type floor): loads after polish.
 import "./styles/refine.css";
+// Shared page parts (header, stat tiles, panels, status labels): loads last.
+import "./styles/pages.css";
 import { AuthProvider } from "./auth/AuthContext";
 
 ReactDOM.createRoot(document.getElementById("root")).render(

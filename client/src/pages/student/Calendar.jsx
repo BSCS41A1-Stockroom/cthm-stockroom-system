@@ -75,6 +75,13 @@ export default function Calendar() {
 
     <div className="calendar-page">
 
+      <header className="calendar-page-header">
+        <div className="calendar-page-title">
+          <h2>Calendar</h2>
+          <p>See holidays, closures and your own borrowing dates.</p>
+        </div>
+      </header>
+
       <CalendarToolbar
           currentMonth={currentMonth}
           currentYear={currentYear}

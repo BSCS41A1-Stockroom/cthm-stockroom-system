@@ -1,0 +1,128 @@
+/* Request details window, shared by My Requests (student) and Borrow Requests (admin, staff). The header and buttons stay put; the middle scrolls. */
+:is(.student-requests-page, .admin-requests-page) .request-detail:is(.request-detail) {
+  width: 720px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+.admin-requests-page .request-detail .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 22px; border-bottom: 1px solid var(--requests-border-warm); }
+.admin-requests-page .request-detail .modal-header h2 { margin: 0; font-size: 20px; }
+.admin-requests-page .request-detail .modal-close { flex: none; width: 34px; height: 34px; padding: 0; border: 1px solid var(--requests-border); border-radius: 8px; background: #fff; color: var(--requests-muted); font-size: 20px; line-height: 1; cursor: pointer; }
+.admin-requests-page .request-detail .modal-close:hover { border-color: var(--requests-navy); color: var(--requests-navy); }
+.admin-requests-page .request-detail .modal-actions { flex: none; margin: 0; padding: 14px 22px; }
+/* Cancelling is possible here but is not the main action, so it is outlined and set apart. */
+.admin-requests-page .request-detail .modal-actions .modal-danger-btn { order: -1; margin-right: auto; background: #fff; color: #A85A58; }
+.admin-requests-page .request-detail .modal-actions .modal-danger-btn:hover { background: #fbf1f0; color: #8E4745; }
+
+:is(.student-requests-page, .admin-requests-page) .request-detail .modal-header,
+:is(.student-requests-page, .admin-requests-page) .request-detail .request-detail-actions { flex: none; margin: 0; }
+
+:is(.student-requests-page, .admin-requests-page) .request-detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
+:is(.student-requests-page, .admin-requests-page) .request-detail-title p { flex-basis: 100%; margin: 0; color: var(--requests-muted); font-size: 13px; }
+
+:is(.student-requests-page, .admin-requests-page) .request-detail-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  display: grid;
+  align-content: start;
+  gap: 22px;
+  padding: 22px;
+}
+:is(.student-requests-page, .admin-requests-page) .request-detail-body > * { min-width: 0; margin: 0; }
+
+:is(.student-requests-page, .admin-requests-page) .request-detail-body h3 {
+  margin: 0;
+  color: var(--requests-navy);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.35;
+  text-transform: none;
+}
+
+/* Professor step */
+.student-requests-page .authorization-qr {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  gap: 20px;
+  padding: 18px;
+  text-align: left;
+}
+.student-requests-page .authorization-qr img { width: 168px; border-radius: 8px; }
+.student-requests-page .authorization-qr-step { color: #7d642f; font-size: 12px; font-weight: 700; }
+.student-requests-page .authorization-qr h3 { margin-top: 2px; font-size: 17px; }
+.student-requests-page .authorization-qr p { margin: 6px 0 14px; color: var(--requests-muted); font-size: 14px; line-height: 1.5; }
+.student-requests-page .authorization-qr button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-width: 136px; min-height: 40px; padding: 0 16px;
+  border: 1px solid var(--requests-navy); border-radius: 8px;
+  background: var(--requests-navy); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.student-requests-page .authorization-qr button:hover { background: var(--requests-navy-deep, #101b2d); }
+.student-requests-page .authorization-qr-manual { display: grid; gap: 5px; margin-top: 12px; color: var(--requests-muted); font-size: 13px; }
+.student-requests-page .authorization-qr-manual input { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid var(--requests-border); border-radius: 8px; font: inherit; }
+
+/* Facts */
+:is(.student-requests-page, .admin-requests-page) .request-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 24px; }
+:is(.student-requests-page, .admin-requests-page) .request-facts div { min-width: 0; }
+:is(.student-requests-page, .admin-requests-page) .request-facts .wide { grid-column: 1 / -1; }
+:is(.student-requests-page, .admin-requests-page) .request-facts dt { color: var(--requests-muted); font-size: 12.5px; }
+:is(.student-requests-page, .admin-requests-page) .request-facts dd { margin: 2px 0 0; color: var(--requests-charcoal, #1c2430); font-size: 14.5px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+:is(.student-requests-page, .admin-requests-page) .request-facts .wide dd { font-weight: 500; }
+
+/* Items */
+:is(.student-requests-page, .admin-requests-page) .request-detail-items { margin: 8px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--requests-border-light, #ece8df); }
+:is(.student-requests-page, .admin-requests-page) .request-detail-items li {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  padding: 10px 0; border-bottom: 1px solid var(--requests-border-light, #ece8df); font-size: 14px; line-height: 1.45;
+}
+:is(.student-requests-page, .admin-requests-page) .request-detail-items li > span { min-width: 0; overflow-wrap: anywhere; }
+:is(.student-requests-page, .admin-requests-page) .request-detail-items small { display: block; color: var(--requests-muted); font-size: 12.5px; }
+:is(.student-requests-page, .admin-requests-page) .request-detail-items b { flex: none; color: var(--requests-navy); font-variant-numeric: tabular-nums; }
+
+/* Progress and forms: plain sections here, not cards inside a card */
+:is(.student-requests-page, .admin-requests-page) .request-detail .borrowing-timeline,
+:is(.student-requests-page, .admin-requests-page) .request-detail .document-archive { padding: 20px 0 0; border: 0; border-top: 1px solid var(--requests-border-light, #ece8df); border-radius: 0; background: none; }
+:is(.student-requests-page, .admin-requests-page) .request-detail .borrowing-timeline-header { margin-bottom: 12px; }
+:is(.student-requests-page, .admin-requests-page) .request-detail .document-state { display: none; }
+:is(.student-requests-page, .admin-requests-page) .request-detail .borrowing-timeline li { grid-template-columns: 26px 1fr; gap: 12px; min-height: 0; }
+:is(.student-requests-page, .admin-requests-page) .request-detail .borrowing-timeline li:not(:last-child)::after { left: 12px; top: 26px; }
+:is(.student-requests-page, .admin-requests-page) .request-detail .timeline-marker { width: 26px; height: 26px; }
+:is(.student-requests-page, .admin-requests-page) .request-detail .borrowing-timeline li > div { flex-flow: row wrap; align-items: baseline; gap: 1px 8px; padding: 3px 0 13px; font-size: 14px; }
+:is(.student-requests-page, .admin-requests-page) .request-detail .borrowing-timeline li:last-child > div { padding-bottom: 0; }
+:is(.student-requests-page, .admin-requests-page) .request-detail .borrowing-timeline li strong { flex-basis: 100%; }
+:is(.student-requests-page, .admin-requests-page) .request-detail .borrowing-timeline li > div > span,
+:is(.student-requests-page, .admin-requests-page) .request-detail .borrowing-timeline li time { color: var(--requests-muted); font-size: 13px; }
+:is(.student-requests-page, .admin-requests-page) .request-detail .borrowing-timeline li small { font-size: 13px; color: #7d642f; }
+
+:is(.student-requests-page, .admin-requests-page) .request-detail .detail-danger-btn { margin-right: auto; }
+
+@media (max-width: 600px) {
+  .admin-requests-page .request-detail .modal-secondary-btn:not(:only-child) { display: none; }
+  .admin-requests-page .request-detail .modal-actions { padding: 12px 16px; }
+  .admin-requests-page .request-detail .modal-actions button { flex: 1 1 40%; margin: 0; }
+  :is(.student-requests-page, .admin-requests-page) .request-detail-body { gap: 20px; padding: 18px 16px; }
+  .student-requests-page .authorization-qr { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 14px; text-align: center; }
+  .student-requests-page .authorization-qr img { width: 200px; }
+  .student-requests-page .authorization-qr button { width: 100%; min-height: 44px; }
+  :is(.student-requests-page, .admin-requests-page) .request-facts { gap: 14px 16px; }
+  /* The × already closes the window, so the buttons get the room. */
+  :is(.student-requests-page, .admin-requests-page) .request-detail .detail-secondary-btn:not(:only-child) { display: none; }
+  :is(.student-requests-page, .admin-requests-page) .request-detail .request-detail-actions { display: flex; flex-flow: row wrap; padding: 12px 16px; }
+  :is(.student-requests-page, .admin-requests-page) .request-detail .request-detail-actions button { flex: 1 1 40%; width: auto; margin: 0; }
+}
+
+/* The pop-ups opened from this page */
+.admin-requests-page .request-modal textarea { font-weight: 400; }
+.admin-requests-page .return-item-title span { flex: none; white-space: nowrap; }
+@media (max-width: 600px) {
+  .admin-requests-page .request-detail .modal-header { padding: 16px; }
+}

@@ -565,7 +565,9 @@
 
 /* Expired */
 
-.admin-requests-page .status-badge.expired {
+.admin-requests-page .status-badge.expired,
+.admin-requests-page .status-badge.cancelled,
+.admin-requests-page .status-badge.withdrawn {
     background: #F4F1ED;
     border-color: #E2DDD4;
     color: #776F65;
@@ -969,6 +971,11 @@
 
 
 .admin-requests-page .modal-actions button, .admin-requests-page .modal-actions .approve-btn, .admin-requests-page .modal-actions .modal-receipt-btn {
+    /* .approve-btn is also the 32px icon button in the table. */
+    flex: 0 0 auto;
+    width: auto;
+    height: auto;
+    white-space: nowrap;
     min-height: 38px;
 
     display: inline-flex;
@@ -1069,7 +1076,7 @@
 }
 
 
-.admin-requests-page .return-modal > p {
+.admin-requests-page .request-modal > h2 + p, .admin-requests-page .return-modal > p {
     margin: 6px 0 18px;
 
     color: var(--requests-muted);
@@ -1429,6 +1436,9 @@
     font-weight: 700;
 }
 
+.admin-requests-page .modal-actions .modal-danger-btn { border-color: #A85A58; background: #A85A58; color: #FFFFFF; }
+.admin-requests-page .modal-actions .modal-danger-btn:hover { border-color: #8E4745; background: #8E4745; }
+.admin-requests-page .modal-actions button:disabled { cursor: not-allowed; opacity: .6; }
 .admin-requests-page .modal-danger-btn:disabled { cursor: not-allowed; opacity: .6; }
 .admin-requests-page .cancellation-modal { max-width: 540px; }
 .admin-requests-page .cancellation-modal > label { display: grid; gap: 7px; margin-top: 18px; font-weight: 700; }

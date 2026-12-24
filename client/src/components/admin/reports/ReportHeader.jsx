@@ -3,6 +3,8 @@ import {
   FaDownload
 } from "react-icons/fa";
 
+const longDate = (value) => new Date(`${value}T00:00:00`).toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" });
+
 export default function ReportHeader({ from, to, onFromChange, onToChange, onPrint, onExport, exportDisabled }) {
   return (
     <div className="reports-header">
@@ -11,7 +13,7 @@ export default function ReportHeader({ from, to, onFromChange, onToChange, onPri
         <p>
           Borrowing activities and inventory usage summary.
         </p>
-        <p className="report-period">Reporting period: {from} to {to}</p>
+        <p className="report-period">{longDate(from)} to {longDate(to)}</p>
       </div>
 
       <div className="reports-actions">

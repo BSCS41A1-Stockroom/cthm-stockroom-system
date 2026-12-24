@@ -49,7 +49,7 @@ export default function SetPassword() {
         {!user ? (
           <>
             <p>Your invitation link is missing, invalid, or expired. Open the latest invitation email, or ask an administrator to send a new one.</p>
-            <Link to="/login">Back to sign in</Link>
+            <Link className="ui-button" to="/login">Back to sign in</Link>
           </>
         ) : (
           <form className="password-form" onSubmit={handleSubmit}>

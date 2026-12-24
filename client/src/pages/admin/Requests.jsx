@@ -10,6 +10,7 @@ import {
 } from "react-icons/fa";
 
 import "../../styles/requests.css";
+import "../../styles/requestDetails.css";
 import { supabase } from "../../lib/supabase";
 import { authenticatedFetch } from "../../lib/api";
 import ReceiptModal from "../../components/ReceiptModal";
@@ -298,10 +299,6 @@ export default function Requests() {
               <p>{profile?.role === "staff" ? "Verify requests and track items ready for release or return." : profile?.role === "department_head" ? "Follow your department's borrowing requests. The Custodian Head gives final approval." : "Manage all departments and give final Custodian Head approval to staff-verified requests."}</p>
           </div>
 
-          <div className="requests-count">
-              <span>{filtered.length}</span>
-          </div>
-
       </div>
 
       {!overseer && <div className="request-view-tabs" role="tablist" aria-label="Request views">
@@ -315,7 +312,8 @@ export default function Requests() {
               <FaSearch />
               <input
                   type="text"
-                  placeholder="Search request..."
+                  placeholder="Search by request, student or item..."
+                  aria-label="Search requests"
                   value={search}
                   onChange={(e)=>{ setSearch(e.target.value); setPage(1); }}
               />
@@ -394,8 +392,9 @@ export default function Requests() {
                   <span
                     className={`status-badge ${r.status.toLowerCase()}`}
                   >
-                    {stageLabel(r)}{r.overdue ? " · Overdue" : ""}
+                    {stageLabel(r)}
                   </span>
+                  {r.overdue && <span className="status-late">Overdue</span>}
                 </td>
 
                 <td>
@@ -441,7 +440,7 @@ export default function Requests() {
                       <span title="Waiting for final Custodian Head approval">Awaiting Custodian Head</span>
                     )}
                     {r.status === "Validated" && profile?.role === "admin" && r.custodianVerifiedAt && !r.custodianApprovedAt && (
-                      <button className="approve-btn final-approval-btn" aria-label={`Give final approval to ${r.id}`} title="Department-head final approval" onClick={() => { setCustodianAction({ type:"approve",request:r }); setCustodianConfirmed(false); }}><FaCheck /></button>
+                      <button className="approve-btn final-approval-btn" aria-label={`Give final approval to ${r.id}`} title="Custodian Head final approval" onClick={() => { setCustodianAction({ type:"approve",request:r }); setCustodianConfirmed(false); }}><FaCheck /></button>
                     )}
 
                     {r.status === "Borrowed" && profile?.role === "staff" && (
@@ -512,58 +511,57 @@ export default function Requests() {
         >
 
           <div
-            className="request-modal"
+            className="request-modal request-detail"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-request-title"
             onClick={(e) =>
               e.stopPropagation()
             }
           >
 
-            <h2>Request Details</h2>
-
-            <div className="detail-grid">
-
-              <p><strong>ID:</strong> {selected.id}</p>
-
-              <p><strong>Student:</strong> {selected.student}</p>
-
-              <p><strong>Student ID:</strong> {selected.studentId}</p>
-
-              <p><strong>Department:</strong> {selected.department}</p>
-
-              <p><strong>Section:</strong> {selected.section}</p>
-
-              <p><strong>Assigned Professor:</strong> {selected.assignedProfessor}</p>
-
-              <p><strong>Item:</strong> {selected.item}</p>
-
-              <p><strong>Quantity:</strong> {selected.quantity}</p>
-
-              {selected.items.map((item, index) => (
-                <p key={`${item.name}-${index}`}>
-                  <strong>{item.name}:</strong> {item.accountedQuantity ?? 0} of {item.quantity} accounted
-                </p>
-              ))}
-
-              <p><strong>Borrow:</strong> {selected.borrowDate}</p>
-
-              <p><strong>Return:</strong> {selected.returnDate}</p>
-
-              <p><strong>Purpose:</strong> {selected.purpose}</p>
-              {selected.cancelledAt && <p><strong>{selected.status === "Withdrawn" ? "Withdrawn" : "Cancelled"}:</strong> {selected.cancellationReason} · {selected.cancelledBy || "Former user"} · {new Date(selected.cancelledAt).toLocaleString()}</p>}
-
-              <p><strong>Custodian verification:</strong> {selected.custodianVerifiedBy || "Pending"}</p>
-
-              <p><strong>Custodian approval:</strong> {selected.custodianApprovedBy || "Pending"}</p>
-
-              <p>
-                <strong>Status:</strong>{" "}
-                {selected.status}
-              </p>
-
+            <div className="modal-header">
+              <div className="request-detail-title">
+                <h2 id="admin-request-title">Request {selected.id}</h2>
+                <span className={`status-badge ${selected.status.toLowerCase()}`}>{stageLabel(selected)}</span>{selected.overdue && <span className="status-late">Overdue</span>}
+                {selected.requestedAt && <p>Requested {new Date(selected.requestedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</p>}
+              </div>
+              <button type="button" className="modal-close" aria-label="Close" onClick={() => setSelected(null)}>×</button>
             </div>
 
-            <BorrowingTimeline request={selected} />
-            <DocumentArchive requestId={selected.databaseId} />
+            <div className="request-detail-body">
+
+              <dl className="request-facts">
+                <div><dt>Student</dt><dd>{selected.student}</dd></div>
+                <div><dt>Student ID</dt><dd>{selected.studentId}</dd></div>
+                <div><dt>Borrow</dt><dd>{selected.borrowDate}</dd></div>
+                <div><dt>Return</dt><dd>{selected.returnDate}</dd></div>
+                <div><dt>Professor</dt><dd>{selected.assignedProfessor}</dd></div>
+                <div><dt>Section</dt><dd>{selected.section}</dd></div>
+                <div className="wide"><dt>Department</dt><dd>{selected.department}</dd></div>
+                <div className="wide"><dt>Purpose</dt><dd>{selected.purpose}</dd></div>
+                {selected.cancelledAt && <div className="wide"><dt>{selected.status === "Withdrawn" ? "Withdrawn" : "Cancelled"}</dt><dd>{[selected.cancellationReason, selected.cancelledBy || "Former user", new Date(selected.cancelledAt).toLocaleString()].filter(Boolean).join(" · ")}</dd></div>}
+              </dl>
+
+              <section>
+                <h3>Items ({selected.quantity} in total)</h3>
+                <ul className="request-detail-items">
+                  {selected.items.map((item, index) => (
+                    <li key={`${item.name}-${index}`}>
+                      <span>
+                        {item.name}
+                        {["Borrowed", "Returned"].includes(selected.status) && <small>{item.accountedQuantity ?? 0} of {item.quantity} accounted</small>}
+                      </span>
+                      <b>×{item.quantity}</b>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              <BorrowingTimeline request={selected} />
+              <DocumentArchive requestId={selected.databaseId} />
+
+            </div>
 
             <div className="modal-actions">
 
@@ -591,18 +589,18 @@ export default function Requests() {
           <p>This releases the reserved inventory and ends the approval process. The record stays in request history for auditing.</p>
           {cancelError && <p className="form-error">{cancelError}</p>}
           <label>Cancellation reason <span className="required-note">Required, at least 5 characters</span><textarea required minLength="5" maxLength="500" rows="4" value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} placeholder="Explain why this request is being cancelled" /></label>
-          <div className="modal-actions"><button type="button" disabled={cancelBusy} onClick={() => setCancelRequest(null)}>Keep Request</button><button type="submit" className="modal-danger-btn" disabled={cancelBusy || cancelReason.trim().length < 5}>{cancelBusy ? "Cancelling..." : "Cancel Request"}</button></div>
+          <div className="modal-actions"><button type="button" className="modal-secondary-btn" disabled={cancelBusy} onClick={() => setCancelRequest(null)}>Keep Request</button><button type="submit" className="modal-danger-btn" disabled={cancelBusy || cancelReason.trim().length < 5}>{cancelBusy ? "Cancelling..." : "Cancel Request"}</button></div>
         </form>
       </div>}
 
       {custodianAction && (
         <div className="modal-overlay" onClick={() => !custodianBusy && setCustodianAction(null)}>
           <div className="request-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-            <h2>{custodianAction.type === "verify" ? "Staff Verification" : "Department-Head Approval"} · {custodianAction.request.id}</h2>
+            <h2>{custodianAction.type === "verify" ? "Staff Verification" : "Custodian Head Approval"} · {custodianAction.request.id}</h2>
             <p>{custodianAction.type === "verify" ? "Confirm that you reviewed the request, its department, schedule, and inventory availability. The Custodian Head Admin must provide final approval afterward." : "Confirm final Custodian Head approval. This changes the request to Ready for Claim and permanently records your Admin account signature, printed name, and timestamp."}</p>
-            <div className="detail-grid"><p><strong>Student:</strong> {custodianAction.request.student}</p><p><strong>Department:</strong> {custodianAction.request.department}</p><p><strong>Items:</strong> {custodianAction.request.item}</p><p><strong>Professor:</strong> {custodianAction.request.authorizedBy || custodianAction.request.assignedProfessor}</p></div>
+            <dl className="request-facts"><div><dt>Student</dt><dd>{custodianAction.request.student}</dd></div><div><dt>Professor</dt><dd>{custodianAction.request.authorizedBy || custodianAction.request.assignedProfessor}</dd></div><div className="wide"><dt>Department</dt><dd>{custodianAction.request.department}</dd></div><div className="wide"><dt>Items</dt><dd>{custodianAction.request.item}</dd></div></dl>
             <label className="authorization-consent"><input type="checkbox" checked={custodianConfirmed} onChange={(event) => setCustodianConfirmed(event.target.checked)} /><span>I reviewed this transaction and authorize the system to apply my personal signature, printed name, and current timestamp.</span></label>
-            <div className="modal-actions"><button type="button" disabled={custodianBusy} onClick={() => setCustodianAction(null)}>Cancel</button><button type="button" className="approve-btn" disabled={!custodianConfirmed || custodianBusy} onClick={submitCustodianAction}>{custodianBusy ? "Saving..." : custodianAction.type === "verify" ? "Verify and Sign" : "Approve and Sign"}</button></div>
+            <div className="modal-actions"><button type="button" className="modal-secondary-btn" disabled={custodianBusy} onClick={() => setCustodianAction(null)}>Cancel</button><button type="button" className="approve-btn" disabled={!custodianConfirmed || custodianBusy} onClick={submitCustodianAction}>{custodianBusy ? "Saving..." : custodianAction.type === "verify" ? "Verify and Sign" : "Approve and Sign"}</button></div>
           </div>
         </div>
       )}
@@ -629,7 +627,7 @@ export default function Requests() {
               ))}
             </div>
             <label>Return remarks<textarea maxLength="1000" rows="3" value={returnForm.remarks} onChange={(event) => setReturnForm({ ...returnForm, remarks: event.target.value })}/></label>
-            <div className="modal-actions"><button type="button" disabled={returning} onClick={() => setReturnRequest(null)}>Cancel</button><button type="submit" className="approve-btn" disabled={returning}>{returning ? "Processing..." : "Record Return"}</button></div>
+            <div className="modal-actions"><button type="button" className="modal-secondary-btn" disabled={returning} onClick={() => setReturnRequest(null)}>Cancel</button><button type="submit" className="approve-btn" disabled={returning}>{returning ? "Processing..." : "Record Return"}</button></div>
           </form>
         </div>
       )}

@@ -1496,10 +1496,6 @@ export default function ScanQr() {
   return (
     <div className="qr-page scan-page">
       <header>
-        <div className="page-title-icon">
-          <FaQrcode />
-        </div>
-
         <div>
           <h1>Transaction Processing</h1>
           <p>
@@ -1614,10 +1610,6 @@ export default function ScanQr() {
         <section className="manual-transaction-card">
           <div className="manual-transaction-heading">
             <div>
-              <span className="scanner-step">
-                Manual Processing
-              </span>
-
               <h2>
                 {mode === "claim"
                   ? "Select a Borrowing Request"
@@ -1631,10 +1623,6 @@ export default function ScanQr() {
               </p>
             </div>
 
-            <div className="manual-transaction-badge">
-              <FaKeyboard />
-              Manual
-            </div>
           </div>
 
           <div className="manual-transaction-search">
@@ -1822,10 +1810,6 @@ export default function ScanQr() {
         <section className="scanner-card">
           <div className="scanner-card-heading">
             <div>
-              <span className="scanner-step">
-                QR Transaction
-              </span>
-
               <h2>
                 Scan the borrower&apos;s
                 account QR
@@ -1838,12 +1822,6 @@ export default function ScanQr() {
               </p>
             </div>
 
-            <div className="scanner-mode-badge">
-              <FaQrcode />
-              {mode === "return"
-                ? "Return mode"
-                : "Claim mode"}
-            </div>
           </div>
 
           <div

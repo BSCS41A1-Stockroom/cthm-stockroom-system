@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { FaBullhorn } from "react-icons/fa";
 import { authenticatedFetch } from "../../../lib/api";
 import { supabase } from "../../../lib/supabase";
 
@@ -40,22 +39,20 @@ export default function AnnouncementSection() {
   }, [loadAnnouncements]);
 
   return (
-    <section className="announcement-section">
-      <div className="announcement-header"><div><span>NOTICE BOARD</span><h2>Latest Announcements</h2></div></div>
-      <div className="announcement-list">
-        {loading && <p className="announcement-empty">Loading announcements...</p>}
-        {!loading && error && <p className="announcement-empty form-error">{error}</p>}
-        {!loading && !error && announcements.length === 0 && <p className="announcement-empty">No announcements have been published.</p>}
+    <section className="panel" aria-labelledby="home-news-title">
+      <div className="panel-head"><h2 id="home-news-title">Announcements</h2></div>
+      {loading && <p className="panel-empty">Loading announcements...</p>}
+      {!loading && error && <p className="panel-empty" role="alert">{error}</p>}
+      {!loading && !error && announcements.length === 0 && <p className="panel-empty">No announcements have been published.</p>}
+      {announcements.length > 0 && <ul className="home-news">
         {announcements.map((item) => (
-          <article className="announcement-card" key={item.id}>
-            <div className="announcement-icon"><FaBullhorn /></div>
-            <div className="announcement-content">
-              <div className="announcement-meta"><span>ANNOUNCEMENT</span><time dateTime={item.published_at}>{announcementDate(item.published_at)}</time></div>
-              <h3>{item.title}</h3><p>{item.description}</p>
-            </div>
-          </article>
+          <li key={item.id}>
+            <h3>{item.title}</h3>
+            <p>{item.description}</p>
+            <time dateTime={item.published_at}>{announcementDate(item.published_at)}</time>
+          </li>
         ))}
-      </div>
+      </ul>}
     </section>
   );
 }

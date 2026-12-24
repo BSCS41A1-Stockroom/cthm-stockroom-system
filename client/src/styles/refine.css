@@ -579,7 +579,7 @@
 
 /* Status chips */
 :is(.status-badge, .inventory-status, .accountability-status, .qr-active-badge,
-    .signature-status, .scanner-mode-badge, .admin-card .status) {
+    .scanner-mode-badge, .admin-card .status) {
     font-size: 11px !important;
 }
 
@@ -587,7 +587,7 @@
 :is(.feature-number, .announcement-meta span, .announcement-meta time, .status-number span,
     .requested-at, .accountability-item span, .accountability-student span, .borrow-item span,
     .request-limit, .mobile-step-kicker, .scanner-step, .qr-card-eyebrow, .qr-summary-label,
-    .signature-card-label, .camera-placeholder span, .qr-scan-label span,
+    .camera-placeholder span, .qr-scan-label span,
     .calendar-weekdays > div, .mini-weekdays > div, .notification-badge) {
     font-size: 11px !important;
 }
@@ -1374,19 +1374,19 @@ input[type="file"]::file-selector-button:hover {
 }
 
 /* --- Gold as text ----------------------------------------- */
-:is(.scanner-step, .qr-card-eyebrow, .signature-card-label, .feature-number, .announcement-meta span,
+:is(.scanner-step, .qr-card-eyebrow, .feature-number, .announcement-meta span,
     .status-number strong, .section-heading span, .announcement-header span,
     .professor-request-tabs button:not(.active) span, .professor-review-btn, .professor-view-all,
     .requests-count span) {
     color: var(--rf-gold-ink) !important;
 }
 
-:is(.signature-save-button, .authorize-button) {
+.authorize-button {
     border-color: var(--rf-navy);
     background: var(--rf-navy);
 }
 
-:is(.signature-save-button, .authorize-button):hover:not(:disabled) {
+.authorize-button:hover:not(:disabled) {
     border-color: #213650;
     background: #213650;
 }
@@ -1564,3 +1564,6 @@ input[type="file"]::file-selector-button:hover {
         display: none;
     }
 }
+
+/* Links without a style of their own: brand color instead of the browser's blue and purple. */
+:where(a) { color: #17263c; text-underline-offset: 3px; }

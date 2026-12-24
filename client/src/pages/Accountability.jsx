@@ -9,9 +9,9 @@ import {
   FaExclamationTriangle,
   FaEye,
   FaSearch,
-  FaShieldAlt,
   FaTimes,
 } from "react-icons/fa";
+import StatRow from "../components/common/StatRow";
 import { useAuth } from "../auth/useAuth";
 import { authenticatedFetch } from "../lib/api";
 import { supabase } from "../lib/supabase";
@@ -407,10 +407,6 @@ export default function Accountability() {
     <main className="accountability-page">
       <header className="accountability-header">
         <div>
-          <span className="accountability-eyebrow">
-            CTHM STOCKROOM
-          </span>
-
           <h1>
             {staff
               ? "Accountability Cases"
@@ -423,57 +419,14 @@ export default function Accountability() {
               : "Review your outstanding accountability records and their current status."}
           </p>
         </div>
-
-        <div className="accountability-header-icon">
-          <FaShieldAlt />
-        </div>
       </header>
 
-      <section className="accountability-summary">
-        <div className="accountability-summary-card">
-          <div className="accountability-summary-icon">
-            <FaExclamationTriangle />
-          </div>
-
-          <div>
-            <span>Active Cases</span>
-            <strong>{counts.active}</strong>
-          </div>
-        </div>
-
-        <div className="accountability-summary-card">
-          <div className="accountability-summary-icon">
-            <FaEye />
-          </div>
-
-          <div>
-            <span>Under Review</span>
-            <strong>{counts.review}</strong>
-          </div>
-        </div>
-
-        <div className="accountability-summary-card">
-          <div className="accountability-summary-icon">
-            <FaCheckCircle />
-          </div>
-
-          <div>
-            <span>Resolved</span>
-            <strong>{counts.resolved}</strong>
-          </div>
-        </div>
-
-        <div className="accountability-summary-card">
-          <div className="accountability-summary-icon">
-            <FaShieldAlt />
-          </div>
-
-          <div>
-            <span>Waived</span>
-            <strong>{counts.waived}</strong>
-          </div>
-        </div>
-      </section>
+      <StatRow label="Cases by status" items={[
+        { label: "Active cases", value: counts.active },
+        { label: "Under review", value: counts.review },
+        { label: "Resolved", value: counts.resolved },
+        { label: "Waived", value: counts.waived },
+      ]} />
 
       {!staff && !loading && !loadError && (
         <div

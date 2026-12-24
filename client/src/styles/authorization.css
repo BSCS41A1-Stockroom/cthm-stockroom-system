@@ -29,7 +29,6 @@
    SHARED PAGE
 ========================================================= */
 
-.signature-page,
 .authorization-page {
     width: min(1100px, 100%);
     margin: 0 auto;
@@ -41,18 +40,11 @@
    PAGE HEADER
 ========================================================= */
 
-.signature-page > header,
 .authorization-page > header {
     margin-bottom: 24px;
 }
 
 
-.signature-page-header {
-    padding-bottom: 2px;
-}
-
-
-.signature-page > header span,
 .authorization-page > header span {
     color: var(--authorization-gold);
     font-size: 11px;
@@ -62,16 +54,6 @@
 }
 
 
-.signature-page-eyebrow {
-    color: var(--authorization-gold);
-    font-size: 11px;
-    font-weight: 800;
-    text-transform: uppercase;
-    letter-spacing: .16em;
-}
-
-
-.signature-page h1,
 .authorization-page h1 {
     margin: 7px 0 6px;
     color: var(--authorization-navy);
@@ -82,7 +64,6 @@
 }
 
 
-.signature-page header p,
 .authorization-page header p {
     max-width: 700px;
     margin: 0;
@@ -93,10 +74,9 @@
 
 
 /* =========================================================
-   SIGNATURE CARD
+   DOCUMENT CARD
 ========================================================= */
 
-.signature-card,
 .authorization-document {
     padding: 28px;
     border: 1px solid var(--authorization-border);
@@ -104,257 +84,6 @@
     background: var(--authorization-white);
     box-shadow:
         0 12px 30px rgba(23, 38, 60, .06);
-}
-
-
-/* =========================================================
-   SIGNATURE CARD HEADER
-========================================================= */
-
-.signature-card-header {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 20px;
-    padding-bottom: 22px;
-    border-bottom: 1px solid var(--authorization-border);
-}
-
-
-.signature-card-label {
-    display: block;
-    margin-bottom: 5px;
-    color: var(--authorization-gold);
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: .13em;
-    text-transform: uppercase;
-}
-
-
-.signature-card-header h2 {
-    margin: 0;
-    color: var(--authorization-navy);
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: 21px;
-    font-weight: 600;
-}
-
-
-.signature-card-header p {
-    max-width: 650px;
-    margin: 7px 0 0;
-    color: var(--authorization-muted);
-    font-size: 13px;
-    line-height: 1.6;
-}
-
-
-.signature-status {
-    flex-shrink: 0;
-    padding: 7px 11px;
-    border: 1px solid rgba(182, 155, 98, .45);
-    border-radius: 999px;
-    background: rgba(182, 155, 98, .08);
-    color: var(--authorization-gold-dark);
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-}
-
-
-/* =========================================================
-   PREVIEW
-========================================================= */
-
-.signature-preview-wrapper {
-    margin-top: 24px;
-}
-
-
-.signature-preview-label {
-    margin-bottom: 9px;
-    color: var(--authorization-navy);
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: .08em;
-    text-transform: uppercase;
-}
-
-
-.signature-preview {
-    display: grid;
-    width: min(600px, 100%);
-    height: 210px;
-    margin: 0;
-    overflow: hidden;
-
-    place-items: center;
-
-    border: 1px dashed #c9c0b1;
-    border-radius: 12px;
-
-    background:
-        linear-gradient(
-            135deg,
-            rgba(245, 243, 238, .95),
-            rgba(255, 255, 255, 1)
-        );
-
-    position: relative;
-}
-
-
-.signature-preview::before {
-    content: "";
-    position: absolute;
-    inset: 12px;
-
-    border: 1px solid rgba(182, 155, 98, .14);
-    border-radius: 8px;
-
-    pointer-events: none;
-}
-
-
-.signature-preview img {
-    position: relative;
-    z-index: 1;
-
-    display: block;
-
-    max-width: 88%;
-    max-height: 160px;
-
-    object-fit: contain;
-}
-
-
-.signature-empty {
-    position: relative;
-    z-index: 1;
-
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 5px;
-
-    color: var(--authorization-muted);
-    text-align: center;
-}
-
-
-.signature-empty-mark {
-    display: grid;
-    width: 42px;
-    height: 42px;
-    margin-bottom: 4px;
-
-    place-items: center;
-
-    border: 1px solid rgba(182, 155, 98, .45);
-    border-radius: 50%;
-
-    color: var(--authorization-gold);
-    font-size: 17px;
-}
-
-
-.signature-empty strong {
-    color: var(--authorization-navy);
-    font-size: 13px;
-}
-
-
-.signature-empty small {
-    color: var(--authorization-muted);
-    font-size: 12px;
-}
-
-
-/* =========================================================
-   UPLOAD
-========================================================= */
-
-.signature-upload-area {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 14px;
-
-    margin-top: 18px;
-}
-
-
-.signature-upload {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-
-    min-height: 42px;
-    padding: 0 17px;
-
-    border: 1px solid var(--authorization-navy);
-    border-radius: 8px;
-
-    background: var(--authorization-navy);
-    color: #fff;
-
-    font-size: 12px;
-    font-weight: 800;
-
-    cursor: pointer;
-
-    transition:
-        background .18s ease,
-        border-color .18s ease,
-        transform .18s ease;
-}
-
-
-.signature-upload:hover {
-    background: var(--authorization-navy-dark);
-    border-color: var(--authorization-navy-dark);
-    transform: translateY(-1px);
-}
-
-
-.signature-upload input {
-    display: none;
-}
-
-
-.signature-file-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-
-.signature-file-info strong {
-    color: var(--authorization-navy);
-    font-size: 12px;
-}
-
-
-.signature-file-info span {
-    color: var(--authorization-muted);
-    font-size: 11px;
-}
-
-
-/* =========================================================
-   HELP TEXT
-========================================================= */
-
-.signature-help {
-    max-width: 700px;
-    margin: 14px 0 0;
-
-    color: var(--authorization-muted);
-    font-size: 12px;
-    line-height: 1.65;
 }
 
 
@@ -392,71 +121,9 @@
 
 
 /* =========================================================
-   CARD FOOTER
+   AUTHORIZE BUTTON
 ========================================================= */
 
-.signature-card-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 20px;
-
-    margin-top: 24px;
-    padding-top: 20px;
-
-    border-top: 1px solid var(--authorization-border);
-}
-
-
-.signature-security {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-
-.security-icon {
-    display: grid;
-    width: 30px;
-    height: 30px;
-
-    place-items: center;
-
-    border: 1px solid rgba(182, 155, 98, .35);
-    border-radius: 50%;
-
-    background: rgba(182, 155, 98, .08);
-    color: var(--authorization-gold-dark);
-
-    font-size: 12px;
-    font-weight: 900;
-}
-
-
-.signature-security div {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-
-.signature-security strong {
-    color: var(--authorization-navy);
-    font-size: 11px;
-}
-
-
-.signature-security small {
-    color: var(--authorization-muted);
-    font-size: 10px;
-}
-
-
-/* =========================================================
-   SAVE BUTTON
-========================================================= */
-
-.signature-save-button,
 .authorize-button {
     min-height: 42px;
     padding: 0 20px;
@@ -479,7 +146,6 @@
 }
 
 
-.signature-save-button:hover:not(:disabled),
 .authorize-button:hover:not(:disabled) {
     background: var(--authorization-gold-dark);
     border-color: var(--authorization-gold-dark);
@@ -487,7 +153,6 @@
 }
 
 
-.signature-save-button:disabled,
 .authorize-button:disabled {
     cursor: not-allowed;
     opacity: .55;
@@ -530,34 +195,39 @@
 
 .authorization-document dl {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 28px;
+    margin: 22px 0 0;
+}
+
+.authorization-document dl .wide { grid-column: 1 / -1; }
+
+.authorization-document section { margin-top: 28px; }
+
+.authorization-document h3 {
+    margin: 0 0 12px;
+    color: var(--authorization-navy);
+    font-size: 16px;
+    font-weight: 700;
 }
 
 
-.authorization-document dl div {
-    padding: 12px;
-
-    border: 1px solid var(--authorization-border);
-    border-radius: 8px;
-
-    background: var(--authorization-ivory);
-}
+.authorization-document dl div { min-width: 0; }
 
 
 .authorization-document dt {
     color: var(--authorization-muted);
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: .06em;
+    font-size: 13px;
 }
 
 
 .authorization-document dd {
-    margin: 4px 0 0;
-
+    margin: 3px 0 0;
     color: var(--authorization-navy);
-    font-weight: 700;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
 }
 
 
@@ -608,6 +278,65 @@
 .authorization-signature-line span,
 .authorization-signature-line small {
     color: var(--authorization-muted);
+}
+
+
+.authorization-document .quantity { width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.authorization-document th { font-size: 13px; }
+.authorization-document td { font-size: 14px; line-height: 1.45; }
+
+.authorization-signature-line span,
+.authorization-signature-line small { font-size: 13px; }
+
+
+/* =========================================================
+   MISSING SIGNATURE
+========================================================= */
+
+.authorization-warning {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+    margin-top: 20px;
+    padding: 14px 16px;
+    border: 1px solid #e3cf9f;
+    border-radius: 10px;
+    background: #fdf6e3;
+    color: #5f4b1c;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.authorization-warning p { flex: 1 1 260px; margin: 0; }
+
+.authorization-warning a,
+.authorization-complete-actions a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 16px;
+    border: 1px solid var(--authorization-navy);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--authorization-navy);
+    font-size: 13px;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.authorization-state h1 { margin-bottom: 8px; }
+.authorization-state > p { max-width: 560px; margin: 0 auto; line-height: 1.6; }
+
+.authorization-complete-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 20px;
 }
 
 
@@ -794,43 +523,16 @@
 
 @media (max-width: 700px) {
 
-    .signature-card,
     .authorization-document {
         padding: 20px;
     }
 
-
-    .signature-card-header {
-        flex-direction: column;
-    }
-
-
-    .signature-status {
-        align-self: flex-start;
-    }
-
-
-    .signature-card-footer {
-        align-items: stretch;
-        flex-direction: column;
-    }
-
-
-    .signature-save-button {
-        width: 100%;
-    }
-
-
-    .signature-preview {
-        height: 180px;
-    }
 
 }
 
 
 @media (max-width: 600px) {
 
-    .signature-page h1,
     .authorization-page h1 {
         font-size: 25px;
     }
@@ -851,34 +553,4 @@
     }
 
 
-    .signature-upload-area {
-        align-items: flex-start;
-        flex-direction: column;
-    }
-
 }
-
-
-/* =========================================================
-   PRINT
-========================================================= */
-
-@media print {
-
-    .signature-page {
-        width: 100%;
-    }
-
-
-    .signature-card {
-        box-shadow: none;
-    }
-
-
-    .signature-upload,
-    .signature-save-button {
-        display: none;
-    }
-
-}
-

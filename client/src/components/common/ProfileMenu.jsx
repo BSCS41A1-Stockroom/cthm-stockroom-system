@@ -4,6 +4,8 @@ import { createPortal } from "react-dom";
 import { FaUserShield } from "react-icons/fa";
 import { useAuth } from "../../auth/useAuth";
 
+const ROLE_LABELS = { student: "Student", professor: "Professor", staff: "Staff", admin: "Admin", department_head: "Department Head" };
+
 // Initials are drawn locally: the old avatar image sent each admin's name to an outside service.
 function initials(name) {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -65,7 +67,7 @@ export default function ProfileMenu({ variant = "student" }) {
       <button type="button" className={`profile-trigger ${variant === "admin" ? "admin-profile" : "role-switch"}`}
         onClick={() => setOpen((value) => !value)} aria-haspopup="menu" aria-expanded={open} title="Open account menu">
         <span className="profile-avatar" aria-hidden="true">{initials(name)}</span>
-        <span className="profile-trigger-text"><strong>{name}</strong><small>{role}</small></span>
+        <span className="profile-trigger-text"><strong>{name}</strong><small>{ROLE_LABELS[role] || role}</small></span>
       </button>
       {open && (
         <div className="profile-dropdown" role="menu">
