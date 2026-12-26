@@ -1,0 +1,27 @@
+// Which page file each address opens. The build uses this to start fetching the page
+// at the same time as the rest of the site (see routeHints in vite.config.js).
+export const PAGE_FILES = {
+  "/": "student/Home",
+  "/borrowing": "student/Borrowing",
+  "/calendar": "student/Calendar",
+  "/my-requests": "student/MyRequests",
+  "/my-accountability": "Accountability",
+  "/student/profile": "ProfileSecurity",
+  "/professor": "professor/Dashboard",
+  "/professor/qr": "professor/QRScanner",
+  "/professor/calendar": "professor/Calendar",
+  "/professor/requests": "professor/PendingRequests",
+  "/professor/profile": "ProfileSecurity",
+  "/authorize/*": "admin/AuthorizationReview",
+  "/admin": "admin/Dashboard",
+  "/admin/calendar": "admin/Calendar",
+  "/admin/scan": "admin/ScanQr",
+  "/admin/scan/mobile": "admin/MobileQrScanner",
+  "/admin/accountability": "Accountability",
+  "/admin/inventory": "admin/Inventory",
+  "/admin/requests": "admin/Requests",
+  "/admin/reports": "admin/Reports",
+  "/admin/profile": "ProfileSecurity",
+  "/admin/activity-logs": "admin/AuditLogs",
+  "/admin/users": "admin/Users",
+};

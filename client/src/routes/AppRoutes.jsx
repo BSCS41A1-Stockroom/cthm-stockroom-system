@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Navigate, Routes, Route } from "react-router-dom";
 
 // =========================================================
@@ -7,48 +8,55 @@ import StudentLayout from "../layouts/StudentLayout";
 import ProfessorLayout from "../layouts/ProfessorLayout";
 import AdminLayout from "../layouts/AdminLayout";
 
-// =========================================================
-// STUDENT PAGES
-// =========================================================
-import Home from "../pages/student/Home";
-import Borrowing from "../pages/student/Borrowing";
-import Calendar from "../pages/student/Calendar";
-import MyRequests from "../pages/student/MyRequests";
-import Accountability from "../pages/Accountability";
-
-// =========================================================
-// PROFESSOR PAGES
-// =========================================================
-import ProfessorDashboard from "../pages/professor/Dashboard";
-import ProfessorQRScanner from "../pages/professor/QRScanner";
-import ProfessorCalendar from "../pages/professor/Calendar";
-import ProfessorPendingRequests from "../pages/professor/PendingRequests";
-
-// =========================================================
-// ADMIN PAGES
-// =========================================================
-import Dashboard from "../pages/admin/Dashboard";
-import Inventory from "../pages/admin/Inventory";
-import Requests from "../pages/admin/Requests";
-import AdminCalendar from "../pages/admin/Calendar";
-import Reports from "../pages/admin/Reports";
-import AuditLogs from "../pages/admin/AuditLogs";
-import Users from "../pages/admin/Users";
-import ScanQr from "../pages/admin/ScanQr";
-import AuthorizationReview from "../pages/admin/AuthorizationReview";
-import MobileQrScanner from "../pages/admin/MobileQrScanner";
-
-// =========================================================
-// OTHER PAGES
-// =========================================================
 import Login from "../pages/Login";
-import SetPassword from "../pages/SetPassword";
-import VerifyReceipt from "../pages/VerifyReceipt";
-import ProfileSecurity from "../pages/ProfileSecurity";
 import ProtectedRoute from "../auth/ProtectedRoute";
+import { useAuth } from "../auth/useAuth";
+import { lazyPage, preloadPages } from "./lazyPage";
+import { stylesAhead } from "../styles/portalStyles";
 
+// Each page is its own download. Its address must also be listed in pageFiles.js. Sign-in stays in the first one because most visits start there.
+const Home = lazyPage(() => import("../pages/student/Home"));
+const Borrowing = lazyPage(() => import("../pages/student/Borrowing"));
+const Calendar = lazyPage(() => import("../pages/student/Calendar"));
+const MyRequests = lazyPage(() => import("../pages/student/MyRequests"));
+const Accountability = lazyPage(() => import("../pages/Accountability"));
+const ProfessorDashboard = lazyPage(() => import("../pages/professor/Dashboard"));
+const ProfessorQRScanner = lazyPage(() => import("../pages/professor/QRScanner"));
+const ProfessorCalendar = lazyPage(() => import("../pages/professor/Calendar"));
+const ProfessorPendingRequests = lazyPage(() => import("../pages/professor/PendingRequests"));
+const Dashboard = lazyPage(() => import("../pages/admin/Dashboard"));
+const Inventory = lazyPage(() => import("../pages/admin/Inventory"));
+const Requests = lazyPage(() => import("../pages/admin/Requests"));
+const AdminCalendar = lazyPage(() => import("../pages/admin/Calendar"));
+const Reports = lazyPage(() => import("../pages/admin/Reports"));
+const AuditLogs = lazyPage(() => import("../pages/admin/AuditLogs"));
+const Users = lazyPage(() => import("../pages/admin/Users"));
+const ScanQr = lazyPage(() => import("../pages/admin/ScanQr"));
+const AuthorizationReview = lazyPage(() => import("../pages/admin/AuthorizationReview"));
+const MobileQrScanner = lazyPage(() => import("../pages/admin/MobileQrScanner"));
+const SetPassword = lazyPage(() => import("../pages/SetPassword"));
+const VerifyReceipt = lazyPage(() => import("../pages/VerifyReceipt"));
+const ProfileSecurity = lazyPage(() => import("../pages/ProfileSecurity"));
+
+// Fetched in the background after sign-in, so moving between pages stays instant.
+const PORTAL_PAGES = {
+    student: [Home, Borrowing, Calendar, MyRequests, Accountability, ProfileSecurity],
+    professor: [ProfessorDashboard, ProfessorQRScanner, ProfessorCalendar, ProfessorPendingRequests, AuthorizationReview, ProfileSecurity],
+    staff: [Dashboard, Requests, Inventory, AdminCalendar, ScanQr, Accountability, Reports, ProfileSecurity],
+    department_head: [Requests, Reports, ProfileSecurity],
+    admin: [Dashboard, Requests, Inventory, AdminCalendar, ScanQr, Accountability, Reports, AuditLogs, Users, ProfileSecurity],
+};
+
+// Most people who sign in are students, so their first page arrives while they type.
+const SIGN_IN_AHEAD = [stylesAhead("student"), Home];
 
 export default function AppRoutes() {
+    const { user, profile, loading } = useAuth();
+    const role = profile?.role;
+    const signedOut = !loading && !user;
+
+    useEffect(() => preloadPages(signedOut ? SIGN_IN_AHEAD : PORTAL_PAGES[role]), [role, signedOut]);
+
     return (
         <Routes>
 

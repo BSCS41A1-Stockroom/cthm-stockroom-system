@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { AuthContext } from "./useAuth";
+import { forgetProfile, recallProfile, rememberProfile, sameProfile } from "./rememberedProfile";
 
 const PROFILE_COLUMNS = "user_id, role, full_name, student_id, department_id, is_active";
 
@@ -17,17 +18,24 @@ export function AuthProvider({ children }) {
     let profileLoaded = false;
     async function loadProfile(user, generation = sessionGeneration) {
       if (!user || !active) { setProfile(null); return; }
-      const { data } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("user_id", user.id).maybeSingle();
+      const { data, error } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("user_id", user.id).maybeSingle();
       if (!active || generation !== sessionGeneration) return;
+      // A failed check keeps the page that is already open; the server still decides what it may read.
+      if (error && recallProfile(user.id)) return;
       profileLoaded = Boolean(data);
-      setProfile(data ?? null);
+      rememberProfile(data);
+      setProfile((current) => (sameProfile(current, data) ? current : data ?? null));
       if (data?.is_active === false) await supabase.auth.signOut();
     }
     async function applySession(nextSession) {
       if (!active) return;
       const generation = ++sessionGeneration;
       profileLoaded = false;
-      setSession(nextSession); setProfile(null);
+      const remembered = recallProfile(nextSession?.user?.id);
+      setSession(nextSession); setProfile(remembered);
+      // Open the page with the account details from last time while they are checked again.
+      if (remembered) setLoading(false);
+      if (!nextSession) forgetProfile();
       if (profileChannel) {
         await supabase.removeChannel(profileChannel);
         profileChannel = null;
@@ -61,6 +69,7 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("user_id", userId).maybeSingle();
     if (error) throw new Error("Saved, but your account could not be reloaded. Refresh the page.");
     // Ignore the answer if another account signed in meanwhile.
+    if (data) rememberProfile(data);
     if (data) setProfile((current) => (current?.user_id === data.user_id ? data : current));
   }, [userId]);
 

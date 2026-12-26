@@ -1,6 +1,4 @@
-import { lazy, Suspense } from "react";
-
-const RequestsLineChart = lazy(() => import("./RequestsLineChart"));
+import RequestsLineChart from "./RequestsLineChart";
 
 export default function RequestsOverview({ data }) {
     return (
@@ -10,9 +8,7 @@ export default function RequestsOverview({ data }) {
                 <h3>Requests Overview</h3>
             </div>
 
-            <Suspense fallback={<div className="dashboard-chart-loading" role="status">Loading chart...</div>}>
-                <RequestsLineChart data={data} />
-            </Suspense>
+            <RequestsLineChart data={data} />
 
         </div>
     );

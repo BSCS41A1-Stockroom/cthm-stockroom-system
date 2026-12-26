@@ -1,0 +1,34 @@
+// Every page stylesheet, in the order the rules depend on. Pages load on demand, so without this list
+// their styles would arrive after polish.css and override it. Add a new page stylesheet here too.
+import "./notifications.css";
+import "./professor.css";
+import "./common.css";
+import "./admin.css";
+import "./home.css";
+import "../pages/student/Borrowing.css";
+import "../pages/student/BorrowerFormPreview.css";
+import "../pages/student/BorrowRequestForm.css";
+import "./calendar.css";
+import "../pages/student/MyRequests.css";
+import "./requestDetails.css";
+import "./receipts.css";
+import "./receipt-overlay.css";
+import "./receipt-verification.css";
+import "./borrowingTimeline.css";
+import "./documentArchive.css";
+import "./accountability.css";
+import "./inventory.css";
+import "./inspection.css";
+import "./inventoryDialogs.css";
+import "./deleteModal.css";
+import "./requests.css";
+import "./closureManager.css";
+import "./reports.css";
+import "./audit-logs.css";
+import "./users.css";
+import "./qr.css";
+import "./authorization.css";
+import "./authorization-actions.css";
+import "../pages/Login.css";
+import "./profileSecurity.css";
+import "../components/common/feedback.css";

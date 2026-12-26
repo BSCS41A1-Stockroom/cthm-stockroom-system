@@ -3,6 +3,7 @@ import { useAuth } from "./useAuth";
 import { getRoleDestination } from "./roleRouting";
 import { needsStudentId } from "../utils/studentId";
 import StudentIdSetup from "../pages/StudentIdSetup";
+import { PortalStyles } from "../styles/portalStyles";
 
 export default function ProtectedRoute({ roles }) {
   const { user, profile, loading } = useAuth();
@@ -15,7 +16,5 @@ export default function ProtectedRoute({ roles }) {
     return <Navigate to={getRoleDestination(profile.role) || "/login"} replace />;
   }
 
-  if (needsStudentId(profile)) return <StudentIdSetup />;
-
-  return <Outlet />;
+  return <PortalStyles role={profile.role}>{needsStudentId(profile) ? <StudentIdSetup /> : <Outlet />}</PortalStyles>;
 }

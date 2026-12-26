@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+import "./styles/pageStyles";
 import App from "./App";
 import "./index.css";
 // Polish & motion layer: must stay after App and index.css so it loads last.

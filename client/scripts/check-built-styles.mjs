@@ -5,20 +5,27 @@ const output = join(process.cwd(), "dist");
 const assets = join(output, "assets");
 const cssFiles = readdirSync(assets).filter((file) => file.endsWith(".css"));
 
-if (cssFiles.length !== 1) {
-  throw new Error(`Expected one shared stylesheet for all portal layouts; found ${cssFiles.length}.`);
-}
-
 const html = readFileSync(join(output, "index.html"), "utf8");
-const css = readFileSync(join(assets, cssFiles[0]), "utf8");
-if (!html.includes(`/assets/${cssFiles[0]}`)) {
-  throw new Error("The shared stylesheet is not linked from index.html.");
+
+// What each account type cannot do without. The page shell must never arrive unstyled.
+const REQUIRED = {
+  public: ["login-card", "auth-state"],
+  student: ["layout", "sidebar", "topbar", "login-card", "auth-state"],
+  professor: ["layout", "sidebar", "topbar", "login-card", "auth-state"],
+  admin: ["layout", "sidebar", "topbar", "admin-layout", "login-card", "auth-state"],
+};
+
+if (cssFiles.length !== Object.keys(REQUIRED).length) {
+  throw new Error(`Expected one stylesheet per account type; found ${cssFiles.join(", ") || "none"}.`);
 }
 
-for (const selector of ["layout", "sidebar", "topbar", "admin-layout", "professor-layout"]) {
-  if (!new RegExp(`\\.${selector}\\s*\\{`).test(css)) {
-    throw new Error(`The shared stylesheet is missing .${selector} layout styles.`);
+for (const [portal, selectors] of Object.entries(REQUIRED)) {
+  const file = cssFiles.find((name) => name.startsWith(`${portal}-`));
+  if (!file || !html.includes(`/assets/${file}`)) throw new Error(`index.html does not offer the ${portal} styles.`);
+  const css = readFileSync(join(assets, file), "utf8");
+  for (const selector of selectors) {
+    if (!new RegExp(`\\.${selector}\\s*[,{]`).test(css)) throw new Error(`The ${portal} styles are missing .${selector}.`);
   }
 }
 
-console.log("Verified shared portal styles in the production build.");
+console.log("Verified the styles of every account type in the production build.");

@@ -15,7 +15,6 @@ import { authenticatedFetch } from "../../lib/api";
 import { useAuth } from "../../auth/useAuth";
 import { inventoryTotals } from "../../utils/inventoryAvailability";
 import { closureForSchedule } from "../../utils/closureEvents";
-import { renderAsync } from "docx-preview";
 import { FaBoxOpen } from "react-icons/fa";
 
 const DEFAULT_BORROWING_POLICY = Object.freeze({
@@ -868,6 +867,10 @@ export default function BorrowingInterface() {
       }
 
       borrowerPreviewRef.current.innerHTML = "";
+
+      const { renderAsync } = await import("docx-preview").catch(() => {
+        throw new Error("The form preview could not load. Check your connection and try again.");
+      });
 
       await renderAsync(
         docxBlob,

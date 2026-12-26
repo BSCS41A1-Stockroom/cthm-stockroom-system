@@ -831,6 +831,64 @@ input[type="file"]::file-selector-button:hover {
     border-radius: 3px;
 }
 
+.chart-area {
+    position: relative;
+}
+
+.chart-area > svg {
+    display: block;
+}
+
+.chart-bar {
+    transform-box: fill-box;
+    transform-origin: bottom;
+}
+
+.chart-details {
+    position: absolute;
+    top: 0;
+    left: 0;
+    padding: 10px;
+    border: 1px solid #E5E0D6;
+    border-radius: 8px;
+    background: #FFFFFF;
+    box-shadow: 0 8px 24px rgba(16, 27, 45, 0.10);
+    color: #596372;
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.chart-details p {
+    margin: 0 0 4px;
+    color: #17263C;
+    font-weight: 700;
+}
+
+.chart-details ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.chart-details li {
+    padding: 4px 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .chart-bar {
+        animation: chart-bar-grow 0.4s ease;
+    }
+
+    .chart-details {
+        transition: transform 0.4s ease;
+    }
+
+    @keyframes chart-bar-grow {
+        from { transform: scaleY(0); }
+    }
+}
+
 /* Sidebar shadow left a pale band down the content edge in the
    student/professor portals; the admin rail has none. */
 @media (min-width: 901px) {
