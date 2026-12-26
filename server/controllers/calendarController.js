@@ -8,6 +8,9 @@ const { findClosure } = require("../utils/calendarClosures");
 const { queries: calendarEventQueries, ownEvents } = require("../utils/calendarEventQueries");
 
 const EVENT_TYPES = new Set(["activity", "holiday", "reminder", "borrowing"]);
+// These roles work inside their own department; only the Custodian Head is unscoped.
+const DEPARTMENT_ROLES = ["staff", "lab_custodian"];
+const LINKED_EVENT = "Events of a borrowing or a room reservation change with that request, not in the calendar.";
 
 function normalizeEvent(body) {
   return {
@@ -132,7 +135,7 @@ async function listRooms(req, res, next) {
     const result = await pool.query(
       `SELECT * FROM laboratory_rooms WHERE is_active = true
         AND ($1::boolean=false OR department_id=$2::bigint) ORDER BY name`,
-      [req.user.role === "staff", req.user.department_id]
+      [DEPARTMENT_ROLES.includes(req.user.role), req.user.department_id]
     );
     return res.json({ rooms: result.rows });
   } catch (error) {
@@ -143,8 +146,7 @@ async function listRooms(req, res, next) {
 async function saveEvent(req, res, next) {
   const event = normalizeEvent(req.body ?? {});
   const eventId = req.params.id ?? null;
-  // Custodians and professors work inside their own department; only the Custodian Head is unscoped.
-  const departmentScoped = ["staff", "professor"].includes(req.user.role);
+  const departmentScoped = DEPARTMENT_ROLES.includes(req.user.role);
   const client = await pool.connect();
 
   try {
@@ -157,9 +159,9 @@ async function saveEvent(req, res, next) {
         return res.status(404).json({ error: "EVENT_NOT_FOUND", message: "Calendar event was not found." });
       }
       previousEvent = existing.rows[0];
-      if (previousEvent.borrow_request_id) {
+      if (previousEvent.borrow_request_id || previousEvent.room_reservation_id) {
         await client.query("ROLLBACK");
-        return res.status(409).json({ error: "EVENT_NOT_EDITABLE", message: "Linked borrowing events are managed through the borrowing request." });
+        return res.status(409).json({ error: "EVENT_NOT_EDITABLE", message: LINKED_EVENT });
       }
       if (departmentScoped) {
         const permitted = await client.query(`SELECT 1 FROM public.calendar_events event
@@ -248,18 +250,18 @@ async function deleteEvent(req, res, next) {
     await client.query("BEGIN");
     const result = await client.query(
       `DELETE FROM calendar_events event
-        WHERE event.id=$1 AND event.borrow_request_id IS NULL
+        WHERE event.id=$1 AND event.borrow_request_id IS NULL AND event.room_reservation_id IS NULL
           AND ($2::boolean=false OR event.room_id IS NULL OR EXISTS (
             SELECT 1 FROM laboratory_rooms room WHERE room.id=event.room_id AND room.department_id=$3::bigint
           ))
       RETURNING *`,
-      [req.params.id, ["staff", "professor"].includes(req.user.role), req.user.department_id ?? null]
+      [req.params.id, DEPARTMENT_ROLES.includes(req.user.role), req.user.department_id ?? null]
     );
     if (result.rowCount === 0) {
       await client.query("ROLLBACK");
       return res.status(409).json({
         error: "EVENT_NOT_DELETABLE",
-        message: "Linked borrowing events are managed through the borrowing request.",
+        message: LINKED_EVENT,
       });
     }
     await writeAuditLog(client, req.user, {

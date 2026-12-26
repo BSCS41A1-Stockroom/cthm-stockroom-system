@@ -21,6 +21,7 @@ const authorizationRoutes = require("./routes/authorizationRoutes");
 const sectionRoutes = require("./routes/sectionRoutes");
 const documentArchiveRoutes = require("./routes/documentArchiveRoutes");
 const closureRoutes = require("./routes/closureRoutes");
+const roomReservationRoutes = require("./routes/roomReservationRoutes");
 
 const app = express();
 
@@ -71,6 +72,7 @@ app.use("/api/authorizations", authorizationRoutes);
 app.use("/api/sections", sectionRoutes);
 app.use("/api/document-archives", documentArchiveRoutes);
 app.use("/api/calendar-closures", closureRoutes);
+app.use("/api/room-reservations", roomReservationRoutes);
 
 app.use((error, req, res, next) => {
   // Bad request bodies are the client's fault: answer like any other validation error.

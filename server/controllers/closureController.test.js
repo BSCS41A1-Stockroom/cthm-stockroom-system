@@ -121,7 +121,8 @@ test("confirming a closure sends its notices in one statement whatever the numbe
     assert.equal(res.statusCode, 201);
     assert.equal(res.body.affectedRequests, 3);
     const notices = statements.filter(({ sql }) => sql.includes("INSERT INTO public.notifications"));
-    assert.equal(notices.length, 1);
+    // The second one tells people with an approved room reservation, also in one statement.
+    assert.deepEqual(notices.map(({ sql }) => sql.includes("room_reservations")), [false, true]);
     assert.equal(notices[0].values[0].length, 4);
     assert.equal(statements.filter(({ sql }) => sql.includes("pg_advisory_xact_lock")).length, 1);
     assert.equal(statements.at(-1).sql, "COMMIT");

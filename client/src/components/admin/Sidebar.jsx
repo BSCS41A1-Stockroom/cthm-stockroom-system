@@ -9,6 +9,7 @@ import {
     FaUsersCog,
     FaQrcode,
     FaShieldAlt,
+    FaDoorOpen,
 } from "react-icons/fa";
 import { useAuth } from "../../auth/useAuth";
 
@@ -40,6 +41,7 @@ export default function Sidebar({
             icon: <FaCalendarAlt />,
             label: "Calendar",
         },
+        { path: "/admin/reservations", icon: <FaDoorOpen />, label: "Room Reservations" },
         {
             path: "/admin/reports",
             icon: <FaChartBar />,
@@ -55,7 +57,8 @@ export default function Sidebar({
         { path: "/admin/users", icon: <FaUsersCog />, label: "Users" },
     ].filter((item) => {
         if (profile?.role === "department_head") return ["/admin/requests", "/admin/reports"].includes(item.path);
-        return !["/admin/activity-logs", "/admin/users"].includes(item.path) || profile?.role === "admin";
+        if (profile?.role === "lab_custodian") return ["/admin/reservations", "/admin/calendar"].includes(item.path);
+        return !["/admin/reservations", "/admin/activity-logs", "/admin/users"].includes(item.path) || profile?.role === "admin";
     });
 
     return (

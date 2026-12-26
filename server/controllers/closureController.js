@@ -200,12 +200,13 @@ async function createClosure(req, res, next) {
     );
     const overlapping = impacted.rows.filter((request) => schedulesOverlap(request, closure));
     await notifyClosureImpact(client, overlapping, title);
+    const affectedReservations = await notifyReservedRooms(client, closure);
     await writeAuditLog(client, req.user, {
       action: "calendar_closure_confirmed", entityType: "calendar_closure", entityId: closure.id,
       newValues: closure,
     });
     await client.query("COMMIT");
-    return res.status(201).json({ closure, affectedRequests: overlapping.length });
+    return res.status(201).json({ closure, affectedRequests: overlapping.length, affectedReservations });
   } catch (error) { await client.query("ROLLBACK"); return next(error); }
   finally { client.release(); }
 }
@@ -251,6 +252,26 @@ async function deactivateClosure(req, res, next) {
     return res.json({ closure: result.rows[0] });
   } catch (error) { await client.query("ROLLBACK"); return next(error); }
   finally { client.release(); }
+}
+
+// Tells everyone with an approved room reservation inside a new closure. Nothing is cancelled
+// automatically: the requester or the Lab Custodian decides, as with borrowings.
+async function notifyReservedRooms(client, closure) {
+  const result = await client.query(
+    `INSERT INTO public.notifications (recipient_user_id,type,title,message,related_path,entity_type,entity_id)
+     SELECT reservation.requester_user_id,'calendar_disruption','Room reservation affected',
+            'Your reservation of '||room.name||' on '||to_char(reservation.reservation_date,'FMMon FMDD, YYYY')||' is affected by '||$1::text||'. Cancel it and ask for another date.',
+            CASE requester.role WHEN 'professor' THEN '/professor/reservations' ELSE '/reservations' END,
+            'room_reservation',reservation.id::text
+       FROM public.room_reservations reservation
+       JOIN public.laboratory_rooms room ON room.id=reservation.room_id
+       JOIN public.profiles requester ON requester.user_id=reservation.requester_user_id
+      WHERE reservation.status='approved' AND reservation.reservation_date BETWEEN $2::date AND $3::date
+        AND ($4::bigint IS NULL OR room.department_id=$4::bigint)
+        AND ($5::time IS NULL OR (reservation.start_time<$6::time AND reservation.end_time>$5::time))`,
+    [closure.title, closure.start_date, closure.end_date, closure.department_id, closure.start_time, closure.end_time]
+  );
+  return result.rowCount;
 }
 
 module.exports = { closureImpactNotices, notifyClosureImpact, listClosures, suggestFromPost, createClosure, deactivateClosure,

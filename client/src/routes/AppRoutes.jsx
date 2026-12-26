@@ -36,15 +36,18 @@ const AuthorizationReview = lazyPage(() => import("../pages/admin/AuthorizationR
 const MobileQrScanner = lazyPage(() => import("../pages/admin/MobileQrScanner"));
 const SetPassword = lazyPage(() => import("../pages/SetPassword"));
 const VerifyReceipt = lazyPage(() => import("../pages/VerifyReceipt"));
+const Reservations = lazyPage(() => import("../pages/Reservations"));
+const RoomReservations = lazyPage(() => import("../pages/admin/RoomReservations"));
 const ProfileSecurity = lazyPage(() => import("../pages/ProfileSecurity"));
 
 // Fetched in the background after sign-in, so moving between pages stays instant.
 const PORTAL_PAGES = {
-    student: [Home, Borrowing, Calendar, MyRequests, Accountability, ProfileSecurity],
-    professor: [ProfessorDashboard, ProfessorQRScanner, ProfessorCalendar, ProfessorPendingRequests, AuthorizationReview, ProfileSecurity],
+    student: [Home, Borrowing, Calendar, MyRequests, Reservations, Accountability, ProfileSecurity],
+    professor: [ProfessorDashboard, ProfessorQRScanner, ProfessorCalendar, ProfessorPendingRequests, Reservations, AuthorizationReview, ProfileSecurity],
     staff: [Dashboard, Requests, Inventory, AdminCalendar, ScanQr, Accountability, Reports, ProfileSecurity],
     department_head: [Requests, Reports, ProfileSecurity],
-    admin: [Dashboard, Requests, Inventory, AdminCalendar, ScanQr, Accountability, Reports, AuditLogs, Users, ProfileSecurity],
+    lab_custodian: [RoomReservations, AdminCalendar, ProfileSecurity],
+    admin: [Dashboard, Requests, Inventory, AdminCalendar, ScanQr, Accountability, Reports, RoomReservations, AuditLogs, Users, ProfileSecurity],
 };
 
 // Most people who sign in are students, so their first page arrives while they type.
@@ -118,6 +121,7 @@ export default function AppRoutes() {
                         element={<MyRequests />}
                     />
 
+                    <Route path="/reservations" element={<Reservations />} />
                     <Route path="/student/profile" element={<ProfileSecurity />} />
                     <Route path="/my-qr" element={<Navigate to="/student/profile" replace />} />
 
@@ -168,6 +172,7 @@ export default function AppRoutes() {
                         element={<ProfessorPendingRequests />}
                     />
 
+                    <Route path="/professor/reservations" element={<Reservations />} />
                     <Route path="/professor/profile" element={<ProfileSecurity />} />
                     <Route path="/professor/signature" element={<Navigate to="/professor/profile" replace />} />
 
@@ -188,7 +193,7 @@ export default function AppRoutes() {
             <Route
                 element={
                     <ProtectedRoute
-                        roles={["staff", "department_head", "admin"]}
+                        roles={["staff", "department_head", "lab_custodian", "admin"]}
                     />
                 }
             >
@@ -201,7 +206,6 @@ export default function AppRoutes() {
 
                     <Route element={<ProtectedRoute roles={["staff", "admin"]} />}>
                         <Route path="/admin" element={<Dashboard />} />
-                        <Route path="/admin/calendar" element={<AdminCalendar />} />
                         <Route path="/admin/scan" element={<ScanQr />} />
                         <Route path="/admin/accountability" element={<Accountability />} />
                         <Route path="/admin/inventory" element={<Inventory />} />
@@ -210,8 +214,17 @@ export default function AppRoutes() {
                     <Route element={<ProtectedRoute roles={["staff", "department_head", "admin"]} />}>
                         <Route path="/admin/requests" element={<Requests />} />
                         <Route path="/admin/reports" element={<Reports />} />
-                        <Route path="/admin/profile" element={<ProfileSecurity />} />
                     </Route>
+
+                    <Route element={<ProtectedRoute roles={["staff", "lab_custodian", "admin"]} />}>
+                        <Route path="/admin/calendar" element={<AdminCalendar />} />
+                    </Route>
+
+                    <Route element={<ProtectedRoute roles={["lab_custodian", "admin"]} />}>
+                        <Route path="/admin/reservations" element={<RoomReservations />} />
+                    </Route>
+
+                    <Route path="/admin/profile" element={<ProfileSecurity />} />
 
                     <Route element={<ProtectedRoute roles={["staff", "department_head"]} />}>
                         <Route path="/admin/signature" element={<Navigate to="/admin/profile" replace />} />

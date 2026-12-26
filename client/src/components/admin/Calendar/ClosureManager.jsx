@@ -112,7 +112,7 @@ export default function ClosureManager({ onChange }) {
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.message || "Unable to confirm closure.");
-      setNotice(`Dates blocked. ${body.affectedRequests} existing request(s) were flagged and notified.`);
+      setNotice(`Dates blocked. ${body.affectedRequests} existing request(s) and ${body.affectedReservations ?? 0} room reservation(s) were flagged and notified.`);
       setForm(EMPTY); setCaption(""); setSuggestion(null); setSelectedReviewId(null);
       await Promise.all([load(), onChange()]);
     } catch (reason) { setError(reason.message); }

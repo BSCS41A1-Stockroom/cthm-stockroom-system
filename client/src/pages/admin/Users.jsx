@@ -349,6 +349,7 @@ export default function Users() {
                         "professor",
                         "staff",
                         "department_head",
+                        "lab_custodian",
                     ].includes(role)
                         ? current.departmentId
                         : "",
@@ -413,7 +414,7 @@ export default function Users() {
 
         try {
             if (
-                ["student", "professor", "staff", "department_head"].includes(form.role) &&
+                ["student", "professor", "staff", "department_head", "lab_custodian"].includes(form.role) &&
                 !form.departmentId
             ) {
                 throw new Error(
@@ -455,6 +456,7 @@ export default function Users() {
                         "professor",
                         "staff",
                         "department_head",
+                        "lab_custodian",
                     ].includes(
                         form.role
                     )
@@ -1519,6 +1521,9 @@ export default function Users() {
                                 <option value="department_head">
                                     Department Head
                                 </option>
+                                <option value="lab_custodian">
+                                    Lab Custodian
+                                </option>
 
                                 <option value="admin">
                                     General
@@ -1563,6 +1568,7 @@ export default function Users() {
                             "professor",
                             "staff",
                             "department_head",
+                            "lab_custodian",
                         ].includes(
                             form.role
                         ) && (

@@ -17,3 +17,10 @@ test("keeps every supported role inside its own portal", () => {
   assert.equal(canResumeDestination("department_head", "/admin/requests"), true);
   assert.equal(getRoleDestination("unknown"), null);
 });
+
+test("sends Lab Custodians to room reservations", () => {
+  assert.equal(getRoleDestination("lab_custodian"), "/admin/reservations");
+  assert.equal(canResumeDestination("lab_custodian", "/admin/calendar"), true);
+  assert.equal(canResumeDestination("lab_custodian", "/reservations"), false);
+  assert.equal(canResumeDestination("student", "/reservations"), true);
+});

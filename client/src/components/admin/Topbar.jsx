@@ -11,6 +11,7 @@ const PORTAL_LABEL = {
   staff: "Staff Portal",
   custodian: "Staff Portal",
   departmenthead: "Department Head Portal",
+  labcustodian: "Lab Custodian Portal",
 };
 
 export default function Topbar({ sidebarOpen, setSidebarOpen, sidebarCollapsed, setSidebarCollapsed }) {

@@ -31,4 +31,5 @@ import "./authorization.css";
 import "./authorization-actions.css";
 import "../pages/Login.css";
 import "./profileSecurity.css";
+import "./reservations.css";
 import "../components/common/feedback.css";

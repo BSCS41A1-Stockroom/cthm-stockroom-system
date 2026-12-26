@@ -9,6 +9,7 @@ import {
     FaQrcode,
     FaShieldAlt,
     FaTimes,
+    FaDoorOpen,
 } from "react-icons/fa";
 
 const STUDENT_NAV = [
@@ -32,6 +33,11 @@ const STUDENT_NAV = [
         to: "/my-requests",
         label: "My Requests",
         icon: FaClipboardList,
+    },
+    {
+        to: "/reservations",
+        label: "Room Reservations",
+        icon: FaDoorOpen,
     },
     {
         to: "/my-accountability",
@@ -61,6 +67,11 @@ const PROFESSOR_NAV = [
         to: "/professor/requests",
         label: "Pending Requests",
         icon: FaClipboardList,
+    },
+    {
+        to: "/professor/reservations",
+        label: "Room Reservations",
+        icon: FaDoorOpen,
     },
 ];
 

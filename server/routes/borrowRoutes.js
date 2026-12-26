@@ -20,8 +20,10 @@ const router = express.Router();
 
 router.use(authenticate);
 
+// The list is narrowed by role, so only the roles it knows may ask for it.
 router.get(
   "/",
+  requireRoles("student", "professor", "staff", "department_head", "admin"),
   listBorrowRequests
 );
 

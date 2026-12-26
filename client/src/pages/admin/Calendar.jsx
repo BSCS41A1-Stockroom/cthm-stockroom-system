@@ -31,6 +31,7 @@ function mapEvent(event, roomNames) {
         roomId: event.room_id || "",
         roomName: roomNames.get(String(event.room_id)) || "",
         borrowRequestId: event.borrow_request_id,
+        roomReservationId: event.room_reservation_id,
     };
 }
 
@@ -492,7 +493,10 @@ export default function Calendar() {
                 }
 
                 rooms={
-                    rooms
+                    // The server also refuses rooms of another department.
+                    profile?.role === "lab_custodian"
+                        ? rooms.filter((room) => String(room.department_id) === String(profile.department_id))
+                        : rooms
                 }
 
             />

@@ -11,8 +11,10 @@ const ROLES = new Set([
     "professor",
     "staff",
     "department_head",
+    "lab_custodian",
     "admin",
 ]);
+const DEPARTMENT_ROLES = ["student", "professor", "staff", "department_head", "lab_custodian"];
 
 let adminClient;
 
@@ -280,7 +282,7 @@ function userErrors(
     }
 
     if (
-        ["student", "professor", "staff", "department_head"].includes(
+        DEPARTMENT_ROLES.includes(
             user.role
         ) &&
         !/^[1-9]\d*$/.test(
@@ -288,7 +290,7 @@ function userErrors(
         )
     ) {
         errors.push(
-            "An active department is required for Student, Professor, Staff, and Department Head accounts."
+            "An active department is required for every account except Admin."
         );
     }
 
@@ -346,7 +348,7 @@ async function professorDepartmentExists(
     database = pool
 ) {
     if (
-        !["student", "professor", "staff", "department_head"].includes(
+        !DEPARTMENT_ROLES.includes(
             user.role
         )
     ) {
@@ -642,7 +644,7 @@ async function inviteUser(req, res, next) {
 
                 user.isActive,
 
-                ["student", "professor", "staff", "department_head"].includes(
+                DEPARTMENT_ROLES.includes(
                     user.role
                 )
                     ? user.departmentId
@@ -921,6 +923,19 @@ async function updateUser(
                     message: `This professor still has ${waiting.rowCount} request(s) waiting for their authorization (${waiting.rows.map((row) => `BR-${String(row.id).padStart(3, "0")}`).join(", ")}). Cancel those requests or wait until they are reviewed before deactivating the account, changing its role, or removing the section.`,
                 });
             }
+            const roomRequests = stillProfessor ? { rowCount: 0 } : await client.query(
+                `SELECT 1 FROM public.room_reservations
+                  WHERE professor_user_id = $1 AND status = 'awaiting_professor'
+                    AND (reservation_date + start_time) AT TIME ZONE 'Asia/Manila' > now()`,
+                [req.params.id]
+            );
+            if (roomRequests.rowCount) {
+                await client.query("ROLLBACK");
+                return res.status(409).json({
+                    error: "PROFESSOR_HAS_ROOM_REQUESTS",
+                    message: `This professor still has ${roomRequests.rowCount} room request(s) to review. Wait until they are reviewed or cancelled before deactivating the account or changing its role.`,
+                });
+            }
         }
         if (
             current.role === "staff" && current.is_active && current.department_id
@@ -981,7 +996,7 @@ async function updateUser(
 
                     user.isActive,
 
-                    ["student", "professor", "staff", "department_head"].includes(
+                    DEPARTMENT_ROLES.includes(
                         user.role
                     )
                         ? user.departmentId

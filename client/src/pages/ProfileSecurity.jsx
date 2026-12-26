@@ -12,6 +12,7 @@ const ROLE_LABELS = {
   professor: "Professor",
   staff: "Stockroom Staff",
   department_head: "Department Head",
+  lab_custodian: "Lab Custodian",
   admin: "General Administrator",
 };
 

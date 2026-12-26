@@ -26,14 +26,14 @@ export default function FeedbackProvider({ children }) {
 
   const confirm = useCallback((message, options = {}) => new Promise((resolve) => {
     if (dialogRef.current) dialogRef.current.resolve(false);
-    const next = { kind: "confirm", message: String(message), title: options.title || "Please confirm", danger: Boolean(options.danger), resolve };
+    const next = { kind: "confirm", message: String(message), title: options.title || "Please confirm", danger: Boolean(options.danger), confirmLabel: options.confirmLabel, dismissLabel: options.dismissLabel, resolve };
     dialogRef.current = next;
     setDialog(next);
   }), []);
 
   const prompt = useCallback((message, options = {}) => new Promise((resolve) => {
     if (dialogRef.current) dialogRef.current.resolve(null);
-    const next = { kind: "prompt", message: String(message), title: options.title || "Add details", resolve };
+    const next = { kind: "prompt", message: String(message), title: options.title || "Add details", confirmLabel: options.confirmLabel, dismissLabel: options.dismissLabel, resolve };
     dialogRef.current = next;
     setDialogValue(options.initialValue || "");
     setDialog(next);
@@ -57,7 +57,7 @@ export default function FeedbackProvider({ children }) {
       <div className="app-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="app-confirm-title" aria-describedby="app-confirm-message" onClick={(event) => event.stopPropagation()}>
         <h2 id="app-confirm-title">{dialog.title}</h2><p id="app-confirm-message">{dialog.message}</p>
         {dialog.kind === "prompt" && <textarea className="app-prompt-input" autoFocus maxLength="1000" rows="4" value={dialogValue} onChange={(event) => setDialogValue(event.target.value)} aria-label="Details" />}
-        <div className="app-confirm-actions"><button type="button" onClick={() => closeDialog(false)}>Cancel</button><button type="button" className={dialog.danger ? "danger" : "primary"} onClick={() => closeDialog(true)} autoFocus={dialog.kind !== "prompt"} disabled={dialog.kind === "prompt" && !dialogValue.trim()}>{dialog.kind === "prompt" ? "Continue" : "Confirm"}</button></div>
+        <div className="app-confirm-actions"><button type="button" onClick={() => closeDialog(false)}>{dialog.dismissLabel || "Cancel"}</button><button type="button" className={dialog.danger ? "danger" : "primary"} onClick={() => closeDialog(true)} autoFocus={dialog.kind !== "prompt"} disabled={dialog.kind === "prompt" && !dialogValue.trim()}>{dialog.confirmLabel || (dialog.kind === "prompt" ? "Continue" : "Confirm")}</button></div>
       </div>
     </div>}
   </FeedbackContext.Provider>;

@@ -18,6 +18,12 @@ const ACTIONS = [
   "calendar_event_created",
   "calendar_event_updated",
   "calendar_event_deleted",
+  "room_reservation_requested",
+  "room_reservation_professor_approved",
+  "room_reservation_professor_rejected",
+  "room_reservation_approved",
+  "room_reservation_rejected",
+  "room_reservation_cancelled",
   "unavailability_created",
   "unavailability_updated",
   "unavailability_deleted",
@@ -583,6 +589,10 @@ export default function AuditLogs() {
 
             <option value="inventory">
               Inventory
+            </option>
+
+            <option value="room_reservation">
+              Room Reservation
             </option>
 
             <option value="calendar_event">

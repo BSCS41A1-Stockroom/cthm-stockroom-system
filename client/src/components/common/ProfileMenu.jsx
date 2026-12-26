@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { FaUserShield } from "react-icons/fa";
 import { useAuth } from "../../auth/useAuth";
 
-const ROLE_LABELS = { student: "Student", professor: "Professor", staff: "Staff", admin: "Admin", department_head: "Department Head" };
+const ROLE_LABELS = { student: "Student", professor: "Professor", staff: "Staff", admin: "Admin", department_head: "Department Head", lab_custodian: "Lab Custodian" };
 
 // Initials are drawn locally: the old avatar image sent each admin's name to an outside service.
 function initials(name) {
