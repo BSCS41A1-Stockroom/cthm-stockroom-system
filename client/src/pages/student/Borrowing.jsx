@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 
+import { recall, startKeeping } from "../../lib/pageCache";
 import { supabase } from "../../lib/supabase";
 import "./Borrowing.css";
 import "./BorrowerFormPreview.css";
@@ -79,11 +80,11 @@ export default function BorrowingInterface() {
   const [returnDate, setReturnDate] = useState("");
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
-  const [closures, setClosures] = useState([]);
+  const [closures, setClosures] = useState(() => recall("/api/calendar-closures") ?? []);
   const [purpose, setPurpose] = useState("");
   
 
-  const [assignmentOptions, setAssignmentOptions] = useState({
+  const [assignmentOptions, setAssignmentOptions] = useState(() => recall("/api/borrowings/assignment-options") ?? {
     departments: [],
     sections: [],
     professors: [],
@@ -96,7 +97,7 @@ export default function BorrowingInterface() {
   const [professorSuggestionsOpen, setProfessorSuggestionsOpen] =
     useState(false);
   const [professorHighlight, setProfessorHighlight] = useState(0);
-  const [assignmentLoading, setAssignmentLoading] = useState(true);
+  const [assignmentLoading, setAssignmentLoading] = useState(() => !recall("/api/borrowings/assignment-options"));
 
   const [submitting, setSubmitting] = useState(false);
   const [borrowerConsent, setBorrowerConsent] = useState(false);
@@ -215,10 +216,13 @@ export default function BorrowingInterface() {
   useEffect(() => {
     let active = true;
     const loadClosures = async () => {
+      const keep = startKeeping();
       try {
         const response = await authenticatedFetch("/api/calendar-closures");
         const body = await response.json();
-        if (response.ok && active) setClosures(body.closures || []);
+        if (!response.ok) return;
+        keep("/api/calendar-closures", body.closures || []);
+        if (active) setClosures(body.closures || []);
       } catch { /* The server remains authoritative if this preview cannot load. */ }
     };
     const timer = window.setTimeout(loadClosures, 0);
@@ -227,7 +231,8 @@ export default function BorrowingInterface() {
   }, []);
 
   async function loadAssignmentOptions() {
-    setAssignmentLoading(true);
+    const keep = startKeeping();
+    setAssignmentLoading(!recall("/api/borrowings/assignment-options"));
 
     try {
       const response = await authenticatedFetch(
@@ -243,11 +248,13 @@ export default function BorrowingInterface() {
         );
       }
 
-      setAssignmentOptions({
+      const options = {
         departments: body.departments || [],
         sections: body.sections || [],
         professors: body.professors || [],
-      });
+      };
+      keep("/api/borrowings/assignment-options", options);
+      setAssignmentOptions(options);
     } catch (error) {
       setFormError(error.message);
     } finally {
@@ -255,13 +262,12 @@ export default function BorrowingInterface() {
     }
   }
 
+  // Only the first load shows the loading screen: a stock change must not hide a form being filled in.
   async function loadInventory() {
-    setLoading(true);
-
-    const { data, error } = await supabase
-      .from("inventory")
-      .select("*")
-      .order("id");
+    const [{ data, error }, rooms] = await Promise.all([
+      supabase.from("inventory").select("*").order("id"),
+      supabase.from("laboratory_rooms").select("id,department_id"),
+    ]);
 
     if (error) {
       console.error(error);
@@ -271,7 +277,6 @@ export default function BorrowingInterface() {
 
     // Room -> department, so the list shows only items kept in the chosen department's rooms.
     // If this lookup fails the list stays unfiltered; the server still refuses other departments' items.
-    const rooms = await supabase.from("laboratory_rooms").select("id,department_id");
     if (!rooms.error) {
       setRoomDepartments(Object.fromEntries((rooms.data || []).map((room) => [String(room.id), room.department_id])));
     }

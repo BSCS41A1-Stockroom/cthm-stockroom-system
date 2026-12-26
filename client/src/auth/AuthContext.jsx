@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { setCacheOwner } from "../lib/pageCache";
 import { supabase } from "../lib/supabase";
 import { AuthContext } from "./useAuth";
 import { forgetProfile, recallProfile, rememberProfile, sameProfile } from "./rememberedProfile";
@@ -23,6 +24,7 @@ export function AuthProvider({ children }) {
       // A failed check keeps the page that is already open; the server still decides what it may read.
       if (error && recallProfile(user.id)) return;
       profileLoaded = Boolean(data);
+      setCacheOwner(data);
       rememberProfile(data);
       setProfile((current) => (sameProfile(current, data) ? current : data ?? null));
       if (data?.is_active === false) await supabase.auth.signOut();
@@ -32,6 +34,7 @@ export function AuthProvider({ children }) {
       const generation = ++sessionGeneration;
       profileLoaded = false;
       const remembered = recallProfile(nextSession?.user?.id);
+      setCacheOwner(remembered);
       setSession(nextSession); setProfile(remembered);
       // Open the page with the account details from last time while they are checked again.
       if (remembered) setLoading(false);
@@ -69,7 +72,7 @@ export function AuthProvider({ children }) {
     const { data, error } = await supabase.from("profiles").select(PROFILE_COLUMNS).eq("user_id", userId).maybeSingle();
     if (error) throw new Error("Saved, but your account could not be reloaded. Refresh the page.");
     // Ignore the answer if another account signed in meanwhile.
-    if (data) rememberProfile(data);
+    if (data) { setCacheOwner(data); rememberProfile(data); }
     if (data) setProfile((current) => (current?.user_id === data.user_id ? data : current));
   }, [userId]);
 

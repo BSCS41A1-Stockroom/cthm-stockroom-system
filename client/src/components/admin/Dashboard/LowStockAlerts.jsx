@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
+import { recall, startKeeping } from "../../../lib/pageCache";
 import { supabase } from "../../../lib/supabase";
 import { inventoryStockStatus, inventoryTotals } from "../../../utils/inventoryAvailability";
 
 export default function LowStockAlerts() {
-    const [items, setItems] = useState([]);
+    const [items, setItems] = useState(() => recall("low-stock") ?? []);
     const [error, setError] = useState("");
 
     const loadLowStock = useCallback(async () => {
+        const keep = startKeeping();
         const { data, error: queryError } = await supabase
             .from("inventory")
             .select("id, item_name, quantity, additional_qty, replaces, missing, breakage, defective, total_loss, reserved_quantity, borrowed_quantity, low_stock_threshold")
@@ -18,10 +20,12 @@ export default function LowStockAlerts() {
         }
 
         setError("");
-        setItems((data || [])
+        const low = (data || [])
             .filter((item) => inventoryStockStatus(item) !== "in-stock")
             .map((item) => ({ ...item, ...inventoryTotals(item) }))
-            .sort((left, right) => left.available - right.available));
+            .sort((left, right) => left.available - right.available);
+        keep("low-stock", low);
+        setItems(low);
     }, []);
 
     useEffect(() => {

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authenticatedFetch } from "../lib/api";
+import { recall, startKeeping } from "../lib/pageCache";
 import { supabase } from "../lib/supabase";
 
 export function useReportData(from, to) {
+  const path = `/api/reports/summary?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -10,9 +12,10 @@ export function useReportData(from, to) {
 
   const refresh = useCallback(async () => {
     const sequence = ++requestSequence.current;
+    const keep = startKeeping();
     setLoading(true);
     try {
-      const response = await authenticatedFetch(`/api/reports/summary?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`);
+      const response = await authenticatedFetch(path);
       const responseText = await response.text();
       let result = {};
       try {
@@ -22,6 +25,7 @@ export function useReportData(from, to) {
       }
       if (!response.ok) throw new Error(result.reasons?.[0] || result.message || "Unable to load report data.");
       if (sequence === requestSequence.current) {
+        keep(path, result);
         setData(result);
         setError("");
       }
@@ -30,7 +34,7 @@ export function useReportData(from, to) {
     } finally {
       if (sequence === requestSequence.current) setLoading(false);
     }
-  }, [from, to]);
+  }, [path]);
 
   useEffect(() => {
     let refreshTimer = window.setTimeout(refresh, 0);
@@ -57,5 +61,5 @@ export function useReportData(from, to) {
   }, [from, refresh, to]);
 
   const dataMatchesRange = data?.range?.from === from && data?.range?.to === to;
-  return { data: dataMatchesRange ? data : null, loading, error, refresh };
+  return { data: dataMatchesRange ? data : recall(path), loading, error, refresh };
 }

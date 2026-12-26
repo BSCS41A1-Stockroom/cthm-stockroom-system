@@ -11,6 +11,7 @@ import DayView from "../../components/student/calendar/DayView";
 import ScheduleView from "../../components/student/calendar/ScheduleView";
 import { supabase } from "../../lib/supabase";
 import { authenticatedFetch } from "../../lib/api";
+import { recall, startKeeping } from "../../lib/pageCache";
 import { closureEvents } from "../../utils/closureEvents";
 import { eventWindowStart } from "../../utils/calendarUtils";
 import useCalendarDates from "../../hooks/useCalendarDates";
@@ -29,15 +30,15 @@ export default function Calendar() {
 
   const [calendarView, setCalendarView] = useState("Month");
 
-  const [events, setEvents] = useState([]);
-
   // Load only events from the first date the views can show (see eventWindowStart), not every
   // event ever recorded. Only the newest load may update the page.
   const from = eventWindowStart(currentYear, currentMonth, selectedDate);
+  const [events, setEvents] = useState(() => recall(`calendar ${from}`) ?? []);
   const latestLoad = useRef(0);
 
   const loadEvents = useCallback(async () => {
     const load = ++latestLoad.current;
+    const keep = startKeeping();
     try {
       const [eventsResult, closureResponse] = await Promise.all([
         supabase.from("calendar_events").select("*").gte("event_date", from).order("event_date"),
@@ -47,7 +48,7 @@ export default function Calendar() {
       if (eventsResult.error) throw eventsResult.error;
       const closureBody = await closureResponse.json();
       if (!closureResponse.ok) throw new Error(closureBody.message || "Unable to load closures.");
-      setEvents([...(eventsResult.data || []).map((event) => ({
+      const next = [...(eventsResult.data || []).map((event) => ({
         id: event.id,
         title: event.title,
         date: event.event_date,
@@ -55,7 +56,9 @@ export default function Calendar() {
         end: event.end_time?.slice(0, 5) || "",
         type: event.event_type,
         description: event.description || "",
-      })), ...closureEvents(closureBody.closures)]);
+      })), ...closureEvents(closureBody.closures)];
+      keep(`calendar ${from}`, next);
+      setEvents(next);
     } catch (error) { console.error("Unable to load calendar:", error); }
   }, [from]);
 

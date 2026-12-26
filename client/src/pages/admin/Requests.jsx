@@ -13,6 +13,7 @@ import "../../styles/requests.css";
 import "../../styles/requestDetails.css";
 import { supabase } from "../../lib/supabase";
 import { authenticatedFetch } from "../../lib/api";
+import { recall, startKeeping } from "../../lib/pageCache";
 import ReceiptModal from "../../components/ReceiptModal";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../auth/useAuth";
@@ -29,10 +30,49 @@ function formatDate(date) {
   }).format(new Date(`${date}T00:00:00`));
 }
 
+function toRow(request) {
+  const requestItems = request.items || [];
+  return {
+    databaseId: request.id,
+    id: `BR-${String(request.id).padStart(3, "0")}`,
+    student: request.studentName,
+    studentId: request.studentId,
+    item: requestItems.map((item) => item.name).join(", ") || "No items",
+    quantity: requestItems.reduce((sum, item) => sum + Number(item.quantity), 0),
+    items: requestItems,
+    borrowDate: formatDate(request.borrowDate),
+    returnDate: formatDate(request.returnDate),
+    actualReturnedAt: request.actualReturnedAt,
+    overdue: request.overdue,
+    purpose: request.purpose || "-",
+    department: request.departmentName || "Not assigned",
+    section: request.sectionName || "Not assigned",
+    assignedProfessor: request.assignedProfessorName || "Not assigned",
+    status: request.status.charAt(0).toUpperCase() + request.status.slice(1),
+    authorizationToken: request.authorizationToken,
+    authorizationStatus: request.authorizationStatus,
+    authorizedBy: request.authorizedBy,
+    authorizedAt: request.authorizedAt,
+    custodianVerifiedBy: request.custodianVerifiedBy,
+    custodianVerifiedAt: request.custodianVerifiedAt,
+    custodianApprovedBy: request.custodianApprovedBy,
+    custodianApprovedAt: request.custodianApprovedAt,
+    requestedAt: request.requestedAt,
+    releasedBy: request.releasedBy,
+    releasedAt: request.releasedAt,
+    returnedBy: request.returnedBy,
+    returnedAt: request.returnedAt,
+    documentState: request.documentState,
+    cancellationReason: request.cancellationReason,
+    cancelledAt: request.cancelledAt,
+    cancelledBy: request.cancelledBy,
+  };
+}
+
 export default function Requests() {
   const { profile } = useAuth();
-  const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [requests, setRequests] = useState(() => (recall("/api/borrowings") ?? []).map(toRow));
+  const [loading, setLoading] = useState(() => !recall("/api/borrowings"));
   const [loadError, setLoadError] = useState("");
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
@@ -61,52 +101,16 @@ export default function Requests() {
 
   const loadRequests = useCallback(async () => {
     const sequence = ++loadSequence.current;
-    setLoading(true);
+    const keep = startKeeping();
+    setLoading(!recall("/api/borrowings"));
     setLoadError("");
 
     try {
       const response = await authenticatedFetch("/api/borrowings");
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "Unable to load borrowing requests.");
-      const nextRequests = (result.requests || []).map((request) => {
-        const requestItems = request.items || [];
-        return {
-          databaseId: request.id,
-          id: `BR-${String(request.id).padStart(3, "0")}`,
-          student: request.studentName,
-          studentId: request.studentId,
-          item: requestItems.map((item) => item.name).join(", ") || "No items",
-          quantity: requestItems.reduce((sum, item) => sum + Number(item.quantity), 0),
-          items: requestItems,
-          borrowDate: formatDate(request.borrowDate),
-          returnDate: formatDate(request.returnDate),
-          actualReturnedAt: request.actualReturnedAt,
-          overdue: request.overdue,
-          purpose: request.purpose || "-",
-          department: request.departmentName || "Not assigned",
-          section: request.sectionName || "Not assigned",
-          assignedProfessor: request.assignedProfessorName || "Not assigned",
-          status: request.status.charAt(0).toUpperCase() + request.status.slice(1),
-          authorizationToken: request.authorizationToken,
-          authorizationStatus: request.authorizationStatus,
-          authorizedBy: request.authorizedBy,
-          authorizedAt: request.authorizedAt,
-          custodianVerifiedBy: request.custodianVerifiedBy,
-          custodianVerifiedAt: request.custodianVerifiedAt,
-          custodianApprovedBy: request.custodianApprovedBy,
-          custodianApprovedAt: request.custodianApprovedAt,
-          requestedAt: request.requestedAt,
-          releasedBy: request.releasedBy,
-          releasedAt: request.releasedAt,
-          returnedBy: request.returnedBy,
-          returnedAt: request.returnedAt,
-          documentState: request.documentState,
-          cancellationReason: request.cancellationReason,
-          cancelledAt: request.cancelledAt,
-          cancelledBy: request.cancelledBy,
-        };
-      });
-      if (sequence === loadSequence.current) setRequests(nextRequests);
+      keep("/api/borrowings", result.requests || []);
+      if (sequence === loadSequence.current) setRequests((result.requests || []).map(toRow));
     } catch (error) {
       if (sequence === loadSequence.current) {
         setLoadError(error.message);

@@ -1,5 +1,35 @@
 # SQL optimization: implementation and benchmark log
 
+## Round 24 — December 27, 2026: remembering pages (caching)
+
+**Problem:** going back to a page loaded the same lists again, and Home and My Requests asked for the same list separately.
+
+**Change:** `client/src/lib/pageCache.js` keeps the last answer of each list in the tab's memory. A page shows it at once and still asks the server for the newest one.
+
+Rules: never used after 5 minutes; cleared by any save (`authenticatedFetch` with a method other than GET) and when the account, role or department changes; nothing is written to the device. Borrow Items stock, Inventory, Users, Activity Logs and the QR scanner always load fresh.
+
+Also: Borrow Items asks for stock and rooms at the same time instead of one after the other, a stock change no longer replaces the form with a loading screen, and Student Home reads only the inventory columns it adds up.
+
+Time from the tap until the list is on the screen (median of 10 runs, emulated slow phone):
+
+| Tap | Original, US | Round 23, US | Round 24, US | Speedup over round 23 (95% range) | Round 23, Singapore (estimate) | Round 24, Singapore (estimate) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Home to My Requests, first tap | 1.41 s | 1.18 s | 0.16 s | 7.1× (6.4–7.7) | 0.42 s | 0.18 s |
+| Back to Home | 1.52 s | 1.04 s | 0.05 s | 19.5× (18.2–24.0) | 0.34 s | 0.05 s |
+| Home to Borrow Items, first tap | 1.88 s | 1.67 s | 1.67 s | no clear gain | 0.61 s | 0.46 s |
+| Borrow Items again | 1.86 s | 1.39 s | 0.27 s | 5.1× (4.9–5.3) | 0.48 s | 0.31 s |
+| Professor: Dashboard to Pending Requests, first tap | 1.34 s | 1.14 s | 0.10 s | 11.6× (9.2–12.2) | 0.37 s | 0.10 s |
+| Professor: back to Dashboard | 1.53 s | 1.07 s | 0.04 s | 25.4× (23.6–29.4) | 0.35 s | 0.04 s |
+| Staff: Dashboard to Borrow Requests, first tap | 1.66 s | 1.44 s | 1.44 s | no clear gain | 0.45 s | 0.46 s |
+| Staff: Borrow Requests again | 1.58 s | 1.09 s | 0.06 s | 18.2× (17.6–18.9) | 0.35 s | 0.06 s |
+| Staff: back to Dashboard | 2.39 s | 1.88 s | 0.07 s | 28.9× (26.9–30.0) | 0.27 s | 0.06 s |
+
+Caches already in place before this round: hashed files for a year, browser permission checks for 2 hours, and `304 Not Modified` answers from the API when a list has not changed.
+
+**Checks:** 54 screens against round 23 (52 identical, 2 with 1 and 7 pixels), caching rules 11/11, menu and form behaviour 17/17, website tests 52, lint and build. Server code did not change. **Not deployed.**
+
+A new page that shows a list can use `recall` and `startKeeping`; do not use them for numbers people act on.
+
 ## Rounds 17 to 23 — December 27, 2026: distance, fewer trips and lighter pages
 
 Full explanation, calculations, script to read aloud and panel questions: `LMO-Final-Speed-Report-2026-12-27.docx`. Every run: `LMO-Final-Speed-Data-2026-12-27.xlsx`.

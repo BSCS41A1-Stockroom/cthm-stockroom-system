@@ -14,6 +14,7 @@ import {
 import StatRow from "../components/common/StatRow";
 import { useAuth } from "../auth/useAuth";
 import { authenticatedFetch } from "../lib/api";
+import { recall, startKeeping } from "../lib/pageCache";
 import { supabase } from "../lib/supabase";
 import "../styles/accountability.css";
 
@@ -175,8 +176,8 @@ export default function Accountability() {
   // Custodians may review and close cases in their department (the server enforces the scope).
   const admin = ["staff", "admin"].includes(profile?.role);
 
-  const [cases, setCases] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [cases, setCases] = useState(() => recall("/api/accountability") ?? []);
+  const [loading, setLoading] = useState(() => !recall("/api/accountability"));
   const [loadError, setLoadError] = useState("");
 
   const [search, setSearch] = useState("");
@@ -194,7 +195,8 @@ export default function Accountability() {
   const [saveError, setSaveError] = useState("");
 
   const loadCases = useCallback(async () => {
-    setLoading(true);
+    const keep = startKeeping();
+    setLoading(!recall("/api/accountability"));
     setLoadError("");
 
     try {
@@ -218,6 +220,7 @@ export default function Accountability() {
           result.data ||
           [];
 
+      keep("/api/accountability", records);
       setCases(records);
     } catch (error) {
       console.error("Accountability load error:", error);

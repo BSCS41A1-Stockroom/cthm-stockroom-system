@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useDeferredValue } from "react";
 import "./MyRequests.css";
 import "../../styles/requestDetails.css";
 import { authenticatedFetch } from "../../lib/api";
+import { recall, startKeeping } from "../../lib/pageCache";
 import { supabase } from "../../lib/supabase";
 import ReceiptModal from "../../components/ReceiptModal";
 import { FaDownload, FaReceipt } from "react-icons/fa";
@@ -40,8 +41,8 @@ function formatTime(value) {
 }
 
 export default function MyRequests() {
-  const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [requests, setRequests] = useState(() => recall("/api/borrowings") ?? []);
+  const [loading, setLoading] = useState(() => !recall("/api/borrowings"));
   const [loadError, setLoadError] = useState("");
 
   const [search, setSearch] = useState("");
@@ -74,13 +75,16 @@ export default function MyRequests() {
   }, []);
 
   async function fetchRequests() {
-    setLoading(true);
+    const keep = startKeeping();
+    setLoading(!recall("/api/borrowings"));
     setLoadError("");
     try {
       const res = await authenticatedFetch("/api/borrowings");
       if (!res.ok) throw new Error(`Server returned ${res.status}`);
       const data = await res.json();
-      setRequests(Array.isArray(data) ? data : data.requests || []);
+      const list = Array.isArray(data) ? data : data.requests || [];
+      keep("/api/borrowings", list);
+      setRequests(list);
     } catch {
       setLoadError(
         "Couldn't load your requests. Check that the server is running and try again."

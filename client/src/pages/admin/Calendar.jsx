@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "../../styles/calendar.css";
 import { supabase } from "../../lib/supabase";
 import { authenticatedFetch } from "../../lib/api";
+import { recall, startKeeping } from "../../lib/pageCache";
 
 import CalendarToolbar from "../../components/admin/Calendar/CalendarToolbar";
 import LeftSidebar from "../../components/admin/Calendar/LeftSidebar";
@@ -49,12 +50,6 @@ export default function Calendar() {
     const [calendarView, setCalendarView] =
         useState("Month");
 
-    const [events, setEvents] =
-        useState([]);
-
-    const [rooms, setRooms] =
-        useState([]);
-
     const [openModal, setOpenModal] =
         useState(false);
 
@@ -71,10 +66,13 @@ export default function Calendar() {
     // Load only events from the first date the views can show (see eventWindowStart), not every
     // event ever recorded. Only the newest load may update the page.
     const from = eventWindowStart(currentYear, currentMonth, selectedDate);
+    const [events, setEvents] = useState(() => recall(`calendar ${from}`)?.events ?? []);
+    const [rooms, setRooms] = useState(() => recall(`calendar ${from}`)?.rooms ?? []);
     const latestLoad = useRef(0);
 
     const loadCalendar = useCallback(async () => {
         const load = ++latestLoad.current;
+        const keep = startKeeping();
         try {
 
         const [eventsResult, roomsResult, closuresResponse] =
@@ -122,15 +120,14 @@ export default function Calendar() {
         );
 
 
-        setRooms(roomsResult.data || []);
-
-
-        setEvents(
+        const nextEvents =
             [...(eventsResult.data || []).map(
                 (event) =>
                     mapEvent(event, roomNames)
-            ), ...closureEvents(closuresBody.closures)]
-        );
+            ), ...closureEvents(closuresBody.closures)];
+        keep(`calendar ${from}`, { events: nextEvents, rooms: roomsResult.data || [] });
+        setRooms(roomsResult.data || []);
+        setEvents(nextEvents);
 
         } catch (loadError) {
             if (load === latestLoad.current) setError(loadError.message || "Unable to load calendar.");

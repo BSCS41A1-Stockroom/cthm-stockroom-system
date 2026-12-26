@@ -6,6 +6,7 @@ import { useAuth } from "../../auth/useAuth";
 import StatRow from "../../components/common/StatRow";
 import AnnouncementSection from "../../components/student/home/AnnouncementSection";
 import { authenticatedFetch } from "../../lib/api";
+import { recall, startKeeping } from "../../lib/pageCache";
 import { supabase } from "../../lib/supabase";
 import { inventoryTotals } from "../../utils/inventoryAvailability";
 import { stageLabel } from "../../utils/requestWorkflow";
@@ -26,26 +27,31 @@ const shortDate = (value) => new Date(`${String(value).slice(0, 10)}T00:00:00`).
 
 export default function Home() {
   const { profile } = useAuth();
-  const [requests, setRequests] = useState([]);
-  const [available, setAvailable] = useState(0);
-  const [state, setState] = useState("loading");
+  const [requests, setRequests] = useState(() => recall("/api/borrowings") ?? []);
+  const [available, setAvailable] = useState(() => recall("available-units"));
+  const [state, setState] = useState(() => (recall("/api/borrowings") ? "ready" : "loading"));
 
   useEffect(() => {
     let active = true;
     async function load() {
+      const keep = startKeeping();
+      const fail = () => { setRequests([]); setState("error"); };
       try {
         const [inventoryResult, response] = await Promise.all([
-          supabase.from("inventory").select("*"),
+          supabase.from("inventory").select("quantity, additional_qty, replaces, missing, breakage, defective, total_loss, reserved_quantity, borrowed_quantity"),
           authenticatedFetch("/api/borrowings"),
         ]);
         const result = await response.json();
         if (!active) return;
-        if (inventoryResult.error || !response.ok) { setState("error"); return; }
+        if (inventoryResult.error || !response.ok) { fail(); return; }
+        const units = (inventoryResult.data || []).reduce((sum, item) => sum + inventoryTotals(item).available, 0);
+        keep("/api/borrowings", result.requests || []);
+        keep("available-units", units);
         setRequests(result.requests || []);
-        setAvailable((inventoryResult.data || []).reduce((sum, item) => sum + inventoryTotals(item).available, 0));
+        setAvailable(units);
         setState("ready");
       } catch {
-        if (active) setState("error");
+        if (active) fail();
       }
     }
     load();
@@ -72,7 +78,7 @@ export default function Home() {
       <StatRow label="Your numbers" items={[
         { label: "Open requests", value: show(open.length), note: "Not yet returned or closed" },
         { label: "Due tomorrow", value: show(dueTomorrow), note: "Borrowed items to return" },
-        { label: "Available units", value: show(available), note: "In the stockroom now" },
+        { label: "Available units", value: show(available ?? "–"), note: "In the stockroom now" },
       ]} />
 
       <div className="home-columns">

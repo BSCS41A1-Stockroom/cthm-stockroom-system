@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { authenticatedFetch } from "../../../lib/api";
+import { recall, startKeeping } from "../../../lib/pageCache";
 import { supabase } from "../../../lib/supabase";
 
 function announcementDate(value) {
@@ -9,15 +10,17 @@ function announcementDate(value) {
 }
 
 export default function AnnouncementSection() {
-  const [announcements, setAnnouncements] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [announcements, setAnnouncements] = useState(() => recall("/api/announcements") ?? []);
+  const [loading, setLoading] = useState(() => !recall("/api/announcements"));
   const [error, setError] = useState("");
 
   const loadAnnouncements = useCallback(async () => {
+    const keep = startKeeping();
     try {
       const response = await authenticatedFetch("/api/announcements");
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || "Unable to load announcements.");
+      keep("/api/announcements", result.announcements || []);
       setAnnouncements(result.announcements || []);
       setError("");
     } catch (loadError) {

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build && node scripts/check-built-styles.mjs",
     "lint": "eslint .",
-    "test": "node --test src/utils/*.test.js src/auth/*.test.js src/routes/*.test.js src/components/admin/Dashboard/*.test.js scripts/*.test.js",
+    "test": "node --test src/utils/*.test.js src/auth/*.test.js src/routes/*.test.js src/lib/*.test.js src/components/admin/Dashboard/*.test.js scripts/*.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

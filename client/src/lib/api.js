@@ -1,3 +1,4 @@
+import { clearPageCache } from "./pageCache";
 import { supabase } from "./supabase";
 
 const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
@@ -69,7 +70,18 @@ async function requestWithTransientRetry(path, options, token) {
   return requestWithToken(path, options, token);
 }
 
+// Anything that may change data empties the page cache, before and after: a list read meanwhile may be old.
 export async function authenticatedFetch(path, options = {}) {
+  if (isSafeRead(options)) return sendWithSession(path, options);
+  clearPageCache();
+  try {
+    return await sendWithSession(path, options);
+  } finally {
+    clearPageCache();
+  }
+}
+
+async function sendWithSession(path, options) {
   const { data, error } = await supabase.auth.getSession();
   if (error) {
     if (isDefinitiveSessionError(error)) {

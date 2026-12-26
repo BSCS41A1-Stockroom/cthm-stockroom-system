@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { FaCheck, FaEye, FaSearch } from "react-icons/fa";
 import { authenticatedFetch } from "../../lib/api";
+import { recall, startKeeping } from "../../lib/pageCache";
 import { supabase } from "../../lib/supabase";
 import "../../styles/professor.css";
 import { isInRoleQueue, stageLabel } from "../../utils/requestWorkflow";
@@ -13,19 +14,21 @@ const formatDate = (value) => new Date(`${String(value).slice(0, 10)}T00:00:00`)
 const formatTime = (value) => value ? `, ${new Date(`2000-01-01T${String(value).slice(0, 5)}:00`).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" })}` : "";
 
 export default function PendingRequests() {
-  const [requests, setRequests] = useState([]);
+  const [requests, setRequests] = useState(() => recall("/api/borrowings") ?? []);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !recall("/api/borrowings"));
   const [view, setView] = useState("queue");
 
   const load = useCallback(async () => {
-    setLoading(true); setError("");
+    const keep = startKeeping();
+    setLoading(!recall("/api/borrowings")); setError("");
     try {
       const response = await authenticatedFetch("/api/borrowings");
       const body = await response.json();
       if (!response.ok) throw new Error(body.message);
+      keep("/api/borrowings", body.requests || []);
       setRequests(body.requests || []);
     } catch (loadError) { setError(loadError.message || "Unable to load requests."); }
     finally { setLoading(false); }
