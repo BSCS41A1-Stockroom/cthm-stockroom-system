@@ -40,6 +40,8 @@ app.use(
 
       return callback(new Error("Origin is not allowed by CORS."));
     },
+    // Let the browser remember the permission check (2 hours is the most Chrome allows).
+    maxAge: 7200,
   })
 );
 

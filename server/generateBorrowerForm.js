@@ -2,7 +2,6 @@
 
 const fs = require("fs");
 const path = require("path");
-const PizZip = require("pizzip");
 
 const TEMPLATE_PATH = path.join(
   __dirname,
@@ -935,6 +934,9 @@ function createSignatureDrawing({
  */
 
 function generateBorrowerForm(data = {}) {
+  // Loaded here, not at the top: only this form needs it, and it slows every server start.
+  const PizZip = require("pizzip");
+
   if (!fs.existsSync(TEMPLATE_PATH)) {
     throw new Error(
       `Borrower's Form template not found: ${TEMPLATE_PATH}`
