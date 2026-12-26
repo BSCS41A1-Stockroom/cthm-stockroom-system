@@ -1,5 +1,103 @@
 # SQL optimization: implementation and benchmark log
 
+## Rounds 17 to 23 — December 27, 2026: distance, fewer trips and lighter pages
+
+Full explanation, calculations, script to read aloud and panel questions: `LMO-Final-Speed-Report-2026-12-27.docx`. Every run: `LMO-Final-Speed-Data-2026-12-27.xlsx`.
+
+**Main finding:** the API ran in the United States (`iad1`) and the database is in Singapore. One question between them took 217 ms on the live site (30 paired read-only requests: 495 ms with one question, 278 ms with none). The queries themselves average under 5 ms. `waiting time = trips × time per trip` predicts 21 page requests at 18.2 s; measured 19.3 s.
+
+| Round | Change | Files |
+| --- | --- | --- |
+| 17 | Page files start downloading with the main file; a returning user's page opens with the remembered account while it is checked again; hashed files are cached for a year | `client/vite.config.js`, `src/routes/pageFiles.js`, `src/auth/rememberedProfile.js`, `client/vercel.json` |
+| 18 | API runs in Singapore (`sin1`) after the next deployment; browser permission checks remembered for 2 hours | `server/vercel.json`, `server/app.js` |
+| 19 | Sign-in token verified on the server; session, account and profile read in one question. 84 trips became 63 over 21 requests | `server/middleware/auth.js` |
+| 20 | Form library loaded only when a form is made. Start-up 306 ms to 284 ms | `server/generateBorrowerForm.js` |
+| 21 | Dashboard bar chart drawn by our own code; `recharts` removed | `src/components/admin/Dashboard/` |
+| 22 | One stylesheet per account type, made at build time. Sign-in page styles 59 KB to 8 KB compressed | `client/scripts/portalStyles.js`, `src/styles/portalStyles.js` |
+| 23 | Student home and styles fetched while the visitor is on the sign-in page | `src/routes/AppRoutes.jsx` |
+
+**First visit, website alone** (no server time, nothing estimated; median of 10 runs):
+
+| Page | Before | After | Speedup (95% range) |
+| --- | --- | --- | --- |
+| Sign-in page | 2.43 s | 1.46 s | 1.7× (1.6–1.7) |
+| Student home | 2.81 s | 2.00 s | 1.4× (1.4–1.5) |
+| Student borrowing form | 3.49 s | 2.67 s | 1.3× (1.3–1.4) |
+| Professor dashboard | 3.06 s | 2.14 s | 1.4× (1.3–1.5) |
+| Staff requests | 2.79 s | 2.12 s | 1.3× (1.3–1.4) |
+| Admin dashboard | 2.98 s | 2.24 s | 1.3× (1.3–1.4) |
+
+**Until the page is complete, server time included:**
+
+| Situation | Today | New code, API still in the US | New code, API in Singapore (estimate) | Speedup (95% range) |
+| --- | --- | --- | --- | --- |
+| Student: Home to My Requests | 1.39 s | 1.17 s | 0.40 s | 3.4× (3.2–3.7) |
+| Student: Home to Borrow Items | 1.94 s | 1.72 s | 0.53 s | 3.7× (3.6–3.7) |
+| Staff: Dashboard to Borrow Requests | 1.69 s | 1.46 s | 0.48 s | 3.5× (3.4–3.6) |
+| First visit: Student home | 4.39 s | 3.30 s | 2.39 s | 1.8× (1.7–1.9) |
+| First visit: Student borrowing form | 4.60 s | 3.67 s | 2.80 s | 1.6× (1.6–1.7) |
+| First visit: Professor dashboard | 4.45 s | 3.39 s | 2.44 s | 1.8× (1.7–1.9) |
+| First visit: Staff requests | 4.56 s | 3.47 s | 2.67 s | 1.7× (1.6–1.8) |
+| First visit: Admin dashboard | 5.33 s | 4.13 s | 2.42 s | 2.2× (2.2–2.2) |
+| Coming back: Sign-in page | 0.53 s | 0.36 s | 0.36 s | 1.5× (1.1–1.5) |
+| Coming back: Student home | 2.02 s | 1.46 s | 0.78 s | 2.6× (2.6–2.9) |
+| Coming back: Student borrowing form | 2.42 s | 1.84 s | 0.95 s | 2.5× (2.5–2.7) |
+| Coming back: Professor dashboard | 2.04 s | 1.51 s | 0.76 s | 2.7× (2.5–2.8) |
+| Coming back: Staff requests | 2.09 s | 1.56 s | 0.79 s | 2.7× (2.4–2.9) |
+| Coming back: Admin dashboard | 3.24 s | 2.32 s | 0.73 s | 4.5× (4.1–4.6) |
+| Student signs in | 2.07 s | 1.94 s | 1.13 s | 1.8× (1.7–1.9) |
+| Staff signs in (first time) | 3.23 s | 3.20 s | 1.44 s | 2.2× (2.1–2.4) |
+
+Emulated slow phone in Chrome (1.6 Mbps, 150 ms, processor slowed 4 times). US server time uses the live measurements: 245 ms per request plus 217 ms per trip. Singapore uses 30 ms plus 15 ms per trip, an estimate to be replaced by a live measurement after deployment.
+
+**Correction to round 16:** splitting the pages made signed-in pages ask for their data about 250 ms later, because React holds content back for up to 300 ms after a placeholder. Round 17 removes that wait.
+
+**Checks:**
+
+- Screens compared dot by dot, desktop and phone: 54 compared: 50 identical, 4 with 1 to 11 differing dots
+- Screens and dialogs searched for elements that lost a style: 609 states, none found
+- Borrower's Form preview and print window: Print window identical; preview differs only in the clock time of the draft number
+- Borrowing process, from request to return: 263 of 263 passed
+- Student ID sign-in and items without a room: All passed
+- Answers of the 21 page requests, old and new server: All identical
+- Signing in, coming back, role changes, signing out, deactivation, missing files: 20 of 20 passed
+- Menus, updates while a tab is open, form preview: 17 of 17 passed
+- Chart drawings, old and new, with animations on: 120 compared: 99 identical, 21 with faint differences of at most 91 dots
+- Server unit tests: 259 passed
+- Website unit tests, and page errors during the timing runs: 46 passed, no page errors
+
+**Not deployed.** The live site does not have these changes. Staff see the page frame slightly later on their first sign-in, because their styles load after signing in; the finished page still comes sooner. New page addresses must be added to `src/routes/pageFiles.js`.
+
+## Round 16 — December 27, 2026: a smaller first download for the website
+
+No SQL, schema or server code changed. This supports the system; it is not evidence for the query strategy question.
+
+**Why the website:** the live database's own statistics (read-only) put the common page queries under 5 ms on average. A slow phone still spent over two seconds on a first visit, because every page of every account type was one download.
+
+**Change:**
+- 22 of the 23 pages load on demand (`client/src/routes/lazyPage.js`, `AppRoutes.jsx`). Sign-in stays in the first download.
+- After sign-in, the other pages of that account type are fetched while the browser is idle. This is skipped when data saving is on.
+- The Borrower's Form viewer loads when a student opens the preview.
+- `client/src/styles/pageStyles.js` lists every page stylesheet in the original order. Add new ones there, or the build stops.
+- A tab left open during an update reloads once to get the new version, then shows a message if the page file is still missing.
+- The tab icon is `favicon.png` (18 KB) instead of the full logo (719 KB).
+
+| First visit to | Before | After | Less time | Speedup (95% interval) |
+| --- | --- | --- | --- | --- |
+| Sign-in page | 2.30 s | 1.63 s | 29% | 1.41× (1.39–1.42) |
+| Student home | 2.48 s | 2.00 s | 19% | 1.24× (1.24–1.25) |
+| Student borrowing form | 2.66 s | 2.21 s | 17% | 1.20× (1.19–1.22) |
+| Professor dashboard | 2.51 s | 2.03 s | 19% | 1.24× (1.23–1.25) |
+| Staff requests | 2.48 s | 2.04 s | 17% | 1.21× (1.21–1.22) |
+
+Time until the page content is shown, median of 15 runs per version. Emulated slow phone in Chrome: 1.6 Mbps, 150 ms delay, processor slowed 4 times, sample data answered instantly. Compressed page code before the content is shown fell from 250 KB to 137–159 KB. The tab icon is not in these times.
+
+**Same pages:** the built stylesheet is byte for byte the same. Of 54 views (desktop and phone), 51 were pixel-identical and 3 differed by 1–10 pixels, which is rendering noise.
+
+**Tests on 27 Dec:** website `npm test` 34 passed (4 new), lint and build passed, 17 behaviour checks passed (updates, missing files, menus for all five account types, form preview).
+
+**Not tested:** a real phone or mobile network, the live website.
+
 ## Round 15 — December 24, 2026: a smaller borrower form in the archive
 
 Follows the round 9 finding that archived forms were 87% of the live database. No SQL, schema or server code changed: only the template `server/templates/LOA-Borrowers-Form.docx`.
